@@ -11,7 +11,7 @@
 
 This document defines the software programming requirements for a USB 2.0 compound device containing:
 
-- one USB 2.0 hub controller with hub register interface and one dedicated HUB RAM;
+- one USB 2.0 hub controller with hub register interface and one dedicated ;
 - USBD0, a USB device-controller instance owned by the Caliptra Subsystem MCU, featuring a dedicated register interface and dedicated RAM for the Endpoint Control List (ECL) and associated endpoint data buffers;
 - USBD1, a USB device-controller instance owned by the SoC-uC controller, featuring a dedicated register interface and dedicated RAM for the Endpoint Control List (ECL) and associated endpoint data buffers;
 
@@ -95,7 +95,7 @@ TODO: This diagram will be updated with more accurate AXI interfaces (Will show 
 | Resource | Function | Primary owner |
 |---|---|---|
 | Hub control registers | Selects hub bypass/enable mode and controls upstream hub connection | MCU ROM / MCU firmware |
-| HUB RAM | Stores hub descriptors, SETUP-request match entries, and response metadata | MCU ROM / MCU firmware |
+| HUB FF | Stores hub descriptors, SETUP-request match entries, and response metadata | MCU ROM / MCU firmware |
 | Device 0 register bank | Controls MCU owned USB device instance, including DCON | MCU ROM / MCU firmware |
 | Device 0 EP-list RAM | Stores USBDC0 endpoint command/status entries | MCU ROM / MCU firmware |
 | Device 0 data-buffer RAM | Stores USBDC0 SETUP, control, interrupt, and bulk-transfer data | MCU ROM / MCU firmware |
@@ -125,7 +125,7 @@ The compound device shall enumerate in the following conceptual order:
 
 1. Firmware running on MCU does:
      1. Initializes USB PHY and clocks.
-     2. Initializes HUB_RAM.
+     2. Initializes HUB_FF.
      3. Sets HUB_EN and HUB_DCON control bits. 
 2. EVH presents device attach to the USB host.
 3. Host enumerates the EVH as a virtual hub.
@@ -153,7 +153,7 @@ sequenceDiagram
     Note over EVH,MCU_FW: Hub Enumeration
 
     MCU_FW->>SOC: Initialize USB clock & PHY
-    MCU_FW->>EVH: Initialize HUB_RAM and set HUB_EN & HUB_DCON control bits.
+    MCU_FW->>EVH: Initialize HUB_FF and set HUB_EN & HUB_DCON control bits.
     EVH-->>Host: Enable DP+ pull-up
     Host->>EVH: Detect USB attach
     Host->>EVH: Chirp sequence
@@ -207,7 +207,7 @@ sequenceDiagram
 
     actor Host as BMC USB Host
     participant EVH as EVH Hub FSM
-    participant HUB_RAM as HUB RAM
+    participant HUB_FF as HUB memory
     participant MCU_FW as MCU ROM
       
     MCU_FW->>HUB_RAM: Initialize HUB descriptors & setup-match region
@@ -216,37 +216,37 @@ sequenceDiagram
     Note over Host,EVH: Hub Enumeration
     Host->>EVH: SOF tokens to initialize
     Host->>EVH: Addr 0 GET_DESC DEVICE_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Chirp sequence
     Host->>EVH: SOF tokens to initialize
     Host->>EVH: Addr 0 SET_ADDR hub_addr
-    EVH<<->>HUB_RAM: Find SETUP-match record
+    EVH<<->>HUB_FF: Find SETUP-match record
     EVH->>EVH: Return Standard response
     EVH-->>Host: ACK
     Host->>EVH: Addr 0 GET_DESC DEVICE_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_DESC DEVICE_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_DESC config_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_DESC config_type full
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_STR_DESC
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr SET_CONFIG cfg_id
-    EVH<<->>HUB_RAM: Find SETUP-match record
+    EVH<<->>HUB_FF: Find SETUP-match record
     EVH->>EVH: Return Standard response
     EVH-->>Host: ACK
 
@@ -312,7 +312,7 @@ sequenceDiagram
 ```text
 Keep HUB_DCON, USBDC0.DCON, and USBDC1.DCON cleared
     -> enable clocks and release resets in integration-defined order
-    -> initialize and validate HUB RAM
+    -> initialize and validate HUB FF
     -> set HUB_EN
     -> initialize USBDC0 registers, EP list, and buffers
     -> initialize USBDC1 only if its owner and memory are ready
@@ -367,9 +367,9 @@ The hub has a dedicated AHB slave interface containing one 32-bit control & stat
 #### 3.1.4 Hub register programming rules
 
 1. Firmware MUST clear `HUB_DCON` before changing `HUB_EN`.
-2. Firmware MUST program and validate the complete HUB RAM image before setting `HUB_EN`.
-3. Firmware MUST NOT modify HUB RAM while `HUB_EN = 1`.
-4. In hub mode, firmware MUST set `HUB_DCON` only after the hub register state and HUB RAM contents are valid.
+2. Firmware MUST program and validate the complete HUB memory image before setting `HUB_EN`.
+3. Firmware MUST NOT modify HUB memory while `HUB_EN = 1`.
+4. In hub mode, firmware MUST set `HUB_DCON` only after the hub register state and HUB memory contents are valid.
 5. Firmware MUST configure each device-controller instance and its EP-list RAM before setting that instance's `DCON` bit.
 6. Clearing `HUB_DCON` disconnects the complete compound device. It MUST NOT be used for a Device 1-only reset or hitless update when Device 0 must remain available.
 
@@ -389,13 +389,13 @@ Firmware MUST observe the following rules:
 4. Firmware SHOULD read back the programmed words before enabling the hub.
 5. The hub controller supports descriptors with a maximum length of 64 bytes.
 6. The first descriptor stored in HUB FF is limited to 48 bytes. Storing the hub Device Descriptor first is recommended.
-7. The number of descriptors and request-match entries is configurable within the available 768-byte RAM. Note, software can include multiple 64-byte descriptor data structures in RAM. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
+7. The number of descriptors and request-match entries is configurable within the available 784-byte memory. Note, software can include multiple 64-byte descriptor data structures in memory. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
 
 > The offsets in the remainder of this section are HUB FF-local offsets.
 
 #### 3.2.2 Logical organization
 
-HUB RAM contains three logical regions:
+HUB FF contains three logical regions:
 
 1. **Descriptor/response data region**: This region is divided in to 64 byte records. Each record can contain a descriptor or response data byte sequences returned during control-read transfers.
     - Last four bytes of the first descriptor record shall be set to addres offset of the first SETUP-match entry.
@@ -443,7 +443,7 @@ Below table shows the recommended HUB FF layout:
 #### 3.2.3 Descriptor region 
 
 1. Descriptor and fixed response data MUST be stored before their associated request-match entries are activated. 
-    - The design supports HUB descriptors with a maximum length of 64 bytes. The maximum size of the first descriptor stored in the USB HUB RAM is limited to be 48 bytes. 
+    - The design supports HUB descriptors with a maximum length of 64 bytes. The maximum size of the first descriptor stored in the USB HUB FF is limited to be 48 bytes. 
     - It is recommended (but not required) that the descriptor stored in the first location is the DeviceDescriptor of the hub.
     - The number of descriptors and requests that can be stored in the USB HUB FF is configurable.
 
@@ -468,7 +468,7 @@ If an entry does not match, the FSM advances to the next entry. The final entry 
 Firmware MUST:
 
 - provide an explicit final entry with `L = 1`;
-- prevent the search chain from pointing outside HUB RAM;
+- prevent the search chain from pointing outside HUB FF;
 - ensure masks do not accidentally match unsupported requests; and
 - order more-specific entries before broader masked entries when overlap is possible.
 
@@ -505,10 +505,10 @@ Each request-match entry contains 16 bytes:
 | GetEndpointStatus | `0x09` | Return hub endpoint-halt status. |
 | ClearDeviceFeature | `0x0A` | Clear Remote Wake. |
 | ClearEndpointFeature | `0x0B` | Clear endpoint halt. |
-| ClearPortFeature, class | `0x80` | Update downstream-port status for a class request. |
-| SetFeature, class | `0x81` | Update hub or downstream-port state for a class request. |
-| GetStatus, class | `0x82` | Return hub or downstream-port status. |
-| SetandTestHubPortFeature, class | `0x83` | Return LPM L1 status. |
+| ClearPortFeature, class | `0x40` | Update downstream-port status for a class request. |
+| SetFeature, class | `0x41` | Update hub or downstream-port state for a class request. |
+| GetStatus, class | `0x42` | Return hub or downstream-port status. |
+| SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
 
 Firmware MUST program only operations supported by the implemented hub FSM and the advertised hub descriptors.
 
@@ -529,7 +529,7 @@ Firmware MUST program only operations supported by the implemented hub FSM and t
 
 #### 3.2.6 Required hub descriptors
 
-The HUB RAM image for the two-port compound device SHOULD provide the descriptors required by the selected operating speed and advertised capability, including:
+The HUB FF image for the two-port compound device SHOULD provide the descriptors required by the selected operating speed and advertised capability, including:
 
 - Device Descriptor;
 - Configuration Descriptor, including the hub interface and interrupt IN endpoint;
@@ -547,15 +547,14 @@ Firmware SHALL use the following sequence:
 1. Clear HUB_DCON.
 2. Clear HUB_EN.
 3. Build the descriptor and fixed-response byte arrays.
-4. Place descriptor data in HUB RAM within size and boundary limits.
-5. Program HUB RAM[0x003C] with the pointer to the location after descriptor data.
-6. At that location, program the link to the first SETUP-match entry.
-7. Program all SETUP-match entries, masks, operation codes, response selectors, and lengths.
-8. Set L = 1 in the final entry.
-9. Validate that all pointers, selected buffers, lengths, and entries are within the 512-byte RAM.
-10. Read back and compare the HUB RAM image.
-11. Set HUB_EN = 1.
-12. Set HUB_DCON = 1 after VBUS and the remaining integration prerequisites are valid.
+4. Place descriptor data in HUB FF within size and boundary limits.
+5. Program HUB FF[0x0038] with the pointer to the location after descriptor data.
+6. Program all SETUP-match entries, masks, operation codes, response selectors, and lengths.
+7. Set L = 1 in the final entry.
+8. Validate that all pointers, selected buffers, lengths, and entries are within the size of HUB FF (i.e. 784 bytes using the default configuration).
+9. Read back and compare the HUB FF image.
+10. Set HUB_EN = 1.
+11. Set HUB_DCON = 1 after VBUS and the remaining integration prerequisites are valid.
 ```
 
 If validation or readback fails, firmware MUST leave `HUB_EN = 0` and `HUB_DCON = 0` and report a boot error.
@@ -569,7 +568,7 @@ To update descriptors or request patterns after the hub has been enabled, firmwa
 2. Clear HUB_DCON.
 3. Clear HUB_EN.
 4. Confirm that the hub is inactive.
-5. Program and validate the replacement HUB RAM image.
+5. Program and validate the replacement  image.
 6. Set HUB_EN.
 7. Set HUB_DCON.
 8. Reconnect each ready downstream device by setting its DCON bit.
@@ -726,12 +725,12 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 2. All polling loops MUST have bounded timeouts.
 3. A per-device error SHOULD be recovered by disconnecting and resetting only that device.
 4. A hub or PHY failure MAY require `HUB_DCON = 0` and complete re-enumeration.
-5. Firmware MUST leave the hub disconnected if HUB RAM validation fails.
+5. Firmware MUST leave the hub disconnected if  validation fails.
 
 ## 7. Memory Safety and Security
 
-1. Only authorized masters may write the hub register, HUB RAM, device register banks, EP lists, and data buffers.
-2. HUB RAM MUST be immutable while `HUB_EN = 1`.
+1. Only authorized masters may write the hub register, , device register banks, EP lists, and data buffers.
+2.  MUST be immutable while `HUB_EN = 1`.
 3. Device 0 and Device 1 EP lists and data buffers MUST occupy non-overlapping protected regions.
 4. Reset or disconnect of a device MUST prevent further DMA or endpoint-engine access to memory whose ownership has been revoked.
 6. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
@@ -744,8 +743,8 @@ Verification SHALL include:
 
 1. hub-bypass mode with USBDC0 directly connected;
 2. hub mode with both embedded devices enumerated;
-3. HUB RAM readback before enable;
-4. attempted HUB RAM write while `HUB_EN = 1`;
+3.  readback before enable;
+4. attempted  write while `HUB_EN = 1`;
 5. exact and masked SETUP-match cases;
 6. no-match traversal ending at `L = 1`;
 7. malformed pointer, response-buffer, and length cases;
