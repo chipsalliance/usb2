@@ -4838,7 +4838,7 @@ else
           ulpi_oper_state_nxt <=  ULPI_OPER_EXIT_LOW_POWER;
       end if;
    when ULPI_OPER_EXIT_LOW_POWER =>
-      if ulpi_dir_r = '0' and ulpi_dir_r_s = '1' then   -- falling edge of ulpi_dir_r
+      if ulpi_dir_int = '0' and ulpi_dir_r = '1' then   -- falling edge of ulpi_dir_r
       --(The Link de-asserts stp in the cycle following the deassertion of dir)
       -- stp can remain asserted for more than 1 clock cycle if the clock is not made available(due too PLL locking)
       -- should not be an issue for the phy
