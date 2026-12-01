@@ -1077,8 +1077,6 @@ ulpi_nxt_int <= ulpi_nxt when  ULPI_SUPPORT and phy_mode = '1'
 ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
             ulpi_stp_async;
 
-ulpi_stp_async <= ulpi_pwrctrl_wakeup;
-
 -- UTMI/ULPI signals that are driven combinatorially
 utmi_ulpi_out_comb_proc: process (suspendm_nxt,ulpi_oper_state_r,reset_n,phy_mode,ulpi_dir_r)
 
@@ -4874,7 +4872,7 @@ ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulp
 begin
 -- default values
    ulpi_txdata_nxt_i <= (others => '0');
-   --ulpi_stp_async <= '0';
+   ulpi_stp_async <= '0';
    case ulpi_oper_state_nxt is
    when ULPI_OPER_RESET_PWR_INIT =>
 
@@ -4927,9 +4925,11 @@ begin
    when ULPI_OPER_PKT_TX_END =>
 
    when ULPI_OPER_LOW_POWER =>
+     ulpi_stp_async <= ulpi_pwrctrl_wakeup;
 
    when ULPI_OPER_EXIT_LOW_POWER =>
-     --     ulpi_stp_async <= '1';
+      ulpi_stp_async <= '1'; --Keep ulpi_stp asserted until ulpi_dir is deasserted
+
    when others =>
       ulpi_txdata_nxt_i <= (others => '0') ;
 
