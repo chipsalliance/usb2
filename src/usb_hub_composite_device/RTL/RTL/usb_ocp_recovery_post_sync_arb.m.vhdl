@@ -379,9 +379,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
                                    (sync_sieint_epinfo_setup_i = '0') and
                                    (ep0_ocp_owner_r = '1') and
                                    (ocp_teardown_c = '0') else '0';
-    ocp_resp_sel_c <= '0' when (sync_sieint_epinfo_req_i = '1') and
-                                   (sync_sieint_epinfo_setup_i = '1') else
-                      '1' when (wire_ocp_r = '1') or
+    ocp_resp_sel_c <= '1' when (wire_ocp_r = '1') or
                                (ocp_stage_accept_c = '1')
                                 else '0';
 
@@ -594,7 +592,6 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- an early IN was NAKed must not turn that transaction into DATA.
     tx_beat_valid_c <= '1' when (tx_launch_ready_c = '1') and (tx_in_data_c = '1')
                                and (wire_ocp_r = '1')
-                               and (sync_sieint_epinfo_req_i = '0')
                                and (rsp_snap_valid_r = '1')
                                and (rsp_snap_active_r = '1')
                                and (rsp_snap_stall_r = '0')
@@ -1504,12 +1501,15 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- SETUP and all legacy requests use DMA response metadata. Only retained
     -- OCP EP0 DATA/STATUS/PING transactions select the local response.
     -- ------------------------------------------------------------------
+
     epinfo_valid_clk_proc : process (hclk, hresetn)
     begin
       if hresetn = '0' then
         epinfo_sync_valid_o <= '0';
       elsif rising_edge(hclk) then
-        if (ocp_resp_sel_c = '1') and (dev0_ep0_req_c = '1') then
+        if (sync_sieint_epinfo_req_i = '1') and (sync_sieint_epinfo_setup_i = '1') then
+           epinfo_sync_valid_o <= epinfo_sync_valid_dma;
+        elsif (ocp_resp_sel_c = '1') and (dev0_ep0_req_c = '1') then
           epinfo_sync_valid_o <= rsp_live_valid_c;
         elsif ocp_resp_sel_c = '1' then
           epinfo_sync_valid_o <= rsp_snap_valid_r;
