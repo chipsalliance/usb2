@@ -47,6 +47,7 @@ module usb_ocp_recovery_cms_fifo #(
 )(
   input  logic clk,
   input  logic rst_ni,
+  input  logic [7:0] num_cms_regions,
 
   // Direct USB FIFO command path.
   input  logic        fifo_rb_sel,
@@ -295,7 +296,11 @@ module usb_ocp_recovery_cms_fifo #(
 
   always_comb begin
     status_byte_0 = {6'b0, fifo_full, fifo_empty};
-    fifo_status_live_word_0 = {16'h0000, 8'h00, status_byte_0};
+    fifo_status_live_word_0 = {
+      16'h0000,
+      (fifo_cms_q < num_cms_regions) ? OCP_REGION_RECOVERY_CODE_WO : OCP_REGION_UNSUPPORTED,
+      status_byte_0
+    };
     fifo_status_live_word_1 = write_index_q;
     fifo_status_live_word_2 = read_index_derived;
     fifo_status_live_word_3 = FIFO_SIZE_DWORDS;

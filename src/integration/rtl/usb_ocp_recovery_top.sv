@@ -795,6 +795,7 @@ module usb_ocp_recovery_top
   ) u_a4_cms_fifo (
     .clk             (clk),
     .rst_ni          (rst_ni),
+    .num_cms_regions (rb_hwif_out.PROT_CAP_3.NUM_OF_CMS_REGIONS.value),
 
      .fifo_rb_sel     (fifo_rb_sel),
      .fifo_rb_cmd     (fifo_rb_cmd),
