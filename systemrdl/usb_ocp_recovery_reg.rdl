@@ -336,10 +336,9 @@ addrmap usb_ocp_recovery_reg {
         desc = "DEVICE_STATUS bytes 4-7. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
         field {
             name = "Heartbeat";
-            desc = "Bytes 4-5 hold the heartbeat counter. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
-            sw = r;
-            hw = w;
-            we = false;
+            desc = "Bytes 4-5 hold the heartbeat counter. Firmware owns the stored value through cpuif; the USB Recovery Agent reads the same value. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
+            sw = rw;
+            hw = r;
             reset = 16'h0000;
         } HEARTBEAT[15:0];
         field {

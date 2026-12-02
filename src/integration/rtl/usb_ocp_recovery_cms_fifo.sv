@@ -433,7 +433,7 @@ module usb_ocp_recovery_cms_fifo #(
     fifo_rb_rdata = 32'h0;
     if (usb_status_rd) begin
       unique case (word_idx)
-        3'd0: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[0] : fifo_status_live_word_0;
+        3'd0: fifo_rb_rdata = fifo_status_live_word_0;
         3'd1: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[1] : fifo_status_live_word_1;
         3'd2: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[2] : fifo_status_live_word_2;
         3'd3: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[3] : fifo_status_live_word_3;

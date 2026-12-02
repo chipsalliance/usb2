@@ -15,10 +15,6 @@ package usb_ocp_recovery_reg_pkg;
     } usb_ocp_recovery_reg__DEVICE_STATUS_0__in_t;
 
     typedef struct packed{
-        logic [15:0] next;
-    } usb_ocp_recovery_reg__DEVICE_STATUS_1__HEARTBEAT__in_t;
-
-    typedef struct packed{
         logic [7:0] next;
     } usb_ocp_recovery_reg__DEVICE_STATUS_1__VENDOR_STATUS_LENGTH__in_t;
 
@@ -27,7 +23,6 @@ package usb_ocp_recovery_reg_pkg;
     } usb_ocp_recovery_reg__DEVICE_STATUS_1__VENDOR_STATUS_0__in_t;
 
     typedef struct packed{
-        usb_ocp_recovery_reg__DEVICE_STATUS_1__HEARTBEAT__in_t HEARTBEAT;
         usb_ocp_recovery_reg__DEVICE_STATUS_1__VENDOR_STATUS_LENGTH__in_t VENDOR_STATUS_LENGTH;
         usb_ocp_recovery_reg__DEVICE_STATUS_1__VENDOR_STATUS_0__in_t VENDOR_STATUS_0;
     } usb_ocp_recovery_reg__DEVICE_STATUS_1__in_t;
@@ -442,6 +437,14 @@ package usb_ocp_recovery_reg_pkg;
     } usb_ocp_recovery_reg__DEVICE_STATUS_0__out_t;
 
     typedef struct packed{
+        logic [15:0] value;
+    } usb_ocp_recovery_reg__DEVICE_STATUS_1__HEARTBEAT__out_t;
+
+    typedef struct packed{
+        usb_ocp_recovery_reg__DEVICE_STATUS_1__HEARTBEAT__out_t HEARTBEAT;
+    } usb_ocp_recovery_reg__DEVICE_STATUS_1__out_t;
+
+    typedef struct packed{
         logic [7:0] value;
     } usb_ocp_recovery_reg__DEVICE_RESET__RESET_CTRL__out_t;
 
@@ -646,6 +649,7 @@ package usb_ocp_recovery_reg_pkg;
         usb_ocp_recovery_reg__DEVICE_ID_4__out_t DEVICE_ID_4;
         usb_ocp_recovery_reg__DEVICE_ID_5__out_t DEVICE_ID_5;
         usb_ocp_recovery_reg__DEVICE_STATUS_0__out_t DEVICE_STATUS_0;
+        usb_ocp_recovery_reg__DEVICE_STATUS_1__out_t DEVICE_STATUS_1;
         usb_ocp_recovery_reg__DEVICE_RESET__out_t DEVICE_RESET;
         usb_ocp_recovery_reg__RECOVERY_CTRL__out_t RECOVERY_CTRL;
         usb_ocp_recovery_reg__RECOVERY_STATUS__out_t RECOVERY_STATUS;

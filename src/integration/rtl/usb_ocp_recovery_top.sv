@@ -448,6 +448,8 @@ module usb_ocp_recovery_top
             protocol_error_q,
             rb_hwif_out.DEVICE_STATUS_0.DEV_STATUS.value
           };
+        end else if (usb_rb_offset == 16'd1) begin
+          usb_hw_rdata = {16'h0000, rb_hwif_out.DEVICE_STATUS_1.HEARTBEAT.value};
         end else if (usb_rb_offset < 16'd16) begin
           usb_hw_rdata = '0;
         end else begin
@@ -463,6 +465,23 @@ module usb_ocp_recovery_top
           usb_device_reset_ctrl_we   = usb_rb_wstrb[0];
           usb_device_reset_forced_we = usb_rb_wstrb[1];
           usb_device_reset_iface_we  = usb_rb_wstrb[2];
+          // OCP Recovery v1.1 Sec 9.1/9.2: validate against the advertised
+          // capabilities without suppressing commitment of the scalar fields.
+          usb_hw_err =
+              !(
+                   (usb_device_reset_ctrl_next == OCP_DR_RESET_NONE) ||
+                  ((usb_device_reset_ctrl_next == OCP_DR_RESET_DEVICE) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_DEVICE_RESET.value) ||
+                  ((usb_device_reset_ctrl_next == OCP_DR_RESET_MGMT) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_MGMT_RESET.value)
+               ) ||
+              !(
+                   (usb_device_reset_forced_next == OCP_DR_FORCED_NONE) ||
+                  ((usb_device_reset_forced_next == OCP_DR_FORCED_FLASHLESS) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_FLASHLESS_BOOT.value) ||
+                  ((usb_device_reset_forced_next == OCP_DR_FORCED_RECOVERY) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_FORCED_RECOVERY.value)
+               ) ||
+               (
+                  (usb_device_reset_iface_next != OCP_DR_IFACE_DISABLED) &&
+                  (usb_device_reset_iface_next != OCP_DR_IFACE_ENABLED)
+               );
         end
       end
       OCP_CMD_RECOVERY_CTRL: begin
@@ -474,6 +493,20 @@ module usb_ocp_recovery_top
           usb_recovery_ctrl_cms_we        = usb_rb_wstrb[0];
           usb_recovery_ctrl_img_sel_we    = usb_rb_wstrb[1];
           usb_recovery_ctrl_activate_we   = usb_rb_wstrb[2];
+          usb_hw_err =
+              (
+                  (usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_CMS) &&
+                  (usb_recovery_ctrl_cms_next >= rb_hwif_out.PROT_CAP_3.NUM_OF_CMS_REGIONS.value)
+              ) ||
+             !(
+                  (usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_NONE) ||
+                  (usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_CMS) ||
+                 ((usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_LOCAL) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_LOCAL_C_IMAGE.value)
+              ) ||
+              (
+                  (usb_recovery_ctrl_activate_next != OCP_RC_ACTIVATE_NONE) &&
+                  (usb_recovery_ctrl_activate_next != OCP_RC_ACTIVATE_CODE)
+              );
         end
       end
       OCP_CMD_RECOVERY_STATUS: begin
@@ -642,11 +675,10 @@ module usb_ocp_recovery_top
   //
   // PROT_CAP and DEVICE_ID are firmware-configurable cpuif storage and are
   // exposed to the USB endpoint through hwif_out. DEVICE_STATUS_0 fields
-  // (DEV_STATUS / PROT_ERROR / REC_REASON_CODE)
-  // come from the FSM (Sec 9.2).  DEVICE_STATUS_1..15 carry the
-  // optional heartbeat / vendor-status bytes (Sec 9.2 bytes 4..63);
-  // those are vendor-specific and remain tied to 0 until a vendor extension
-  // populates them.
+  // DEV_STATUS / REC_REASON_CODE and DEVICE_STATUS_1.HEARTBEAT are
+  // firmware-owned cpuif storage. PROT_ERROR comes from protocol_error_q.
+  // The remaining DEVICE_STATUS bytes (Sec 9.2 bytes 6..63) carry optional
+  // vendor status and remain tied to 0 until a vendor extension populates them.
   //
   // RECOVERY_STATUS (Sec 9.2) byte 0 splits low nibble =
   // DEV_REC_STATUS, high nibble = REC_IMG_INDEX; byte 1 = vendor.
