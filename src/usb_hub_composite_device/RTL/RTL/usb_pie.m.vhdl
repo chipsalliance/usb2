@@ -4541,7 +4541,7 @@ ulpi_packet_idle <= '1' when packet_handling_state_r = USB_PROT_IDLE or (packet_
 ulpi_oper_fsm_comb_proc: process (ulpi_oper_state_r,ulpi_dir_r,ulpi_dir_int,ulpi_nxt_r,ulpi_reg_access_req,
 set_ulpi_tx_nopid_req,ulpi_reg_access_wr_i,txvalid_nxt,ulpi_turnaround,ulpi_pwrst_det_r,ulpi_ext_reg,
 ulpi_tx_nopid_req_r,ulpi_arb_reg_nxt,clear_ulpi_tx_nopid_req,phy_mode,ulpi_dir_r_s,ulpi_nxt_int,ulpi_packet_idle,
-ulpi_req_low_power_mode_r,ulpi_arb_reg_pending_r,ulpi_arb_reg_r,ulpi_req_txcmd_fct_ctrl_susp_r, ulpi_wakeup_sync, ulpi_pwrctrl_wakeup )
+ulpi_req_low_power_mode_r,ulpi_arb_reg_pending_r,ulpi_arb_reg_r,ulpi_req_txcmd_fct_ctrl_susp_r, ulpi_wakeup_sync )
 
 begin
 -- default values
@@ -4549,7 +4549,6 @@ ulpi_oper_state_nxt <= ulpi_oper_state_r;
 set_ulpi_arb_reg_pending <= '0';
 clear_ulpi_req_txcmd <= '0';
 ulpi_stp_nxt <= '0';
-ulpi_stp_async <= '0';
 clear_ulpi_pwrst_det <= '0';
 set_ulpi_req_txcmd_fct_ctrl_reset <= '0';
 set_ulpi_req_txcmd_int_stat <= '0';
@@ -4833,13 +4832,11 @@ else
       ulpi_oper_state_nxt <= ULPI_OPER_IDLE;
 
    when ULPI_OPER_LOW_POWER =>
-     ulpi_stp_async <= ulpi_pwrctrl_wakeup or ulpi_wakeup_sync;
      if ulpi_wakeup_sync = '1' then
           ulpi_oper_state_nxt <=  ULPI_OPER_EXIT_LOW_POWER;
       end if;
    when ULPI_OPER_EXIT_LOW_POWER =>
-      ulpi_stp_async <= '1';
-      if ulpi_dir_int = '0' and ulpi_dir_r = '1' then   -- falling edge of ulpi_dir_r
+      if ulpi_dir_r = '0' and ulpi_dir_r_s = '1' then   -- falling edge of ulpi_dir_r
       --(The Link de-asserts stp in the cycle following the deassertion of dir)
       -- stp can remain asserted for more than 1 clock cycle if the clock is not made available(due too PLL locking)
       -- should not be an issue for the phy
@@ -4870,11 +4867,12 @@ begin
 end process ulpi_oper_fsm_clk_proc;
 
 -- main FSM
-ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt)
+ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt,ulpi_pwrctrl_wakeup)
 
 begin
 -- default values
    ulpi_txdata_nxt_i <= (others => '0');
+   ulpi_stp_async <= '0';
    case ulpi_oper_state_nxt is
    when ULPI_OPER_RESET_PWR_INIT =>
 
@@ -4925,6 +4923,12 @@ begin
       ulpi_txdata_nxt_i <= txdata_nxt; -- from bus event fsm
 
    when ULPI_OPER_PKT_TX_END =>
+
+   when ULPI_OPER_LOW_POWER =>
+     ulpi_stp_async <= ulpi_pwrctrl_wakeup;
+
+   when ULPI_OPER_EXIT_LOW_POWER =>
+      ulpi_stp_async <= '1'; --Keep ulpi_stp asserted until ulpi_dir is deasserted
 
    when others =>
       ulpi_txdata_nxt_i <= (others => '0') ;
