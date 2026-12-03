@@ -69,6 +69,7 @@ port (
       sync_busreset:              in  std_logic;
       
       dma_skipdev_selected:       out integer range 0 to C_NBDEV_SW-1;
+      dma_skip_ongoing:           out std_logic;
 
       -- from fs_reg module
       usbreg_setup:               in  std_logic;
@@ -180,7 +181,8 @@ begin
       dma_set_toggle          <= '0';
       dma_clear_toggle        <= '0';
       epinfo_txdata_valid     <= '0'; 
-      skip_dev                <= 0;   
+      skip_dev                <= 0;
+      dma_skip_ongoing        <= '0';   
       
     elsif hclk'event and hclk = '1' then
       var_data    := data;
@@ -203,6 +205,7 @@ begin
           word_number       <= 0;
           var_pointer       := 0;
           var_clear_active  := FALSE;
+          dma_skip_ongoing  <= '0';
           setup_not_cleared <= usbreg_setup_int;
           if usbreg_ep_skip(skip_ep) = '1' then
             var_clear_active := TRUE;
@@ -224,9 +227,10 @@ begin
             dma_write          <= '0';
             dma_state          <= READ_EPINFO;
           elsif var_clear_active then
-            dma_req   <= '1';
-            dma_write <= '0';
-            dma_state <= READ_EPINFO_SKIP;
+            dma_req            <= '1';
+            dma_write          <= '0';
+            dma_skip_ongoing   <= '1';
+            dma_state          <= READ_EPINFO_SKIP;
           end if;
 
         when READ_EPINFO_SKIP =>
@@ -239,6 +243,7 @@ begin
               epinfo_req_delayed    <= '0';
               dma_req               <= '1';
               dma_write             <= '0';
+              dma_skip_ongoing      <= '0';
               dma_state             <= READ_EPINFO;
             else
               dma_req               <= '1';
@@ -1054,9 +1059,10 @@ begin
             epinfo_req_delayed <= '1';
           end if;
           if dma_gnt = '1' then
-            dma_req   <= '0';
-            dma_write <= '0';
-            dma_state <= IDLE;
+            dma_req          <= '0';
+            dma_write        <= '0';
+            dma_skip_ongoing <= '0';
+            dma_state        <= IDLE;
           end if;
 
         when others => -- WAIT_ON_ENDTRANSFER_NO_UPDATE
