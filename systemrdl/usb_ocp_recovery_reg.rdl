@@ -381,7 +381,7 @@ addrmap usb_ocp_recovery_reg {
         } FORCED_RECOVERY[15:8];
         field {
             name = "Interface Control";
-            desc = "Byte 2 controls interface mastering enable. OCP Recovery v1.1 Sec 9.2 DEVICE_RESET.";
+            desc = "Byte 2 controls interface mastering enable. OCP Recovery v1.1 Sec 9.2 DEVICE_RESET. Zero is legal without interface-isolation support; enabling mastering requires PROT_CAP.AGENT_CAPS_INTERFACE_ISOLATION. Unsupported values still commit before UNSUPPORTED_PARAMETER and STATUS STALL.";
             sw = rw;
             hw = rw;
             we = true;
@@ -727,7 +727,7 @@ addrmap usb_ocp_recovery_reg {
         } OCP_CLAIM_ABORT[1:1];
         field {
             name = "OCP Protocol Error General";
-            desc = "Firmware-only write-one request to report OCP_PROTOCOL_ERROR_GENERAL (0xFF) after an interrupted FIFO DATA batch. Hardware accepts the request only while CALIPTRA_STATUS.BATCH_ABORTED is asserted, enters persistent USB protocol STALL, and clears this stored request after one cycle.";
+            desc = "Firmware-only write-one request to report OCP_PROTOCOL_ERROR_GENERAL (0xFF), independent of CALIPTRA_STATUS.BATCH_ABORTED. Hardware accepts only when no FIFO DATA reservation is active. An accepted request fills an empty protocol-error latch unless a USB error is published or a Recovery Agent read clears it on the same edge; existing errors are retained. USB decoder publication is pipelined, so an error detected on that edge can arrive later and cannot replace a stored GENERAL. An active OCP claim enters persistent USB protocol STALL. The stored request self-clears after one cycle even when blocked; there is no deferred replay.";
             sw = rw;
             hw = rw;
             we = true;

@@ -2003,9 +2003,9 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
               report "post_sync_arb: SETUP selected a stalled OCP response"
               severity failure;
           end if;
-          if fw_protocol_error_req_i = '1' then
-            assert st /= T_MIRROR
-              report "post_sync_arb: firmware protocol error preempted a SETUP"
+          if (fw_protocol_error_req_i = '1') and (new_setup_c = '1') then
+            assert st_next = T_MIRROR
+              report "post_sync_arb: firmware protocol error preempted a new SETUP"
               severity failure;
           end if;
           if (drop_setup_success_r = '1') and
@@ -2021,11 +2021,11 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
               severity failure;
           end if;
 
-          -- A claim is never owned before the full 8-byte SETUP has been captured.
-          assert not (((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS)
-                       or (st = T_PROT_STALL))
+          -- Normal data/status phases require a complete SETUP. Firmware may
+          -- stall an old claim while a replacement SETUP is still incomplete.
+          assert not (((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS))
                       and (cap_done = '0'))
-            report "post_sync_arb: claim asserted before SETUP capture complete"
+            report "post_sync_arb: data/status phase entered before SETUP capture complete"
             severity error;
 
           assert rx_captured_beats_r <=
