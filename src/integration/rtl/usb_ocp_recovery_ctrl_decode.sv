@@ -117,6 +117,8 @@ module usb_ocp_recovery_ctrl_decode #(
   logic        image_fit_s;
   ocp_response_meta_t response_meta_s;
   logic [15:0]        read_length_s;
+  logic        protocol_error_vld_d;
+  logic [7:0]  protocol_error_code_d;
 
   always_comb begin
     bmrt_s      = setup_pkt[USB_SETUP_BMREQUESTTYPE_LSB +: 8];
@@ -312,6 +314,17 @@ module usb_ocp_recovery_ctrl_decode #(
     end
   end
 
+  always_ff @(posedge clk or negedge rst_ni) begin
+    if (!rst_ni) begin
+      protocol_error_vld  <= 1'b0;
+      protocol_error_code <= OCP_PROTOCOL_ERROR_NONE;
+    end
+    else begin
+      protocol_error_vld  <= protocol_error_vld_d;
+      protocol_error_code <= protocol_error_code_d;
+    end
+  end
+
   //---------------------------------------------------------------------------
   // Next-state / outputs
   //---------------------------------------------------------------------------
@@ -336,9 +349,9 @@ module usb_ocp_recovery_ctrl_decode #(
     ctrl_in_last   = 1'b0;
     ctrl_in_resp_bytes = resp_bytes_q;
     ctrl_in_resp_known = resp_known_q;
-    ctrl_set_stall = 1'b0;
-    protocol_error_vld = 1'b0;
-    protocol_error_code = OCP_PROTOCOL_ERROR_NONE;
+    ctrl_set_stall = (state_q == S_STALL);
+    protocol_error_vld_d = 1'b0;
+    protocol_error_code_d = OCP_PROTOCOL_ERROR_NONE;
     proto_err_rd_pulse = ctrl_xfer_done
                        && (state_q == S_WAIT)
                        && is_in_q
@@ -394,24 +407,24 @@ module usb_ocp_recovery_ctrl_decode #(
             length_d     = '0;
             resp_bytes_d = '0;
             resp_known_d = 1'b0;
-            protocol_error_vld = 1'b1;
-            protocol_error_code = OCP_PROTOCOL_ERROR_GENERAL;
+            protocol_error_vld_d = 1'b1;
+            protocol_error_code_d = OCP_PROTOCOL_ERROR_GENERAL;
             state_d = S_STALL;
           end else if (!ocp_req_valid_s || !cmd_supported_s ||
                        !direction_legal_s) begin
             length_d     = '0;
             resp_bytes_d = '0;
             resp_known_d = 1'b0;
-            protocol_error_vld = 1'b1;
-            protocol_error_code = OCP_PROTOCOL_ERROR_UNSUPPORTED_COMMAND;
+            protocol_error_vld_d = 1'b1;
+            protocol_error_code_d = OCP_PROTOCOL_ERROR_UNSUPPORTED_COMMAND;
             state_d = S_STALL;
           end else if (!length_legal_s) begin
             length_d     = '0;
             resp_bytes_d = '0;
             resp_known_d = 1'b0;
-            protocol_error_vld = 1'b1;
-            protocol_error_code = is_in_s ? OCP_PROTOCOL_ERROR_GENERAL
-                                          : OCP_PROTOCOL_ERROR_LENGTH;
+            protocol_error_vld_d = 1'b1;
+            protocol_error_code_d = is_in_s ? OCP_PROTOCOL_ERROR_GENERAL
+                                            : OCP_PROTOCOL_ERROR_LENGTH;
             state_d = S_STALL;
           end else if (is_in_s) begin
             length_d     = read_length_s;
@@ -442,6 +455,10 @@ module usb_ocp_recovery_ctrl_decode #(
 
         if (ctrl_out_vld && rb_ack) begin
           if (rb_err) begin
+            if ((cmd_q == OCP_CMD_DEVICE_RESET) || (cmd_q == OCP_CMD_RECOVERY_CTRL)) begin
+              protocol_error_vld_d  = 1'b1;
+              protocol_error_code_d = OCP_PROTOCOL_ERROR_UNSUPPORTED_PARAMETER;
+            end
             state_d = S_STALL;
           end else begin
             offset_d = offset_q + 16'd1;
@@ -517,7 +534,6 @@ module usb_ocp_recovery_ctrl_decode #(
 
       //-----------------------------------------------------------------------
       S_STALL: begin
-        ctrl_set_stall = 1'b1;
         state_d        = S_WAIT;
       end
 
@@ -609,8 +625,12 @@ module usb_ocp_recovery_ctrl_decode #(
       if (protocol_error_vld) begin
         assert (protocol_error_code != OCP_PROTOCOL_ERROR_NONE)
           else $error("ctrl_decode: protocol error valid without a coded error");
-        assert (!rb_wr && !rb_rd)
-          else $error("ctrl_decode: rejected SETUP reached a downstream write");
+      end
+      if (protocol_error_vld_d) begin
+        // Parameter rejection may be reported while committing a write.
+        assert (!rb_rd && (!rb_wr ||
+                (protocol_error_code_d == OCP_PROTOCOL_ERROR_UNSUPPORTED_PARAMETER)))
+          else $error("ctrl_decode: rejected command issued an unintended register access");
       end
       assert (!(rb_wr && rb_rd))
         else $error("ctrl_decode: rb_wr and rb_rd asserted simultaneously");
