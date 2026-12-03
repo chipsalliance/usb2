@@ -206,9 +206,10 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
   signal incoming_is_ocp_c : std_logic;
   signal ep0_ocp_owner_r : std_logic;
   signal dev0_ep0_req_c : std_logic;
-  signal ocp_resp_sel_c : std_logic;
   signal replacement_stall_r : std_logic;
   signal wire_ocp_r : std_logic;
+  signal epinfo_response_valid_r : std_logic;
+  signal txdata_response_valid_r : std_logic;
   signal wire_dma_r : std_logic;
   signal dma_valid_seen_r : std_logic;
   signal dma_epnr_r : std_logic_vector(3 downto 0);
@@ -379,11 +380,6 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
                                    (sync_sieint_epinfo_setup_i = '0') and
                                    (ep0_ocp_owner_r = '1') and
                                    (ocp_teardown_c = '0') else '0';
-    ocp_resp_sel_c <= '0' when (sync_sieint_epinfo_req_i = '1') and
-                                   (sync_sieint_epinfo_setup_i = '1') else
-                      '1' when (wire_ocp_r = '1') or
-                               (ocp_stage_accept_c = '1')
-                                else '0';
 
     -- OCP-recovery class match on the captured SETUP (little-endian, USB 2.0
     -- Sec 9.3 Tbl 9-2; OCP Recovery v1.1 Sec 8.5).
@@ -1501,87 +1497,81 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
 
     -- ------------------------------------------------------------------
     -- Response bundle toward the synchronizer / SIE.
-    -- SETUP and all legacy requests use DMA response metadata. Only retained
-    -- OCP EP0 DATA/STATUS/PING transactions select the local response.
+    -- Request-edge valid decisions accompany the newly registered owner and
+    -- snapshot. The wide buses select only by the retained transaction owner.
     -- ------------------------------------------------------------------
+    epinfo_sync_valid_o <= epinfo_response_valid_r;
+    epinfo_sync_txdata_valid_o <= txdata_response_valid_r;
+
     epinfo_valid_clk_proc : process (hclk, hresetn)
     begin
       if hresetn = '0' then
-        epinfo_sync_valid_o <= '0';
+        epinfo_response_valid_r <= '0';
       elsif rising_edge(hclk) then
-        if (ocp_resp_sel_c = '1') and (dev0_ep0_req_c = '1') then
-          epinfo_sync_valid_o <= rsp_live_valid_c;
-        elsif ocp_resp_sel_c = '1' then
-          epinfo_sync_valid_o <= rsp_snap_valid_r;
+        if (sync_sieint_epinfo_req_i = '1') and
+           (sync_sieint_epinfo_setup_i = '1') then
+          epinfo_response_valid_r <= epinfo_sync_valid_dma;
+        elsif ocp_stage_accept_c = '1' then
+          epinfo_response_valid_r <= rsp_live_valid_c;
+        elsif wire_ocp_r = '1' then
+          epinfo_response_valid_r <= rsp_snap_valid_r;
         else
-          epinfo_sync_valid_o <= epinfo_sync_valid_dma;
+          epinfo_response_valid_r <= epinfo_sync_valid_dma;
         end if;
       end if;
     end process epinfo_valid_clk_proc;
 
     epinfo_sync_active_o <=
-        rsp_live_active_c       when (ocp_resp_sel_c = '1')
-                                      and (dev0_ep0_req_c = '1') else
-        rsp_snap_active_r       when (ocp_resp_sel_c = '1') else
+        rsp_snap_active_r       when (wire_ocp_r = '1') else
         epinfo_sync_active_dma;
 
     epinfo_sync_disabled_o <=
-        rsp_live_disabled_c when (ocp_resp_sel_c = '1')
-                                 and (dev0_ep0_req_c = '1') else
-        rsp_snap_disabled_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_disabled_r when (wire_ocp_r = '1') else
         epinfo_sync_disabled_dma;
 
     epinfo_sync_toggle_o <=
-        rsp_live_toggle_c when (ocp_resp_sel_c = '1')
-                              and (dev0_ep0_req_c = '1') else
-        rsp_snap_toggle_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_toggle_r when (wire_ocp_r = '1') else
         epinfo_sync_toggle_dma;
 
     epinfo_sync_stall_o <=
-        rsp_live_stall_c when (ocp_resp_sel_c = '1')
-                             and (dev0_ep0_req_c = '1') else
-        rsp_snap_stall_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_stall_r when (wire_ocp_r = '1') else
         epinfo_sync_stall_dma;
 
     epinfo_sync_iso_o <=
-        rsp_live_iso_c when (ocp_resp_sel_c = '1')
-                           and (dev0_ep0_req_c = '1') else
-        rsp_snap_iso_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_iso_r when (wire_ocp_r = '1') else
         epinfo_sync_iso_dma;
 
     epinfo_sync_ratefeedbackmode_o <=
-        rsp_live_ratefeedback_c when (ocp_resp_sel_c = '1')
-                                    and (dev0_ep0_req_c = '1') else
-        rsp_snap_ratefeedback_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_ratefeedback_r when (wire_ocp_r = '1') else
         epinfo_sync_ratefeedbackmode_dma;
 
     epinfo_sync_nbytes_o <=
-        rsp_live_nbytes_c when (ocp_resp_sel_c = '1')
-                              and (dev0_ep0_req_c = '1') else
-        rsp_snap_nbytes_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_nbytes_r when (wire_ocp_r = '1') else
         epinfo_sync_nbytes_dma;
 
     epinfo_sync_maxpacket_o <=
-        rsp_live_maxpacket_c when (ocp_resp_sel_c = '1')
-                                 and (dev0_ep0_req_c = '1') else
-        rsp_snap_maxpacket_r when (ocp_resp_sel_c = '1') else
+        rsp_snap_maxpacket_r when (wire_ocp_r = '1') else
         epinfo_sync_maxpacket_dma;
 
     epinfo_sync_txdata_o <=
         tx_buf_r(to_integer(tx_bytes_sent_r) / BYTES_PER_BEAT)
-          when (ocp_resp_sel_c = '1') and (tx_beat_valid_c = '1') else
-        (others => '0') when (ocp_resp_sel_c = '1') else
+          when (wire_ocp_r = '1') else
         epinfo_sync_txdata_dma;
 
     tx_valid_clk_proc : process (hclk, hresetn)
     begin
       if hresetn = '0' then
-        epinfo_sync_txdata_valid_o <= '0';
+        txdata_response_valid_r <= '0';
       elsif rising_edge(hclk) then
-        if ocp_resp_sel_c = '1' then
-          epinfo_sync_txdata_valid_o <= tx_beat_valid_c;
+        if (sync_sieint_epinfo_req_i = '1') and
+           (sync_sieint_epinfo_setup_i = '1') then
+          txdata_response_valid_r <= epinfo_sync_txdata_valid_dma;
+        elsif ocp_stage_accept_c = '1' then
+          txdata_response_valid_r <= '0';
+        elsif wire_ocp_r = '1' then
+          txdata_response_valid_r <= tx_beat_valid_c;
         else
-          epinfo_sync_txdata_valid_o <= epinfo_sync_txdata_valid_dma;
+          txdata_response_valid_r <= epinfo_sync_txdata_valid_dma;
         end if;
       end if;
     end process tx_valid_clk_proc;
@@ -1590,6 +1580,61 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- Safety properties (simulation-only).
     -- ------------------------------------------------------------------
     -- pragma translate_off
+    response_valid_assertions_blk : block
+      signal check_r, check_owner_r : boolean;
+      signal valid_r, tx_valid_r, owner_r : std_logic;
+    begin
+    response_valid_assertions_proc : process (hclk, hresetn)
+    begin
+      if hresetn = '0' then
+        check_r <= false;
+        check_owner_r <= false;
+        valid_r <= '0';
+        tx_valid_r <= '0';
+        owner_r <= '0';
+      elsif rising_edge(hclk) then
+        if check_r then
+          assert (epinfo_response_valid_r = valid_r) and
+                 (txdata_response_valid_r = tx_valid_r)
+            report "post_sync_arb: request-edge response-valid priority mismatch"
+            severity failure;
+        end if;
+        if check_owner_r then
+          assert wire_ocp_r = owner_r
+            report "post_sync_arb: request did not update published response owner"
+            severity failure;
+        end if;
+        check_r <= true;
+        valid_r <= epinfo_sync_valid_dma;
+        tx_valid_r <= epinfo_sync_txdata_valid_dma;
+        if not ((sync_sieint_epinfo_req_i = '1') and
+                (sync_sieint_epinfo_setup_i = '1')) then
+          if ocp_stage_accept_c = '1' then
+            valid_r <= rsp_live_valid_c;
+            tx_valid_r <= '0';
+          elsif wire_ocp_r = '1' then
+            valid_r <= rsp_snap_valid_r;
+            tx_valid_r <= tx_beat_valid_c;
+          end if;
+        end if;
+        check_owner_r <= sync_sieint_epinfo_req_i = '1';
+        owner_r <= '0';
+        if (ocp_stage_accept_c = '1') and (sync_busreset = '0') and
+           (ocp_teardown_c = '0') then
+          owner_r <= '1';
+        end if;
+        if sync_sieint_epinfo_req_i = '1' then
+          assert tx_advance_c = '0'
+            report "post_sync_arb: request advanced the retained IN cursor"
+            severity failure;
+        end if;
+        assert to_integer(tx_bytes_sent_r) / BYTES_PER_BEAT < TX_PACKET_BEATS
+          report "post_sync_arb: retained IN read index exceeds packet storage"
+          severity failure;
+      end if;
+    end process response_valid_assertions_proc;
+    end block response_valid_assertions_blk;
+
     data_sequence_assertions_blk : block
       signal expected_in_r : std_logic;
       signal expected_out_r : std_logic;
@@ -1987,7 +2032,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           if (unsigned(pie_dev_selected_i) = to_unsigned(C_HUB_SEL, 2)) or
              (unsigned(pie_dev_selected_i) = to_unsigned(C_DEV1_SEL, 2)) then
             if sync_sieint_epinfo_req_i = '1' then
-              assert (dma_req_forward_c = '1') and (ocp_resp_sel_c = '0') and
+              assert (dma_req_forward_c = '1') and (ocp_stage_accept_c = '0') and
                      ((setup_pkt_vld_c = '0') or (st = T_META_WAIT))
                 report "post_sync_arb: unrelated device traffic entered recovery"
                 severity failure;
@@ -1999,8 +2044,8 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
               severity failure;
           end if;
           if sync_sieint_epinfo_setup_i = '1' then
-            assert ocp_resp_sel_c = '0'
-              report "post_sync_arb: SETUP selected a stalled OCP response"
+            assert ocp_stage_accept_c = '0'
+              report "post_sync_arb: SETUP was accepted as an OCP stage"
               severity failure;
           end if;
           if (fw_protocol_error_req_i = '1') and (new_setup_c = '1') then
@@ -2070,15 +2115,15 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
               report "post_sync_arb: oversized OUT request reached downstream"
               severity failure;
           end if;
-          if (st = T_PROT_STALL) and (ocp_resp_sel_c = '1')
+          if (st = T_PROT_STALL)
              and (sync_sieint_epinfo_setup_i = '0') then
-            if dev0_ep0_req_c = '1' then
+            if ocp_stage_accept_c = '1' then
               assert (rsp_live_valid_c = '1') and
                      (rsp_live_active_c = '0') and
                      (rsp_live_stall_c = '1')
                 report "post_sync_arb: persistent protocol STALL live response invalid"
                 severity failure;
-            else
+            elsif wire_ocp_r = '1' then
               assert (rsp_snap_valid_r = '1') and
                      (rsp_snap_active_r = '0') and
                      (rsp_snap_stall_r = '1')
