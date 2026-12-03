@@ -2582,7 +2582,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   -- UTMI or ULPI:
   dp <= utmi_linestate(0)    when phy_mode = '0' else
         ulpi_linestate_lp(0) when phy_mode = '1' and ulpi_dir = '1' and ulpi_dir_s = '1' and ulpi_dir_ss = '1' else
-        '0';
+        '1';
   
   dm <= utmi_linestate(1)    when phy_mode = '0' else
         ulpi_linestate_lp(1) when phy_mode = '1' and ulpi_dir = '1' and ulpi_dir_s = '1'and ulpi_dir_ss = '1'else
