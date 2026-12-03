@@ -208,8 +208,8 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
   signal dev0_ep0_req_c : std_logic;
   signal replacement_stall_r : std_logic;
   signal wire_ocp_r : std_logic;
-  signal epinfo_response_valid_r : std_logic;
-  signal txdata_response_valid_r : std_logic;
+  signal epinfo_sync_valid_r : std_logic;
+  signal epinfo_sync_txdata_valid_r : std_logic;
   signal wire_dma_r : std_logic;
   signal dma_valid_seen_r : std_logic;
   signal dma_epnr_r : std_logic_vector(3 downto 0);
@@ -1500,23 +1500,23 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- Request-edge valid decisions accompany the newly registered owner and
     -- snapshot. The wide buses select only by the retained transaction owner.
     -- ------------------------------------------------------------------
-    epinfo_sync_valid_o <= epinfo_response_valid_r;
-    epinfo_sync_txdata_valid_o <= txdata_response_valid_r;
+    epinfo_sync_valid_o <= epinfo_sync_valid_r;
+    epinfo_sync_txdata_valid_o <= epinfo_sync_txdata_valid_r;
 
     epinfo_valid_clk_proc : process (hclk, hresetn)
     begin
       if hresetn = '0' then
-        epinfo_response_valid_r <= '0';
+        epinfo_sync_valid_r <= '0';
       elsif rising_edge(hclk) then
         if (sync_sieint_epinfo_req_i = '1') and
            (sync_sieint_epinfo_setup_i = '1') then
-          epinfo_response_valid_r <= epinfo_sync_valid_dma;
+          epinfo_sync_valid_r <= epinfo_sync_valid_dma;
         elsif ocp_stage_accept_c = '1' then
-          epinfo_response_valid_r <= rsp_live_valid_c;
+          epinfo_sync_valid_r <= rsp_live_valid_c;
         elsif wire_ocp_r = '1' then
-          epinfo_response_valid_r <= rsp_snap_valid_r;
+          epinfo_sync_valid_r <= rsp_snap_valid_r;
         else
-          epinfo_response_valid_r <= epinfo_sync_valid_dma;
+          epinfo_sync_valid_r <= epinfo_sync_valid_dma;
         end if;
       end if;
     end process epinfo_valid_clk_proc;
@@ -1561,17 +1561,17 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     tx_valid_clk_proc : process (hclk, hresetn)
     begin
       if hresetn = '0' then
-        txdata_response_valid_r <= '0';
+        epinfo_sync_txdata_valid_r <= '0';
       elsif rising_edge(hclk) then
         if (sync_sieint_epinfo_req_i = '1') and
            (sync_sieint_epinfo_setup_i = '1') then
-          txdata_response_valid_r <= epinfo_sync_txdata_valid_dma;
+          epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
         elsif ocp_stage_accept_c = '1' then
-          txdata_response_valid_r <= '0';
+          epinfo_sync_txdata_valid_r <= '0';
         elsif wire_ocp_r = '1' then
-          txdata_response_valid_r <= tx_beat_valid_c;
+          epinfo_sync_txdata_valid_r <= tx_beat_valid_c;
         else
-          txdata_response_valid_r <= epinfo_sync_txdata_valid_dma;
+          epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
         end if;
       end if;
     end process tx_valid_clk_proc;
@@ -1594,8 +1594,8 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         owner_r <= '0';
       elsif rising_edge(hclk) then
         if check_r then
-          assert (epinfo_response_valid_r = valid_r) and
-                 (txdata_response_valid_r = tx_valid_r)
+          assert (epinfo_sync_valid_r = valid_r) and
+                 (epinfo_sync_txdata_valid_r = tx_valid_r)
             report "post_sync_arb: request-edge response-valid priority mismatch"
             severity failure;
         end if;
