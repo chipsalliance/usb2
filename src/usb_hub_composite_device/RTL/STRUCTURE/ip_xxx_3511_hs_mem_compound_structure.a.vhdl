@@ -1884,7 +1884,9 @@ usb_dma_1 : usb_dma
                     else '0';
   dev1_dma_skip_ep    <= dma_skip_ep when (dma_skipdev_selected = 1) else 0;
 
-  PROC_DEV_SELECT : process(sync_pie_dev_selected, 
+  PROC_DEV_SELECT : process(sync_pie_dev_selected,
+                            dma_skip_ongoing,
+			    dma_skipdev_selected,
                             dev0_usbreg_ep_bufinuse, 
                             dev0_usbreg_epinfo_toggle, 
                             dev1_usbreg_ep_bufinuse, 
@@ -1893,16 +1895,27 @@ usb_dma_1 : usb_dma
   begin
     dma_ep_bufinuse_selected <= (others => '0');
     dma_epinfo_toggle        <= (others => '0');
-    case sync_pie_dev_selected is
-      when 2 => --DEV1 related signals
+    if dma_skip_ongoing = '1' then
+      case dma_skipdev_selected is
+        when 1 => --DEV1 related signals
           dma_ep_bufinuse_selected(C_DEV1_NBPHYSEP+1 downto 0) <= dev1_usbreg_ep_bufinuse;
           dma_epinfo_toggle(C_DEV1_NBPHYSEP+1 downto 0)        <= dev1_usbreg_epinfo_toggle;
-      when 1 => --DEV0 related signals
+        when others => --DEV0 related signals
           dma_ep_bufinuse_selected(C_DEV0_NBPHYSEP+1 downto 0) <= dev0_usbreg_ep_bufinuse;
           dma_epinfo_toggle(C_DEV0_NBPHYSEP+1 downto 0)        <= dev0_usbreg_epinfo_toggle;
-      when others => --HUB related signals
+      end case;
+    else
+      case sync_pie_dev_selected is
+        when 2 => --DEV1 related signals
+          dma_ep_bufinuse_selected(C_DEV1_NBPHYSEP+1 downto 0) <= dev1_usbreg_ep_bufinuse;
+          dma_epinfo_toggle(C_DEV1_NBPHYSEP+1 downto 0)        <= dev1_usbreg_epinfo_toggle;
+        when 1 => --DEV0 related signals
+          dma_ep_bufinuse_selected(C_DEV0_NBPHYSEP+1 downto 0) <= dev0_usbreg_ep_bufinuse;
+          dma_epinfo_toggle(C_DEV0_NBPHYSEP+1 downto 0)        <= dev0_usbreg_epinfo_toggle;
+        when others => --HUB related signals
           dma_epinfo_toggle(C_NBPHYSEP+1 downto 0)             <= hub_epinfo_toggle;
-    end case;
+      end case;
+    end if;
   end process PROC_DEV_SELECT;
 
   proc_hub_toggle_mux : process(sync_pie_dev_selected,
@@ -1991,8 +2004,8 @@ usb_dma_1 : usb_dma
                     else '0';
   dev0_dma_sent_nak <= dma_sent_NAK when sync_pie_dev_selected = C_NBDEV
                   else '0';
-  dev0_dma_set_int <= dma_set_int when (dma_clear_skip = '1' and dma_skipdev_selected = 0) or 
-                                       (sync_pie_dev_selected = C_NBDEV)
+  dev0_dma_set_int <= dma_set_int when (dma_clear_skip = '1'   and dma_skipdev_selected = 0) or 
+                                       (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV)
                  else '0';
   dev0_dma_physepnr <= dma_physepnr when (sync_pie_dev_selected = C_NBDEV)   and
                                          (dma_physepnr <= C_DEV0_NBPHYSEP+1)
@@ -2004,8 +2017,8 @@ usb_dma_1 : usb_dma
                     else '0';
   dev1_dma_sent_nak <= dma_sent_NAK when sync_pie_dev_selected = C_NBDEV + 1
                     else '0';
-  dev1_dma_set_int <= dma_set_int when (dma_clear_skip = '1' and dma_skipdev_selected = 1) or 
-                                       (sync_pie_dev_selected = C_NBDEV + 1)
+  dev1_dma_set_int <= dma_set_int when (dma_clear_skip = '1'   and dma_skipdev_selected = 1) or 
+                                       (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV + 1)
                     else '0';
   dev1_dma_physepnr <= dma_physepnr when (sync_pie_dev_selected = C_NBDEV+1) and
                                          (dma_physepnr <= C_DEV1_NBPHYSEP+1)
