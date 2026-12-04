@@ -46,6 +46,17 @@ constant C_NBPHYSEP_MAX   : integer := maximum(maximum(C_DEV0_NBPHYSEP, C_DEV1_N
 constant C_HUB_FIFO_ADDRWIDTH : integer := log2(C_HUB_FIFO_SIZE);
 --++++++++++++++++++++++++++++++++++++++++++++++
 
+component caliptra_prim_flop_2sync is
+  generic (Width : positive := 1;
+           ResetValue : bit_vector(0 downto 0) := "0");
+  port (
+    clk_i  : in  std_logic;
+    rst_ni : in  std_logic;
+    d_i    : in  std_logic_vector(Width-1 downto 0);
+    q_o    : out std_logic_vector(Width-1 downto 0)
+  );
+end component;
+
 component usb_pie
     generic(
         ULPI_SUPPORT       : boolean := TRUE;
@@ -1018,7 +1029,7 @@ signal DebounceTimer: S_DebounceTimer;
 signal pie_isotoggle_r : std_logic;
 signal sync_VBusDebounced : std_logic;
 signal pie_vbusvalid: std_logic;
-signal pie_vbusvalid_s, pie_vbusvalid_r: std_logic;
+signal pie_vbusvalid_r: std_logic;
 signal dp, dm: std_logic;
 signal ulpi_pwrctrl_wakeup: std_logic;
 signal ulpi_dir_s: std_logic;
@@ -1030,11 +1041,10 @@ constant CLOCK_COUNTER_AHB_MAX         : integer := 63; -- This allows an AHB cl
 signal clock_counter_ahb: integer range 0 to CLOCK_COUNTER_AHB_MAX;
 constant CLOCK_COUNTER_USB_MAX         : integer := 15;
 signal clock_counter_usb : integer range 0 to CLOCK_COUNTER_USB_MAX;
-signal clock_counter_usb_msb,clock_counter_usb_msb_z,clock_counter_usb_msb_zz : std_logic;
+signal clock_counter_usb_bit3,clock_counter_usb_msb_z,clock_counter_usb_msb_zz : std_logic;
 
 signal ulpi_awake         : std_logic;
 signal ulpi_awake_s       : std_logic;
-signal ulpi_awake_ahb_s   : std_logic;
 signal ulpi_awake_ahb_ss  : std_logic;
 
 signal sync_usbreg_phy_test_mode_change: std_logic;
@@ -1089,7 +1099,6 @@ signal dev1_dma_set_int         : std_logic;
 signal dev1_dma_clear_skip      : std_logic;
 signal dev1_dma_physepnr        : integer range 0 to C_DEV1_NBPHYSEP+1;
 
-signal usb_hubenable_s          : std_logic;
 signal usb_hubenable_ss         : std_logic;
 signal dma_ahb_selected         : std_logic;
 signal dma_skipdev_selected     : integer range 0 to C_NBDEV_SW-1; --This is equal to the number of programmable devices
@@ -1190,7 +1199,6 @@ signal hub_epinfo_toggle  : std_logic_vector(C_NBPHYSEP+1 downto 0);
 signal hub_ep_toggle      : std_logic_vector(C_NBPHYSEP-1 downto 0);
 signal hub_ep0_toggle     : std_logic_vector(C_NBDEV*2-1 downto 0);
 
-signal usb_self_powered_pin_s  : std_logic;
 signal usb_self_powered_pin_ss : std_logic;
 signal usb_self_powered_pin    : std_logic;
 signal usb_self_powered_ff     : std_logic;
@@ -2283,16 +2291,9 @@ usb_ep0_hub_descr_1 : usb_ep0_hub_descr
       hub_phy_endtoggle    => sync_phy_endtoggle    
   );
   
-proc_usb_self_powered_pin_sync : process(hresetn,hclk)
-begin
-  if hresetn = '0' then
-    usb_self_powered_pin_s  <= '0';
-    usb_self_powered_pin_ss <= '0';
-  elsif hclk'event and hclk = '1' then
-    usb_self_powered_pin_s  <= usb_self_powered;
-    usb_self_powered_pin_ss <= usb_self_powered_pin_s;
-  end if;
-end process proc_usb_self_powered_pin_sync;
+u_self_powered_pin_sync : caliptra_prim_flop_2sync
+  generic map (Width => 1)
+  port map (clk_i => hclk, rst_ni => hresetn, d_i(0) => usb_self_powered, q_o(0) => usb_self_powered_pin_ss);
 
 usb_self_powered_pin <= usb_self_powered_pin_ss;
   
@@ -2468,16 +2469,9 @@ usb_app_hw_hub_1 : usb_app_hw_hub
 
   upd_dev1_portreset <= dev1_portreset when hub_enable_q = '1' else sync_busreset;
 
-  PROC_SYNC_PIN : process(hclk,hresetn)
-  begin
-    if hresetn = '0' then
-      usb_hubenable_s  <= '0';
-      usb_hubenable_ss <= '0';
-    elsif hclk = '1' and hclk'event then
-      usb_hubenable_s  <= USB_EnableHub;
-      usb_hubenable_ss <= usb_hubenable_s;
-    end if;
-  end process PROC_SYNC_PIN;
+  u_hubenable_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hresetn, d_i(0) => USB_EnableHub, q_o(0) => usb_hubenable_ss);
 
 -- end of insertion
 
@@ -2526,17 +2520,17 @@ usb_app_hw_hub_1 : usb_app_hw_hub
 -- that it goes low only for a short time during normal
 -- operation.
 
+  u_pie_vbusvalid_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => pie_clk, rst_ni => reset_n, d_i(0) => pie_vbusvalid, q_o(0) => pie_vbusvalid_r);
+
   vbus_debounc_proc : process (pie_clk,reset_n)
   begin
     if reset_n = '0' then
        VBusDebounced             <= '0';
        DebounceTimer             <=  0;
        pie_isotoggle_r           <= '0';
-       pie_vbusvalid_s           <= '0';
-       pie_vbusvalid_r           <= '0';
     elsif pie_clk'event and pie_clk = '1' then
-       pie_vbusvalid_s <= pie_vbusvalid;
-       pie_vbusvalid_r <= pie_vbusvalid_s;
        pie_isotoggle_r <= pie_isotoggle;
        if pie_vbusvalid_r = '1' or (DebounceTimer > 0) then
           VBusDebounced <= '1';
@@ -2622,21 +2616,22 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process dataline_low_power_pie_clk_proc;
 
+  u_ulpi_awake_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hresetn, d_i(0) => ulpi_awake_s, q_o(0) => ulpi_awake_ahb_ss);
+
+  clock_counter_usb_bit3 <= to_unsigned(clock_counter_usb,4)(3);
+  u_clock_counter_msb_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hresetn, d_i(0) => clock_counter_usb_bit3, q_o(0) => clock_counter_usb_msb_z);
+
   dataline_low_power_ahb_clk_proc: process (hclk, hresetn)
   begin
     if (hresetn = '0') then
       clock_counter_ahb        <= CLOCK_COUNTER_AHB_MAX;
-      clock_counter_usb_msb    <= '0';
-      clock_counter_usb_msb_z  <= '0';
       clock_counter_usb_msb_zz <= '0';
-      ulpi_awake_ahb_s         <= '0';
-      ulpi_awake_ahb_ss        <= '0';
       dataline_low_power_en    <= '0';
     elsif hclk'event and hclk = '1' then
-      ulpi_awake_ahb_s         <= ulpi_awake_s;
-      ulpi_awake_ahb_ss        <= ulpi_awake_ahb_s;
-      clock_counter_usb_msb    <= to_unsigned(clock_counter_usb,4)(3);
-      clock_counter_usb_msb_z  <= clock_counter_usb_msb;
       clock_counter_usb_msb_zz <= clock_counter_usb_msb_z;
       if ulpi_awake_ahb_ss = '1' then
         clock_counter_ahb     <= CLOCK_COUNTER_AHB_MAX;
