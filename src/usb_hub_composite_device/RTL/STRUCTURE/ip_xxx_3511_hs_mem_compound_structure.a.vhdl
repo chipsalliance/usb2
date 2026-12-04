@@ -2491,7 +2491,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
                         else dev0_usbreg_deviceenabled;
 
   usbreg_deviceenabled(2) <= hub_port_enable(1) and dev1_usbreg_deviceenabled when hub_enable_q = '1'
-                        else dev1_usbreg_deviceenabled;
+                        else '0';
   
   upd_dev0_portreset <= dev0_portreset when hub_enable_q = '1' else sync_busreset;
 
