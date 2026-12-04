@@ -832,7 +832,7 @@ function crc5_data16
       if epinfo_maxpacket = "11" and iso_in_pending_r = '1' then  -- High-Bandwidth Iso IN
          if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored.
             return v_maxpacket; --1024 bytes
-         elsif (iso_transact_cnt_down = "00") and (epinfo_nbytes(10 downto 0) /= "10000000000") then -- last transaction or single transaction smaller than 1024
+         elsif (iso_transact_cnt_down = "00") and ((unsigned(epinfo_nbytes) = 0) or (epinfo_nbytes(9 downto 0) /= "0000000000")) then -- last short or zero-length transaction
             return "00000" & unsigned(epinfo_nbytes(9 downto 0)); -- max 1023 bytes
          else   -- first transactions
             return v_maxpacket; --1024 bytes
