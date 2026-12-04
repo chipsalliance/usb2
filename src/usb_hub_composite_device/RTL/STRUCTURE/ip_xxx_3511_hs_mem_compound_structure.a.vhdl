@@ -46,6 +46,16 @@ constant C_NBPHYSEP_MAX   : integer := maximum(maximum(C_DEV0_NBPHYSEP, C_DEV1_N
 constant C_HUB_FIFO_ADDRWIDTH : integer := log2(C_HUB_FIFO_SIZE);
 --++++++++++++++++++++++++++++++++++++++++++++++
 
+component caliptra_prim_clock_mux2 is
+  generic (NoFpgaBufG : bit := '0');
+  port (
+    clk0_i : in  std_logic;
+    clk1_i : in  std_logic;
+    sel_i  : in  std_logic;
+    clk_o  : out std_logic
+  );
+end component;
+
 component usb_pie
     generic(
         ULPI_SUPPORT       : boolean := TRUE;
@@ -2487,7 +2497,13 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   pie_clk_sel  <= '0' when (usbreg_phy_mode = '0') or (testmode = '1' and C_UTMI_SUPPORT) else '1'; 
   utmi_clk_int <= utmi_clk_not_ok_ss or utmi_clk;
   
-  pie_clk <= utmi_clk_int when pie_clk_sel = '0' else ulpi_clk;
+  u_pie_clk_mux : caliptra_prim_clock_mux2
+    port map (
+      clk0_i => utmi_clk_int,
+      clk1_i => ulpi_clk,
+      sel_i  => pie_clk_sel,
+      clk_o  => pie_clk
+    );
 
   utmi_reset_detect_proc : process(hclk,hresetn)
   begin
