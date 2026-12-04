@@ -47,6 +47,7 @@ module usb_ocp_recovery_cms_fifo #(
 )(
   input  logic clk,
   input  logic rst_ni,
+  input  logic [7:0] num_cms_regions,
 
   // Direct USB FIFO command path.
   input  logic        fifo_rb_sel,
@@ -295,7 +296,11 @@ module usb_ocp_recovery_cms_fifo #(
 
   always_comb begin
     status_byte_0 = {6'b0, fifo_full, fifo_empty};
-    fifo_status_live_word_0 = {16'h0000, 8'h00, status_byte_0};
+    fifo_status_live_word_0 = {
+      16'h0000,
+      (fifo_cms_q < num_cms_regions) ? OCP_REGION_RECOVERY_CODE_WO : OCP_REGION_UNSUPPORTED,
+      status_byte_0
+    };
     fifo_status_live_word_1 = write_index_q;
     fifo_status_live_word_2 = read_index_derived;
     fifo_status_live_word_3 = FIFO_SIZE_DWORDS;
@@ -428,7 +433,7 @@ module usb_ocp_recovery_cms_fifo #(
     fifo_rb_rdata = 32'h0;
     if (usb_status_rd) begin
       unique case (word_idx)
-        3'd0: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[0] : fifo_status_live_word_0;
+        3'd0: fifo_rb_rdata = fifo_status_live_word_0;
         3'd1: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[1] : fifo_status_live_word_1;
         3'd2: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[2] : fifo_status_live_word_2;
         3'd3: fifo_rb_rdata = usb_fifo_status_snapshot_use ? usb_status_snapshot_q[3] : fifo_status_live_word_3;

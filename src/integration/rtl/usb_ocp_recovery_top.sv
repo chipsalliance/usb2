@@ -448,6 +448,8 @@ module usb_ocp_recovery_top
             protocol_error_q,
             rb_hwif_out.DEVICE_STATUS_0.DEV_STATUS.value
           };
+        end else if (usb_rb_offset == 16'd1) begin
+          usb_hw_rdata = {16'h0000, rb_hwif_out.DEVICE_STATUS_1.HEARTBEAT.value};
         end else if (usb_rb_offset < 16'd16) begin
           usb_hw_rdata = '0;
         end else begin
@@ -463,6 +465,23 @@ module usb_ocp_recovery_top
           usb_device_reset_ctrl_we   = usb_rb_wstrb[0];
           usb_device_reset_forced_we = usb_rb_wstrb[1];
           usb_device_reset_iface_we  = usb_rb_wstrb[2];
+          // OCP Recovery v1.1 Sec 9.1/9.2: validate against the advertised
+          // capabilities without suppressing commitment of the scalar fields.
+          usb_hw_err =
+              !(
+                   (usb_device_reset_ctrl_next == OCP_DR_RESET_NONE) ||
+                  ((usb_device_reset_ctrl_next == OCP_DR_RESET_DEVICE) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_DEVICE_RESET.value) ||
+                  ((usb_device_reset_ctrl_next == OCP_DR_RESET_MGMT) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_MGMT_RESET.value)
+               ) ||
+              !(
+                   (usb_device_reset_forced_next == OCP_DR_FORCED_NONE) ||
+                  ((usb_device_reset_forced_next == OCP_DR_FORCED_FLASHLESS) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_FLASHLESS_BOOT.value) ||
+                  ((usb_device_reset_forced_next == OCP_DR_FORCED_RECOVERY) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_FORCED_RECOVERY.value)
+               ) ||
+              !(
+                   (usb_device_reset_iface_next == OCP_DR_IFACE_DISABLED) ||
+                  ((usb_device_reset_iface_next == OCP_DR_IFACE_ENABLED) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_INTERFACE_ISOLATION.value)
+               );
         end
       end
       OCP_CMD_RECOVERY_CTRL: begin
@@ -474,6 +493,20 @@ module usb_ocp_recovery_top
           usb_recovery_ctrl_cms_we        = usb_rb_wstrb[0];
           usb_recovery_ctrl_img_sel_we    = usb_rb_wstrb[1];
           usb_recovery_ctrl_activate_we   = usb_rb_wstrb[2];
+          usb_hw_err =
+              (
+                  (usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_CMS) &&
+                  (usb_recovery_ctrl_cms_next >= rb_hwif_out.PROT_CAP_3.NUM_OF_CMS_REGIONS.value)
+              ) ||
+             !(
+                  (usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_NONE) ||
+                  (usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_CMS) ||
+                 ((usb_recovery_ctrl_img_sel_next == OCP_RC_IMG_SEL_LOCAL) && rb_hwif_out.PROT_CAP_2.AGENT_CAPS_LOCAL_C_IMAGE.value)
+              ) ||
+              (
+                  (usb_recovery_ctrl_activate_next != OCP_RC_ACTIVATE_NONE) &&
+                  (usb_recovery_ctrl_activate_next != OCP_RC_ACTIVATE_CODE)
+              );
         end
       end
       OCP_CMD_RECOVERY_STATUS: begin
@@ -566,9 +599,9 @@ module usb_ocp_recovery_top
      .cpuif_wr_err    (cpuif_wr_err)
     );
 
-  // OCP Recovery v1.1 Sec 9.1 defines first-error reporting. A completed USB
-  // DEVICE_STATUS read has clear priority; otherwise USB-detected errors win
-  // over the firmware-originated general-error request.
+  // Integration policy: retain the first published error until a completed USB
+  // DEVICE_STATUS read clears it. USB producers win simultaneous publication;
+  // a decoder error still in its output pipeline cannot replace a stored error.
   always_ff @(posedge clk or negedge rst_ni) begin
     if (!rst_ni) begin
       protocol_error_q <= OCP_PROTOCOL_ERROR_NONE;
@@ -615,10 +648,9 @@ module usb_ocp_recovery_top
       && cpuif_wr_data[2];
   assign protocol_error_general_clear =
       rb_hwif_out.CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL.value;
-  // BATCH_ABORTED is sticky history, not evidence that the current decoder
-  // owner is cancelable. Do not let a firmware error preempt reserved RX
-  // capture or an irrevocable accepted-DATA drain.
-  assign fw_protocol_error_accept = fw_protocol_error_req && batch_aborted
+  // Do not let a firmware error preempt reserved RX capture or an irrevocable
+  // accepted-DATA drain. Abort history is not an admission prerequisite.
+  assign fw_protocol_error_accept = fw_protocol_error_req
                                   && !rec_fifo_reservation_active;
   assign rec_fw_protocol_error_req = fw_protocol_error_accept;
   assign rec_fifo_free_dwords = fifo_free_dwords;
@@ -642,11 +674,10 @@ module usb_ocp_recovery_top
   //
   // PROT_CAP and DEVICE_ID are firmware-configurable cpuif storage and are
   // exposed to the USB endpoint through hwif_out. DEVICE_STATUS_0 fields
-  // (DEV_STATUS / PROT_ERROR / REC_REASON_CODE)
-  // come from the FSM (Sec 9.2).  DEVICE_STATUS_1..15 carry the
-  // optional heartbeat / vendor-status bytes (Sec 9.2 bytes 4..63);
-  // those are vendor-specific and remain tied to 0 until a vendor extension
-  // populates them.
+  // DEV_STATUS / REC_REASON_CODE and DEVICE_STATUS_1.HEARTBEAT are
+  // firmware-owned cpuif storage. PROT_ERROR comes from protocol_error_q.
+  // The remaining DEVICE_STATUS bytes (Sec 9.2 bytes 6..63) carry optional
+  // vendor status and remain tied to 0 until a vendor extension populates them.
   //
   // RECOVERY_STATUS (Sec 9.2) byte 0 splits low nibble =
   // DEV_REC_STATUS, high nibble = REC_IMG_INDEX; byte 1 = vendor.
@@ -795,6 +826,7 @@ module usb_ocp_recovery_top
   ) u_a4_cms_fifo (
     .clk             (clk),
     .rst_ni          (rst_ni),
+    .num_cms_regions (rb_hwif_out.PROT_CAP_3.NUM_OF_CMS_REGIONS.value),
 
      .fifo_rb_sel     (fifo_rb_sel),
      .fifo_rb_cmd     (fifo_rb_cmd),
@@ -869,7 +901,7 @@ module usb_ocp_recovery_top
                   || ext_fifo_data_read || ext_fifo_data_write))
           else $error("usb_ocp_recovery_top: CPUif mutated/stole reserved FIFO capacity");
         assert (!rec_fw_protocol_error_req)
-          else $error("usb_ocp_recovery_top: sticky abort history preempted reserved drain");
+          else $error("usb_ocp_recovery_top: firmware general error preempted reserved drain");
       end
       if (fifo_ctrl_reset || fifo_batch_reset_start) begin
         assert (!(ext_fifo_ctrl_0_access || ext_fifo_ctrl_1_access
@@ -885,11 +917,10 @@ module usb_ocp_recovery_top
           else $error("usb_ocp_recovery_top: protocol error did not clear on completed USB DEVICE_STATUS read");
       end
       if (fw_protocol_error_accept) begin
-        assert (batch_aborted && !rec_fifo_reservation_active)
-          else $error("usb_ocp_recovery_top: firmware general error accepted without an aborted FIFO batch");
+        assert (!rec_fifo_reservation_active)
+          else $error("usb_ocp_recovery_top: firmware general error accepted during reserved FIFO drain");
       end
-      if (fw_protocol_error_req &&
-          (!batch_aborted || rec_fifo_reservation_active)) begin
+      if (fw_protocol_error_req && rec_fifo_reservation_active) begin
         assert (!rec_fw_protocol_error_req)
           else $error("usb_ocp_recovery_top: invalid firmware general error request reached USB");
       end

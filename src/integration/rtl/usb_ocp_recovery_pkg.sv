@@ -381,12 +381,24 @@ localparam int OCP_OFF_HW_VENDOR_LEN     = 3;
 localparam int OCP_OFF_RC_CMS            = 0;
 localparam int OCP_OFF_RC_IMG_SEL        = 1;
 localparam int OCP_OFF_RC_ACTIVATE       = 2;
+localparam logic [7:0] OCP_RC_IMG_SEL_NONE = 8'h00;
+localparam logic [7:0] OCP_RC_IMG_SEL_CMS  = 8'h01;
+localparam logic [7:0] OCP_RC_IMG_SEL_LOCAL = 8'h02;
+localparam logic [7:0] OCP_RC_ACTIVATE_NONE = 8'h00;
 localparam logic [7:0] OCP_RC_ACTIVATE_CODE = 8'h0F;
 
 // DEVICE_RESET (Sec 9.2)
 localparam int OCP_OFF_DR_RESET_CONTROL  = 0;
 localparam int OCP_OFF_DR_FORCED_RECOV   = 1;
 localparam int OCP_OFF_DR_IFACE_CONTROL  = 2;
+localparam logic [7:0] OCP_DR_RESET_NONE   = 8'h00;
+localparam logic [7:0] OCP_DR_RESET_DEVICE = 8'h01;
+localparam logic [7:0] OCP_DR_RESET_MGMT   = 8'h02;
+localparam logic [7:0] OCP_DR_FORCED_NONE  = 8'h00;
+localparam logic [7:0] OCP_DR_FORCED_FLASHLESS = 8'h0E;
+localparam logic [7:0] OCP_DR_FORCED_RECOVERY = 8'h0F;
+localparam logic [7:0] OCP_DR_IFACE_DISABLED = 8'h00;
+localparam logic [7:0] OCP_DR_IFACE_ENABLED = 8'h01;
 
 // INDIRECT_CTRL (Sec 9.2).  IMAGE_OFFSET is in 4-byte units.
 localparam int OCP_OFF_IC_CMS            = 0;

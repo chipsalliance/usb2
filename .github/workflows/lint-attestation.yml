@@ -15,7 +15,7 @@
 name: Lint attestation
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited]
 
 permissions: {}

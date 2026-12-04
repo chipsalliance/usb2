@@ -224,6 +224,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
   signal dev0_local_reset_c : std_logic;
   signal ocp_teardown_c : std_logic;
   signal ocp_stage_accept_c : std_logic;
+  signal read_status_start_c : std_logic;
   signal dma_txn_done_c : std_logic;
   signal dma_owner_r : std_logic_vector(1 downto 0);
   signal setup_dma_owner_r : std_logic_vector(1 downto 0);
@@ -670,6 +671,16 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     rsp_live_toggle_c <= in_data_toggle_r
                           when sync_sieint_epinfo_epdir_i = '1' else
                          out_data_toggle_r;
+    -- USB 2.0 Sec 8.5.3.3: OUT STATUS implicitly ACKs the final read DATA.
+    -- Legal OCP reads use wLength=64; do not skip an owed IN terminator.
+    read_status_start_c <= '1' when (ocp_stage_accept_c = '1') and
+                                    (st = T_DATA) and (xfer_dir_in_r = '1') and
+                                    (sync_sieint_epinfo_epdir_i = '0') and
+                                    (tx_launch_ready_c = '1') and
+                                    (zlp_owed_c = '0') and
+                                    (rsp_live_active_c = '1') and
+                                    (rsp_live_stall_c = '0') and
+                                    (fw_protocol_error_req_i = '0') else '0';
     -- Preserve the original nonzero DATA length for duplicate OUT, not the
     -- opposite-direction STATUS ZLP. PIE handles ACK/discard by PID mismatch
     -- (USB 2.0 Sec 8.6.4); this metadata does not advertise extra RX capacity.
@@ -679,6 +690,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           when (rx_duplicate_window_c = '1') else
         (others => '0') when (st = T_META_WAIT) or (st = T_PROT_STALL)
                               or (st = T_STATUS)
+                              or (read_status_start_c = '1')
                               or (rx_drain_done_r = '1')
                               or (zlp_phase_r = '1') else
         std_logic_vector(resize(tx_response_bytes_r, TXNBYTES_BITS))
@@ -813,7 +825,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
                              replacement_stall_r, ctrl_set_stall,
                              setup_length_error_c, nbytes_r,
                              rx_length_error_r, xfer_dir_in_r,
-                             rx_drain_done_r, st_end_c, zlp_phase_r,
+                             rx_drain_done_r, st_end_c, read_status_start_c, zlp_phase_r,
                              zlp_owed_c, sp_sent, sync_sieint_epinfo_epdir_i,
                              sync_sieint_epinfo_setup_i)
     begin
@@ -866,6 +878,8 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
             st_next <= T_PROT_STALL;
           elsif (ctrl_set_stall = '1') or (rx_length_error_r = '1') then
             st_next <= T_PROT_STALL;
+          elsif read_status_start_c = '1' then
+            st_next <= T_STATUS;
           elsif (xfer_dir_in_r = '0') and (rx_drain_done_r = '1') then
             st_next <= T_STATUS;
           elsif (st_end_c = '1') and (xfer_dir_in_r = '1') and
@@ -1989,9 +2003,9 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
               report "post_sync_arb: SETUP selected a stalled OCP response"
               severity failure;
           end if;
-          if fw_protocol_error_req_i = '1' then
-            assert st /= T_MIRROR
-              report "post_sync_arb: firmware protocol error preempted a SETUP"
+          if (fw_protocol_error_req_i = '1') and (new_setup_c = '1') then
+            assert st_next = T_MIRROR
+              report "post_sync_arb: firmware protocol error preempted a new SETUP"
               severity failure;
           end if;
           if (drop_setup_success_r = '1') and
@@ -2007,11 +2021,11 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
               severity failure;
           end if;
 
-          -- A claim is never owned before the full 8-byte SETUP has been captured.
-          assert not (((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS)
-                       or (st = T_PROT_STALL))
+          -- Normal data/status phases require a complete SETUP. Firmware may
+          -- stall an old claim while a replacement SETUP is still incomplete.
+          assert not (((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS))
                       and (cap_done = '0'))
-            report "post_sync_arb: claim asserted before SETUP capture complete"
+            report "post_sync_arb: data/status phase entered before SETUP capture complete"
             severity error;
 
           assert rx_captured_beats_r <=

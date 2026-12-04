@@ -270,6 +270,12 @@ module usb_ocp_recovery_reg (
         } DEVICE_STATUS_0;
         struct packed{
             struct packed{
+                logic [15:0] next;
+                logic load_next;
+            } HEARTBEAT;
+        } DEVICE_STATUS_1;
+        struct packed{
+            struct packed{
                 logic [7:0] next;
                 logic load_next;
             } RESET_CTRL;
@@ -482,6 +488,11 @@ module usb_ocp_recovery_reg (
                 logic [15:0] value;
             } REC_REASON_CODE;
         } DEVICE_STATUS_0;
+        struct packed{
+            struct packed{
+                logic [15:0] value;
+            } HEARTBEAT;
+        } DEVICE_STATUS_1;
         struct packed{
             struct packed{
                 logic [7:0] value;
@@ -1126,6 +1137,27 @@ module usb_ocp_recovery_reg (
         end
     end
     assign hwif_out.DEVICE_STATUS_0.REC_REASON_CODE.value = field_storage.DEVICE_STATUS_0.REC_REASON_CODE.value;
+    // Field: usb_ocp_recovery_reg.DEVICE_STATUS_1.HEARTBEAT
+    always_comb begin
+        automatic logic [15:0] next_c;
+        automatic logic load_next_c;
+        next_c = field_storage.DEVICE_STATUS_1.HEARTBEAT.value;
+        load_next_c = '0;
+        if(decoded_reg_strb.DEVICE_STATUS_1 && decoded_req_is_wr) begin // SW write
+            next_c = (field_storage.DEVICE_STATUS_1.HEARTBEAT.value & ~decoded_wr_biten[15:0]) | (decoded_wr_data[15:0] & decoded_wr_biten[15:0]);
+            load_next_c = '1;
+        end
+        field_combo.DEVICE_STATUS_1.HEARTBEAT.next = next_c;
+        field_combo.DEVICE_STATUS_1.HEARTBEAT.load_next = load_next_c;
+    end
+    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+        if(~hwif_in.rst_ni) begin
+            field_storage.DEVICE_STATUS_1.HEARTBEAT.value <= 16'h0;
+        end else if(field_combo.DEVICE_STATUS_1.HEARTBEAT.load_next) begin
+            field_storage.DEVICE_STATUS_1.HEARTBEAT.value <= field_combo.DEVICE_STATUS_1.HEARTBEAT.next;
+        end
+    end
+    assign hwif_out.DEVICE_STATUS_1.HEARTBEAT.value = field_storage.DEVICE_STATUS_1.HEARTBEAT.value;
     // Field: usb_ocp_recovery_reg.DEVICE_RESET.RESET_CTRL
     always_comb begin
         automatic logic [7:0] next_c;
@@ -1727,7 +1759,7 @@ module usb_ocp_recovery_reg (
     assign readback_array[10][7:0] = (decoded_reg_strb.DEVICE_STATUS_0 && !decoded_req_is_wr) ? field_storage.DEVICE_STATUS_0.DEV_STATUS.value : '0;
     assign readback_array[10][15:8] = (decoded_reg_strb.DEVICE_STATUS_0 && !decoded_req_is_wr) ? hwif_in.DEVICE_STATUS_0.PROT_ERROR.next : '0;
     assign readback_array[10][31:16] = (decoded_reg_strb.DEVICE_STATUS_0 && !decoded_req_is_wr) ? field_storage.DEVICE_STATUS_0.REC_REASON_CODE.value : '0;
-    assign readback_array[11][15:0] = (decoded_reg_strb.DEVICE_STATUS_1 && !decoded_req_is_wr) ? hwif_in.DEVICE_STATUS_1.HEARTBEAT.next : '0;
+    assign readback_array[11][15:0] = (decoded_reg_strb.DEVICE_STATUS_1 && !decoded_req_is_wr) ? field_storage.DEVICE_STATUS_1.HEARTBEAT.value : '0;
     assign readback_array[11][23:16] = (decoded_reg_strb.DEVICE_STATUS_1 && !decoded_req_is_wr) ? hwif_in.DEVICE_STATUS_1.VENDOR_STATUS_LENGTH.next : '0;
     assign readback_array[11][31:24] = (decoded_reg_strb.DEVICE_STATUS_1 && !decoded_req_is_wr) ? hwif_in.DEVICE_STATUS_1.VENDOR_STATUS_0.next : '0;
     assign readback_array[12][7:0] = (decoded_reg_strb.DEVICE_RESET && !decoded_req_is_wr) ? field_storage.DEVICE_RESET.RESET_CTRL.value : '0;
