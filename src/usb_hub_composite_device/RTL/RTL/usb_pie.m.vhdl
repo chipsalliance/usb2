@@ -830,17 +830,17 @@ function crc5_data16
          v_maxpacket := to_unsigned(1024,15);
       end case;
       if epinfo_maxpacket = "11" and iso_in_pending_r = '1' then  -- High-Bandwidth Iso IN
-         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored
+         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored.
             return v_maxpacket; --1024 bytes
-         elsif iso_transact_cnt_down = "00" then -- last transaction or single transaction
+         elsif (iso_transact_cnt_down = "00") and ((unsigned(epinfo_nbytes) = 0) or (epinfo_nbytes(9 downto 0) /= "0000000000")) then -- last short or zero-length transaction
             return "00000" & unsigned(epinfo_nbytes(9 downto 0)); -- max 1023 bytes
          else   -- first transactions
             return v_maxpacket; --1024 bytes
          end if;
       elsif epinfo_maxpacket = "11" and iso_out_pending_r = '1' then  -- High-Bandwidth Iso OUT
-         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored
+         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored.
             return v_maxpacket; --1024 bytes
-         elsif iso_transact_cnt_down = "00" and iso_mdata_cnt_up /="00"  then -- last transaction
+         elsif iso_transact_cnt_down = "00" and iso_mdata_cnt_up /= "00"  then -- last transaction
             return "00000" & unsigned(epinfo_nbytes(9 downto 0)); -- max 1023 bytes
          else   -- first transactions or single transaction ( 1 single transaction of 1024 bytes is accepted)
             return v_maxpacket; --1024 bytes
@@ -1076,8 +1076,6 @@ ulpi_nxt_int <= ulpi_nxt when  ULPI_SUPPORT and phy_mode = '1'
 
 ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
             ulpi_stp_async;
-
-ulpi_stp_async <= ulpi_pwrctrl_wakeup;
 
 -- UTMI/ULPI signals that are driven combinatorially
 utmi_ulpi_out_comb_proc: process (suspendm_nxt,ulpi_oper_state_r,reset_n,phy_mode,ulpi_dir_r)
@@ -3873,7 +3871,7 @@ pie_txdata_fetched        <= txdata_fetched;
 pie_rxdata                <= data_fifo_rx_r;
 
 counter_packet_clk_proc : process (pie_clk, reset_n)
-
+variable var_epinfo_nbytes : unsigned(11 downto 0);
 begin
 
 if reset_n = '0' then
@@ -3899,11 +3897,14 @@ elsif pie_clk'event and pie_clk ='1'then
    if clear_iso_transact_cnt_down  = '1' then
       iso_transact_cnt_down  <= (others => '0');
    elsif load_iso_transact_cnt_down  = '1' then
-      if unsigned( epinfo_nbytes(11 downto 10)) = "11" then
-      -- special case: nr of bytes for this ep = 3072 bytes (3 transactions of 1024 bytes each)
+      if unsigned(epinfo_nbytes) > to_unsigned(3072,15) then
+         -- This part is only triggered if epinfo_nbytes contains a value greater than 3072
          iso_transact_cnt_down  <= "10"; -- 3 transactions only.
+      elsif unsigned(epinfo_nbytes(11 downto 0)) > to_unsigned(0,12) then
+         var_epinfo_nbytes      := unsigned(epinfo_nbytes(11 downto 0)) - to_unsigned(1,12);
+         iso_transact_cnt_down  <= var_epinfo_nbytes(11 downto 10);
       else
-         iso_transact_cnt_down  <= unsigned( epinfo_nbytes(11 downto 10));
+         iso_transact_cnt_down  <= "00";         
       end if;
    elsif decr_iso_transact_cnt_down  = '1' then
      if iso_transact_cnt_down  /= "00" then -- decr_iso_transact_cnt_down  = '1' and iso_transact_cnt_down  = "00" should never happend
@@ -4869,12 +4870,12 @@ begin
 end process ulpi_oper_fsm_clk_proc;
 
 -- main FSM
-ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt               )
+ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt,ulpi_pwrctrl_wakeup)
 
 begin
 -- default values
    ulpi_txdata_nxt_i <= (others => '0');
-   --ulpi_stp_async <= '0';
+   ulpi_stp_async <= '0';
    case ulpi_oper_state_nxt is
    when ULPI_OPER_RESET_PWR_INIT =>
 
@@ -4927,9 +4928,11 @@ begin
    when ULPI_OPER_PKT_TX_END =>
 
    when ULPI_OPER_LOW_POWER =>
+     ulpi_stp_async <= ulpi_pwrctrl_wakeup;
 
    when ULPI_OPER_EXIT_LOW_POWER =>
-     --     ulpi_stp_async <= '1';
+      ulpi_stp_async <= '1'; --Keep ulpi_stp asserted until ulpi_dir is deasserted
+
    when others =>
       ulpi_txdata_nxt_i <= (others => '0') ;
 
