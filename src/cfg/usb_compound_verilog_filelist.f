@@ -21,6 +21,8 @@
 ${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/axi/rtl/axi_pkg.sv
 ${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim/rtl/caliptra_prim_util_pkg.sv
 ${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim/rtl/caliptra_prim_pkg.sv
+${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim_generic/rtl/caliptra_prim_generic_clock_mux2.sv
+${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim/rtl/caliptra_prim_clock_mux2.sv
 ${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim_generic/rtl/caliptra_prim_generic_flop.sv
 ${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim/rtl/caliptra_prim_flop.sv
 ${USB_COMPILE_DIR}/../../submodules/caliptra-rtl/src/caliptra_prim/rtl/caliptra_prim_cdc_rand_delay.sv

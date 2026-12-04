@@ -830,17 +830,17 @@ function crc5_data16
          v_maxpacket := to_unsigned(1024,15);
       end case;
       if epinfo_maxpacket = "11" and iso_in_pending_r = '1' then  -- High-Bandwidth Iso IN
-         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored
+         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored.
             return v_maxpacket; --1024 bytes
-         elsif iso_transact_cnt_down = "00" then -- last transaction or single transaction
+         elsif (iso_transact_cnt_down = "00") and ((unsigned(epinfo_nbytes) = 0) or (epinfo_nbytes(9 downto 0) /= "0000000000")) then -- last short or zero-length transaction
             return "00000" & unsigned(epinfo_nbytes(9 downto 0)); -- max 1023 bytes
          else   -- first transactions
             return v_maxpacket; --1024 bytes
          end if;
       elsif epinfo_maxpacket = "11" and iso_out_pending_r = '1' then  -- High-Bandwidth Iso OUT
-         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored
+         if epinfo_nbytes(11 downto 10) = "11" then -- corner case: 3 transactions of 1024 bytes each, lsb (9 downto 0) are ignored.
             return v_maxpacket; --1024 bytes
-         elsif iso_transact_cnt_down = "00" and iso_mdata_cnt_up /="00"  then -- last transaction
+         elsif iso_transact_cnt_down = "00" and iso_mdata_cnt_up /= "00"  then -- last transaction
             return "00000" & unsigned(epinfo_nbytes(9 downto 0)); -- max 1023 bytes
          else   -- first transactions or single transaction ( 1 single transaction of 1024 bytes is accepted)
             return v_maxpacket; --1024 bytes
@@ -3511,7 +3511,8 @@ begin
       -- IN Packet handling:
        -- if USB_DATAWIDTH=128 bits,MAX_DATA_BYTE_CNT_LSB = 15, only 4 lsb of data_byte_cnt must be = 0b1111
        -- txready set at '1' is taken into accound via data_byte_cnt -- > avoid double pulses on txdata_req in HS when bitstuffing
-      if to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0))= MAX_DATA_BYTE_CNT_LSB-1 and
+      if (packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET) and
+         to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0))= MAX_DATA_BYTE_CNT_LSB-1 and
          ("000" &  data_byte_cnt) < (packetsize-2) and txready = '1' then
       -- DOC: txdata_req_r <= '1' if data_byte_cnt = 15, 31, 47,... for USB_DATAWIDTH_IN_BYTES=16
          txdata_req_r <= '1'; -- a full word of width "USB_DATAWIDTH" is requested by the PIE
@@ -3871,7 +3872,7 @@ pie_txdata_fetched        <= txdata_fetched;
 pie_rxdata                <= data_fifo_rx_r;
 
 counter_packet_clk_proc : process (pie_clk, reset_n)
-
+variable var_epinfo_nbytes : unsigned(11 downto 0);
 begin
 
 if reset_n = '0' then
@@ -3897,11 +3898,14 @@ elsif pie_clk'event and pie_clk ='1'then
    if clear_iso_transact_cnt_down  = '1' then
       iso_transact_cnt_down  <= (others => '0');
    elsif load_iso_transact_cnt_down  = '1' then
-      if unsigned( epinfo_nbytes(11 downto 10)) = "11" then
-      -- special case: nr of bytes for this ep = 3072 bytes (3 transactions of 1024 bytes each)
+      if unsigned(epinfo_nbytes) > to_unsigned(3072,15) then
+         -- This part is only triggered if epinfo_nbytes contains a value greater than 3072
          iso_transact_cnt_down  <= "10"; -- 3 transactions only.
+      elsif unsigned(epinfo_nbytes(11 downto 0)) > to_unsigned(0,12) then
+         var_epinfo_nbytes      := unsigned(epinfo_nbytes(11 downto 0)) - to_unsigned(1,12);
+         iso_transact_cnt_down  <= var_epinfo_nbytes(11 downto 10);
       else
-         iso_transact_cnt_down  <= unsigned( epinfo_nbytes(11 downto 10));
+         iso_transact_cnt_down  <= "00";         
       end if;
    elsif decr_iso_transact_cnt_down  = '1' then
      if iso_transact_cnt_down  /= "00" then -- decr_iso_transact_cnt_down  = '1' and iso_transact_cnt_down  = "00" should never happend
