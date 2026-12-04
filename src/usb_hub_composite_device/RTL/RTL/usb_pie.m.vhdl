@@ -3511,7 +3511,8 @@ begin
       -- IN Packet handling:
        -- if USB_DATAWIDTH=128 bits,MAX_DATA_BYTE_CNT_LSB = 15, only 4 lsb of data_byte_cnt must be = 0b1111
        -- txready set at '1' is taken into accound via data_byte_cnt -- > avoid double pulses on txdata_req in HS when bitstuffing
-      if to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0))= MAX_DATA_BYTE_CNT_LSB-1 and
+      if (packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET) and
+         to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0))= MAX_DATA_BYTE_CNT_LSB-1 and
          ("000" &  data_byte_cnt) < (packetsize-2) and txready = '1' then
       -- DOC: txdata_req_r <= '1' if data_byte_cnt = 15, 31, 47,... for USB_DATAWIDTH_IN_BYTES=16
          txdata_req_r <= '1'; -- a full word of width "USB_DATAWIDTH" is requested by the PIE
