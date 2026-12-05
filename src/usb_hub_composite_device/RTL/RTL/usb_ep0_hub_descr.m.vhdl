@@ -249,7 +249,7 @@ begin
   var_result(var_address)(23 downto 16) := X"10"; --bDescriptorType = DEVICE_CAPABILITY
   var_result(var_address)(31 downto 24) := X"02"; --bDevCapabilityType = USB2.0 Extension
   var_address := var_address+1;
-  var_result(var_address)( 7 downto  0) := X"02"; --bmAttributes
+  var_result(var_address)( 7 downto  0) := X"06"; --bmAttributes - enable BESL format
   var_result(var_address)(15 downto  8) := X"00"; --bmAttributes
   var_result(var_address)(23 downto 16) := X"00"; --bmAttributes
   var_result(var_address)(31 downto 24) := X"00"; --bmAttributes
