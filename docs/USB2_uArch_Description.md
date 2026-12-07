@@ -495,8 +495,8 @@ detected as stopped.
 The IP exposes four AXI subordinate interfaces for system access:
 
 - `combo_axi_if` provides access to the DEV0 control and status registers,
-  the Hub control and descriptor register file, and the reserved Recovery
-  aperture;
+  the Hub control and descriptor register file, and the OCP Recovery
+  registers;
 - `dev0_mem_axi_if` provides access to the DEV0 Endpoint RAM;
 - `dev1_csr_axi_if` provides access to the DEV1 control and status registers;
 - `dev1_mem_axi_if` provides access to the DEV1 Endpoint RAM.
@@ -514,21 +514,67 @@ All four AXI interfaces:
 - use 32-bit read and write data;
 - return AXI read and write responses to the requesting system master.
 
+### AXI Access Restrictions
+
+All four AXI interfaces support only aligned 32-bit DWORD accesses:
+
+- the address must be 4-byte aligned and `ARSIZE`/`AWSIZE` must be `3'b010`;
+- INCR, WRAP, and FIXED bursts are supported, provided the burst geometry is
+  legal; each beat is issued internally as a single 32-bit transfer;
+- a misaligned address or any other `AxSIZE` causes the whole burst to be
+  rejected without accessing the target. A rejected read returns zero data
+  with `SLVERR` on every beat. A rejected write accepts and discards every
+  data beat and returns a single `SLVERR`;
+- `WSTRB` is neither checked nor honored. A write beat with partial or zero
+  strobes is not rejected and writes the entire DWORD. Byte or halfword
+  updates require a firmware read-modify-write of the containing DWORD.
+
+Each interface also applies an AXI USER allowlist filter. When filtering is
+enabled, a read's `ARUSER` or a write's `AWUSER` must exactly match an
+allowlist entry; otherwise the burst is rejected with `SLVERR` in the same
+way. The Combo and DEV0 Endpoint Memory interfaces share one filter enable and
+allowlist. The DEV1 Control and Status and DEV1 Endpoint Memory interfaces
+share a second, independent filter enable and allowlist.
+
 The Combo interface performs address-based selection of the DEV0 control and
 status registers, the Hub control and descriptor register file, and the
-reserved Recovery aperture. The other three AXI interfaces each provide
+OCP Recovery registers. The other three AXI interfaces each provide
 access to one dedicated resource.
 
 ### Combo Control AXI Interface
 
-The `combo_axi_if` subordinate interface provides system access to:
+The `combo_axi_if` subordinate interface provides system access to the DEV0
+control and status registers, the OCP Recovery registers, and the Hub control
+and descriptor register file. The following map uses the default
+`C_HUB_FIFO_SIZE = 196` words. Offsets are byte offsets from the
+system-assigned Combo base address.
 
-- DEV0 control and status registers at local offsets `0x0000` to `0x003F`;
-- the reserved Recovery aperture at local offsets `0x0800` to `0x0FFF`;
-- the Hub control and descriptor register file starting at local offset `0x1000`.
+| Internal block | Start offset | End offset |
+|:---------------|:-------------|:-----------|
+| DEV0 control and status registers | `0x0000` | `0x003F` |
+| Unmapped (fixed) | `0x0040` | `0x07FF` |
+| OCP Recovery registers | `0x0800` | `0x0FFF` |
+| Hub control and descriptor register file (parameter-dependent end) | `0x1000` | `0x13FF` |
+| Unmapped after Hub (parameter-dependent) | `0x1400` | `0x1FFF` |
 
-The Recovery aperture is reserved and is not implemented in the current
-revision.
+**`C_HUB_FIFO_SIZE` changes the Hub end offset and the trailing unmapped
+range; the earlier ranges stay fixed.** Calculate the boundaries as follows
+(`ceil` rounds up):
+
+```text
+N = C_HUB_FIFO_SIZE          (196 to 4096 DWORDs inclusive; default 196)
+H = 4 * 2^ceil(log2(N))      (Hub aperture in bytes)
+U = 0x1000 + H               (first byte offset after Hub)
+C = 2^ceil(log2(U))          (Combo window size in bytes)
+```
+
+The Hub ends at `U - 1`. The trailing unmapped range is `U` through `C - 1`;
+if `U == C`, no trailing unmapped region exists.
+
+An access to an unmapped offset returns `SLVERR`. Address bits at and above
+`log2(C)` are ignored, so the Combo map repeats above the Combo window. The
+system Combo base address must therefore be aligned to `C` bytes. All
+accesses must also follow the [AXI Access Restrictions](#axi-access-restrictions).
 
 ### DEV1 Control and Status AXI Interface
 
@@ -609,6 +655,13 @@ With the default configuration, each native RAM interface provides:
 - a 15-bit native word address;
 - a 64-bit write-selection mask;
 - an individually addressable capacity of 256 KiB.
+
+The capacity is set per device by `C_DEV0_RAM_ADDRWIDTH` and
+`C_DEV1_RAM_ADDRWIDTH`; for example, a 13-bit native word address provides
+64 KiB. The physical RAM may be smaller than the address width allows. In
+that case the result of an access beyond the implemented RAM depends on how
+the integrated RAM decodes the unused upper address bits; no AXI error is
+returned.
 
 ---
 
@@ -1329,6 +1382,18 @@ Each adapter performs:
 - DWORD and byte-lane selection;
 - native RAM chip-select and write-enable generation;
 - read-data return.
+
+The adapter's byte and halfword lane-selection logic is not reachable from
+the system side. The Endpoint Memory AXI interfaces accept only aligned
+32-bit DWORD accesses and do not honor `WSTRB` (see
+[AXI Access Restrictions](#axi-access-restrictions)), so every system write
+updates a complete 32-bit half of the 64-bit RAM word. The internal USB path
+also selects only complete 32-bit portions of the RAM word, so byte-level
+write selection is never used in practice.
+
+The adapter always returns an AHB `OKAY` response. Address bits above the
+native RAM address range are ignored, so those accesses alias into the RAM
+address space instead of returning an error.
 
 The selected-function routing logic asserts only one of the DEV0 or DEV1
 internal RAM requests. Address, write control, and write data can be
