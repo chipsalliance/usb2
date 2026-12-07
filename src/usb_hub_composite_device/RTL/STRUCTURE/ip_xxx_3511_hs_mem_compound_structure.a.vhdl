@@ -551,6 +551,7 @@ component usb_dma
         sync_sieint_sentNAK          : in  std_logic;
         sync_busreset                : in  std_logic;
         dma_skipdev_selected         : out integer range 0 to C_NBDEV_SW-1;
+	dma_skip_ongoing             : out std_logic;
         usbreg_setup                 : in  std_logic;
         pie_speed                    : in  std_logic_vector( 1 downto 0);
         usbreg_ep_list_start         : in  std_logic_vector(31 downto 8);
@@ -1113,6 +1114,7 @@ signal dev1_dma_physepnr        : integer range 0 to C_DEV1_NBPHYSEP+1;
 signal usb_hubenable_ss         : std_logic;
 signal dma_ahb_selected         : std_logic;
 signal dma_skipdev_selected     : integer range 0 to C_NBDEV_SW-1; --This is equal to the number of programmable devices
+signal dma_skip_ongoing         : std_logic;
 signal upd_dev0_portreset       : std_logic;
 signal dev0_portreset           : std_logic;
 signal upd_dev1_portreset       : std_logic;
@@ -1835,6 +1837,7 @@ usb_dma_1 : usb_dma
       sync_sieint_sentNAK           => sync_sieint_sentNAK,
       sync_busreset                 => sync_busreset,
       dma_skipdev_selected          => dma_skipdev_selected,          --this indicates for which device the skip ep is being handled
+      dma_skip_ongoing              => dma_skip_ongoing,
       usbreg_setup                  => usbreg_setup_to_dma,
       pie_speed                     => sync_pie_speed,
       usbreg_ep_list_start          => dma_ep_list_start,
@@ -1859,15 +1862,19 @@ usb_dma_1 : usb_dma
   dma_ep_skip_list_start <= dev0_usbreg_ep_list_start(31 downto 8) when dma_skipdev_selected = 0
                        else dev1_usbreg_ep_list_start(31 downto 8);
 
-  dma_ep_list_start <= dev0_usbreg_ep_list_start(31 downto 8) when sync_pie_dev_selected = C_NBDEV
-                  else dev1_usbreg_ep_list_start(31 downto 8) when sync_pie_dev_selected = C_NBDEV + 1
+  dma_ep_list_start <= dev0_usbreg_ep_list_start(31 downto 8) when (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV) or
+                                                                   (dma_skip_ongoing = '1' and dma_skipdev_selected  = 0)
+                  else dev1_usbreg_ep_list_start(31 downto 8) when (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV+1) or
+                                                                   (dma_skip_ongoing = '1' and dma_skipdev_selected  = 1)
                   else "00000000000000011" & std_logic_vector(to_unsigned(sync_pie_dev_selected, 7));
 
-  dma_data_buffer_start <= dev0_usbreg_data_buffer_start(31 downto C_DALB)      when sync_pie_dev_selected = C_NBDEV
-                      else dev1_usbreg_data_buffer_start(31 downto C_DALB) when sync_pie_dev_selected = C_NBDEV + 1
+  dma_data_buffer_start <= dev0_usbreg_data_buffer_start(31 downto C_DALB) when (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV) or
+                                                                                (dma_skip_ongoing = '1' and dma_skipdev_selected  = 0)
+                      else dev1_usbreg_data_buffer_start(31 downto C_DALB) when (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV+1) or
+                                                                                (dma_skip_ongoing = '1' and dma_skipdev_selected  = 1)
                       else (others => '0');
 
-  dma_ahb_selected <= '1' when sync_pie_dev_selected >= C_NBDEV else '0';
+  dma_ahb_selected <= '1' when (sync_pie_dev_selected >= C_NBDEV) or (dma_skip_ongoing = '1') else '0';
 
   dev0_setup_received <= sync_sieint_setup_received when sync_pie_dev_selected = C_NBDEV else '0';
 
@@ -1900,7 +1907,9 @@ usb_dma_1 : usb_dma
                     else '0';
   dev1_dma_skip_ep    <= dma_skip_ep when (dma_skipdev_selected = 1) else 0;
 
-  PROC_DEV_SELECT : process(sync_pie_dev_selected, 
+  PROC_DEV_SELECT : process(sync_pie_dev_selected,
+                            dma_skip_ongoing,
+			    dma_skipdev_selected,
                             dev0_usbreg_ep_bufinuse, 
                             dev0_usbreg_epinfo_toggle, 
                             dev1_usbreg_ep_bufinuse, 
@@ -1909,16 +1918,27 @@ usb_dma_1 : usb_dma
   begin
     dma_ep_bufinuse_selected <= (others => '0');
     dma_epinfo_toggle        <= (others => '0');
-    case sync_pie_dev_selected is
-      when 2 => --DEV1 related signals
+    if dma_skip_ongoing = '1' then
+      case dma_skipdev_selected is
+        when 1 => --DEV1 related signals
           dma_ep_bufinuse_selected(C_DEV1_NBPHYSEP+1 downto 0) <= dev1_usbreg_ep_bufinuse;
           dma_epinfo_toggle(C_DEV1_NBPHYSEP+1 downto 0)        <= dev1_usbreg_epinfo_toggle;
-      when 1 => --DEV0 related signals
+        when others => --DEV0 related signals
           dma_ep_bufinuse_selected(C_DEV0_NBPHYSEP+1 downto 0) <= dev0_usbreg_ep_bufinuse;
           dma_epinfo_toggle(C_DEV0_NBPHYSEP+1 downto 0)        <= dev0_usbreg_epinfo_toggle;
-      when others => --HUB related signals
+      end case;
+    else
+      case sync_pie_dev_selected is
+        when 2 => --DEV1 related signals
+          dma_ep_bufinuse_selected(C_DEV1_NBPHYSEP+1 downto 0) <= dev1_usbreg_ep_bufinuse;
+          dma_epinfo_toggle(C_DEV1_NBPHYSEP+1 downto 0)        <= dev1_usbreg_epinfo_toggle;
+        when 1 => --DEV0 related signals
+          dma_ep_bufinuse_selected(C_DEV0_NBPHYSEP+1 downto 0) <= dev0_usbreg_ep_bufinuse;
+          dma_epinfo_toggle(C_DEV0_NBPHYSEP+1 downto 0)        <= dev0_usbreg_epinfo_toggle;
+        when others => --HUB related signals
           dma_epinfo_toggle(C_NBPHYSEP+1 downto 0)             <= hub_epinfo_toggle;
-    end case;
+      end case;
+    end if;
   end process PROC_DEV_SELECT;
 
   proc_hub_toggle_mux : process(sync_pie_dev_selected,
@@ -2007,8 +2027,8 @@ usb_dma_1 : usb_dma
                     else '0';
   dev0_dma_sent_nak <= dma_sent_NAK when sync_pie_dev_selected = C_NBDEV
                   else '0';
-  dev0_dma_set_int <= dma_set_int when (dma_clear_skip = '1' and dma_skipdev_selected = 0) or 
-                                       (sync_pie_dev_selected = C_NBDEV)
+  dev0_dma_set_int <= dma_set_int when (dma_clear_skip = '1'   and dma_skipdev_selected = 0) or 
+                                       (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV)
                  else '0';
   dev0_dma_physepnr <= dma_physepnr when (sync_pie_dev_selected = C_NBDEV)   and
                                          (dma_physepnr <= C_DEV0_NBPHYSEP+1)
@@ -2020,8 +2040,8 @@ usb_dma_1 : usb_dma
                     else '0';
   dev1_dma_sent_nak <= dma_sent_NAK when sync_pie_dev_selected = C_NBDEV + 1
                     else '0';
-  dev1_dma_set_int <= dma_set_int when (dma_clear_skip = '1' and dma_skipdev_selected = 1) or 
-                                       (sync_pie_dev_selected = C_NBDEV + 1)
+  dev1_dma_set_int <= dma_set_int when (dma_clear_skip = '1'   and dma_skipdev_selected = 1) or 
+                                       (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV + 1)
                     else '0';
   dev1_dma_physepnr <= dma_physepnr when (sync_pie_dev_selected = C_NBDEV+1) and
                                          (dma_physepnr <= C_DEV1_NBPHYSEP+1)
@@ -2096,33 +2116,32 @@ ahb_dma_slave_2 : ahb_dma_slave
     ads_hready_in       => dev1_ahbs_dma_hreadyin
   );
 
-  dev0_dma_req <= ahb_dma_req
-    when sync_pie_dev_selected = C_NBDEV
-    else '0';
+  dev0_dma_req <= ahb_dma_req when (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV) or
+                                   (dma_skip_ongoing = '1' and dma_skipdev_selected  = 0)   
+                              else '0';
 
-  dev1_dma_req <= ahb_dma_req
-    when sync_pie_dev_selected = C_NBDEV + 1
-    else '0';
+  dev1_dma_req <= ahb_dma_req when (dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV+1) or
+                                   (dma_skip_ongoing = '1' and dma_skipdev_selected  = 1)
+                              else '0';
 
-  ahb_dma_gnt <= dev0_dma_gnt
-    when sync_pie_dev_selected = C_NBDEV
-    else dev1_dma_gnt
-    when sync_pie_dev_selected = C_NBDEV + 1
-    else '0';
+  ahb_dma_gnt <= dev0_dma_gnt  when ((dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV) or
+                                     (dma_skip_ongoing = '1' and dma_skipdev_selected  = 0)           ) else
+                 dev1_dma_gnt  when ((dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV+1) or
+                                     (dma_skip_ongoing = '1' and dma_skipdev_selected  = 1)           ) else
+                 '0';
 
-  ahb_dma_rdata <= dev0_dma_rdata
-    when sync_pie_dev_selected = C_NBDEV
-    else dev1_dma_rdata
-    when sync_pie_dev_selected = C_NBDEV + 1
-    else (others => '0');
+  ahb_dma_rdata <= dev0_dma_rdata when ((dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV) or
+                                        (dma_skip_ongoing = '1' and dma_skipdev_selected  = 0)           ) else
+                   dev1_dma_rdata when ((dma_skip_ongoing = '0' and sync_pie_dev_selected = C_NBDEV+1) or
+                                        (dma_skip_ongoing = '1' and dma_skipdev_selected  = 1)           ) else
+                   (others => '0');
 
   -- The ahb memory map should allow full addressing of the RAM (256KB if RAM_ADDRWITH = 15 and RAM_DATAWIDTH = 64). 
   ahb_dma_addr_masked(AHB_ADDR_INDEX-1 downto 0) <= ahb_dma_addr(AHB_ADDR_INDEX-1 downto 0);
   ahb_dma_addr_masked(31 downto AHB_ADDR_INDEX)  <= (others => '0');
 
-  usb_dma_dword_selection_int <=
-    usbram_word_enable_int when dma_dma_req = '1'
-    else (others => '1');
+  usb_dma_dword_selection_int <= usbram_word_enable_int when dma_dma_req = '1'
+                                                        else (others => '1');
 
   gen_dma_dword_sel_ram32 : if RAM_DATAWIDTH = 32 generate
     usb_dma_dword_selection <=
@@ -2475,7 +2494,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
                         else dev0_usbreg_deviceenabled;
 
   usbreg_deviceenabled(2) <= hub_port_enable(1) and dev1_usbreg_deviceenabled when hub_enable_q = '1'
-                        else dev1_usbreg_deviceenabled;
+                        else '0';
   
   upd_dev0_portreset <= dev0_portreset when hub_enable_q = '1' else sync_busreset;
 
