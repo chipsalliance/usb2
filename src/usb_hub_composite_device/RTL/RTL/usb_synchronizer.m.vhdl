@@ -188,41 +188,51 @@ constant REQ_OWNER_BITS : positive := owner_width(C_NBDEV);
 signal req_payload_pie, req_payload_hclk : std_logic_vector(REQ_OWNER_BITS + 5 downto 0);
 signal sieint_txdatafetched_toggle                                 : std_logic;
 signal epinfo_metadata_in, epinfo_metadata_q : std_logic_vector(TXNBYTES_BITS+5 downto 0);
-signal epinfo_txdata_valid_s, epinfo_txdata_valid_ss               : std_logic;
-signal sync_sieint_txdatafetched_s, sync_sieint_txdatafetched_ss   : std_logic;
+signal epinfo_txdata_valid_ss                                      : std_logic;
+signal sync_sieint_txdatafetched_ss                                : std_logic;
 signal sync_sieint_txdatafetched_sss                               : std_logic;
 signal endtransfer_launch, endtransfer_valid                     : std_logic;
 signal endtransfer_payload_pie, endtransfer_payload_hclk         : std_logic_vector(RXNBYTES_BITS+1 downto 0);
-signal sync_sieint_setup_received_s, sync_sieint_setup_received_ss : std_logic;
+signal sync_sieint_setup_received_ss                               : std_logic;
 signal sync_sieint_setup_received_sss                              : std_logic;
-signal sync_sieint_error_s, sync_sieint_error_ss                   : std_logic;
-signal sync_isotoggle_s,sync_isotoggle_ss                          : std_logic;
+signal sync_sieint_error_ss                                        : std_logic;
+signal isotoggle_bit, sync_isotoggle_ss                            : std_logic;
 signal sync_isotoggle_sss                                          : std_logic;
-signal sync_busreset_s,sync_busreset_ss                            : std_logic;
+signal busreset_bit, sync_busreset_ss                              : std_logic;
 signal sync_busreset_sss                                           : std_logic;
-signal sync_suspend_s,sync_suspend_ss                              : std_logic;
-signal sync_lpm_suspend_s,sync_lpm_suspend_ss                      : std_logic;
-signal sync_lpm_rw_s,sync_lpm_rw_ss                                : std_logic;
-signal sync_phy_start_s, sync_phy_start_ss, sync_phy_start_sss     : std_logic;
-signal sync_phy_mode_s, sync_phy_mode_ss                           : std_logic;                  
-signal sync_phy_endtoggle_s, sync_phy_endtoggle_ss, sync_phy_endtoggle_sss : std_logic;
-signal sync_VBusDebounced_s, sync_VBusDebounced_ss      : std_logic;
+signal suspend_bit, sync_suspend_ss                                : std_logic;
+signal lpm_suspend_bit, sync_lpm_suspend_ss                        : std_logic;
+signal lpm_rw_bit, sync_lpm_rw_ss                                  : std_logic;
+signal sync_phy_start_ss, sync_phy_start_sss                       : std_logic;
+signal sync_phy_mode_ss                                            : std_logic;
+signal sync_phy_endtoggle_ss, sync_phy_endtoggle_sss               : std_logic;
+signal sync_VBusDebounced_ss                            : std_logic;
 signal sync_avalid_s, sync_avalid_ss      : std_logic;
 signal sync_sessend_s, sync_sessend_ss      : std_logic;
-signal usbreg_dev_connect_s,usbreg_dev_connect_ss : std_logic;
-signal usbreg_remotewakeup_s, usbreg_remotewakeup_ss : std_logic;
-signal usbreg_lpmremotewakeup_s, usbreg_lpmremotewakeup_ss : std_logic;
+signal usbreg_dev_connect_ss : std_logic;
+signal usbreg_remotewakeup_ss : std_logic;
+signal usbreg_lpmremotewakeup_ss : std_logic;
 signal usbreg_phy_test_mode_s : std_logic_vector(2 downto 0);
-signal usbreg_phy_test_mode_toggle_s,usbreg_phy_test_mode_toggle_ss,usbreg_phy_test_mode_toggle_sss : std_logic;
+signal usbreg_phy_test_mode_toggle_ss,usbreg_phy_test_mode_toggle_sss : std_logic;
 signal usbreg_phy_test_mode_toggle : std_logic;
-signal sync_pie_lowpower_n_s  : std_logic;
 signal sync_pie_lowpower_n_ss : std_logic;
-signal sync_vbuscomp_on_s,sync_vbuscomp_on_ss : std_logic;
-signal usbreg_frame_number_toggle_s, usbreg_frame_number_toggle_ss, usbreg_frame_number_toggle_sss: std_logic;
+signal sync_vbuscomp_on_ss : std_logic;
+signal usbreg_frame_number_toggle_ss, usbreg_frame_number_toggle_sss: std_logic;
 
 signal LPM_TM_Suspend_s  : boolean;
 signal TM_Suspend_s      : boolean;
 signal pie_lowpower_n_s  : std_logic;
+
+component caliptra_prim_flop_2sync is
+  generic (Width : positive := 1;
+           ResetValue : bit_vector(0 downto 0) := "0");
+  port (
+    clk_i  : in  std_logic;
+    rst_ni : in  std_logic;
+    d_i    : in  std_logic_vector(Width-1 downto 0);
+    q_o    : out std_logic_vector(Width-1 downto 0)
+  );
+end component;
 
 component usb_pulse_synchronizer is
   generic (DATA_WIDTH : positive := 1);
@@ -276,48 +286,63 @@ end component;
 
 begin
 
+  u_epinfo_txdata_valid_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => epinfo_sync_txdata_valid, q_o(0) => epinfo_txdata_valid_ss);
+
+  u_dev_connect_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_dev_connect, q_o(0) => usbreg_dev_connect_ss);
+
+  u_remotewakeup_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_remotewakeup, q_o(0) => usbreg_remotewakeup_ss);
+
+  u_lpmremotewakeup_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_lpmremotewakeup, q_o(0) => usbreg_lpmremotewakeup_ss);
+
+  u_phy_test_mode_toggle_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_phy_test_mode_toggle, q_o(0) => usbreg_phy_test_mode_toggle_ss);
+
+  u_vbuscomp_on_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1, ResetValue => "1")
+    port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_vbuscomp_on, q_o(0) => sync_vbuscomp_on_ss);
+
+  gen_phy_sync : if C_ULPI_SUPPORT or C_UTMI_SUPPORT generate
+    u_phy_start_sync : caliptra_prim_flop_2sync
+      generic map (Width => 1)
+      port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_phy_start, q_o(0) => sync_phy_start_ss);
+
+    u_phy_mode_sync : caliptra_prim_flop_2sync
+      generic map (Width => 1)
+      port map (clk_i => FsClk, rst_ni => Reset_N, d_i(0) => usbreg_phy_mode, q_o(0) => sync_phy_mode_ss);
+
+    u_phy_endtoggle_sync : caliptra_prim_flop_2sync
+      generic map (Width => 1)
+      port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => phy_endtoggle, q_o(0) => sync_phy_endtoggle_ss);
+  end generate;
+
   proc_sync_usb : process (FsClk, Reset_N)
   begin
     if Reset_N = '0' then
-
-      epinfo_txdata_valid_s  <= '0';
-      epinfo_txdata_valid_ss <= '0';
 
       sieint_txdatafetched_toggle <= '0';
       endtransfer_payload_pie    <= (others => '0');
 
       if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_start_s     <= '0';
-        sync_phy_start_ss    <= '0';
         sync_phy_start_sss   <= '0';
-        sync_phy_mode_s      <= '0';
-        sync_phy_mode_ss     <= '0';
       end if;
 
-      usbreg_dev_connect_s <= '0';
-      usbreg_dev_connect_ss <= '0';
-
-      usbreg_remotewakeup_s <= '0';
-      usbreg_remotewakeup_ss <= '0';
-
-      usbreg_lpmremotewakeup_s <= '0';
-      usbreg_lpmremotewakeup_ss <= '0';
-
-      usbreg_phy_test_mode_toggle_s <= '0';
-      usbreg_phy_test_mode_toggle_ss <= '0';
       usbreg_phy_test_mode_toggle_sss <= '0';
       
-      sync_vbuscomp_on_s   <= '1';
-      sync_vbuscomp_on_ss  <= '1';
       LPM_TM_Suspend_s     <= false;
       TM_Suspend_s         <= false;
       pie_lowpower_n_s     <= '1';
 
 
     elsif FsClk'event and FsClk = '1' then
-      epinfo_txdata_valid_s  <= epinfo_sync_txdata_valid;
-      epinfo_txdata_valid_ss <= epinfo_txdata_valid_s;
-
       if sieint_txdatafetched = '1' then
         sieint_txdatafetched_toggle <= not(sieint_txdatafetched_toggle);
       end if;
@@ -327,28 +352,11 @@ begin
       end if;
 
       if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_start_s     <= usbreg_phy_start;
-        sync_phy_start_ss    <= sync_phy_start_s;
         sync_phy_start_sss   <= sync_phy_start_ss;
-        sync_phy_mode_s      <= usbreg_phy_mode;
-        sync_phy_mode_ss     <= sync_phy_mode_s;       
       end if;
 
-      usbreg_dev_connect_s <= usbreg_dev_connect;
-      usbreg_dev_connect_ss <= usbreg_dev_connect_s;
-
-      usbreg_remotewakeup_s <= usbreg_remotewakeup;
-      usbreg_remotewakeup_ss <= usbreg_remotewakeup_s;
-
-      usbreg_lpmremotewakeup_s <= usbreg_lpmremotewakeup;
-      usbreg_lpmremotewakeup_ss <= usbreg_lpmremotewakeup_s;
-
-      usbreg_phy_test_mode_toggle_s <= usbreg_phy_test_mode_toggle;
-      usbreg_phy_test_mode_toggle_ss <= usbreg_phy_test_mode_toggle_s;
       usbreg_phy_test_mode_toggle_sss <= usbreg_phy_test_mode_toggle_ss;
       
-      sync_vbuscomp_on_s   <= usbreg_vbuscomp_on;
-      sync_vbuscomp_on_ss  <= sync_vbuscomp_on_s;
       LPM_TM_Suspend_s     <= LPM_TM_Suspend;
       TM_Suspend_s         <= TM_Suspend;
       pie_lowpower_n_s     <= pie_lowpower_n;
@@ -360,68 +368,84 @@ begin
 -- to be sure that rising edge can be detected in hclk clock domain
 --  sieint_txdatafetched_extended <= sieint_txdatafetched or sieint_txdatafetched_s;
 
+  isotoggle_bit    <= '1' when TM_ISOToggle /= 0 else '0';
+  busreset_bit     <= '1' when RG_BUSReset else '0';
+  suspend_bit      <= '1' when TM_Suspend_s else '0';
+  lpm_suspend_bit  <= '1' when LPM_TM_Suspend_s else '0';
+  lpm_rw_bit       <= '1' when LPM_RW else '0';
+
+  u_vbus_debounced_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => VBusDebounced, q_o(0) => sync_VBusDebounced_ss);
+
+  u_pie_lowpower_n_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => pie_lowpower_n_s, q_o(0) => sync_pie_lowpower_n_ss);
+
+  u_txdatafetched_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => sieint_txdatafetched_toggle, q_o(0) => sync_sieint_txdatafetched_ss);
+
+  u_setup_received_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => sieint_epinfo_setup_received, q_o(0) => sync_sieint_setup_received_ss);
+
+  u_sieint_error_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => sieint_error, q_o(0) => sync_sieint_error_ss);
+
+  u_isotoggle_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => isotoggle_bit, q_o(0) => sync_isotoggle_ss);
+
+  u_busreset_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => busreset_bit, q_o(0) => sync_busreset_ss);
+
+  u_suspend_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => suspend_bit, q_o(0) => sync_suspend_ss);
+
+  u_lpm_suspend_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => lpm_suspend_bit, q_o(0) => sync_lpm_suspend_ss);
+
+  u_lpm_rw_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => lpm_rw_bit, q_o(0) => sync_lpm_rw_ss);
+
+  u_frame_number_toggle_sync : caliptra_prim_flop_2sync
+    generic map (Width => 1)
+    port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => usbreg_frame_number_toggle, q_o(0) => usbreg_frame_number_toggle_ss);
+
   proc_sync_ahb : process (hclk, hrstn)
   begin
     if hrstn = '0' then
-      sync_sieint_txdatafetched_s   <= '0';
-      sync_sieint_txdatafetched_ss  <= '0';
       sync_sieint_txdatafetched_sss <= '0';
 
-      sync_sieint_setup_received_s  <= '0';
-      sync_sieint_setup_received_ss <= '0';
       sync_sieint_setup_received_sss<= '0';
 
-      sync_sieint_error_s           <= '0';
-      sync_sieint_error_ss          <= '0';
-
-      sync_isotoggle_s              <= '0';
-      sync_isotoggle_ss             <= '0';
       sync_isotoggle_sss            <= '0';
 
-      sync_busreset_s               <= '0';
-      sync_busreset_ss              <= '0';
       sync_busreset_sss             <= '0';
 
-      sync_suspend_s                <= '0';
-      sync_suspend_ss               <= '0';
-
-      sync_lpm_suspend_s            <= '0';
-      sync_lpm_suspend_ss           <= '0';
-
-      sync_lpm_rw_s                 <= '0';
-      sync_lpm_rw_ss                <= '0';
-
-      sync_VBusDebounced_s           <= '0';
-      sync_VBusDebounced_ss          <= '0';
       sync_avalid_s          <= '0';
       sync_avalid_ss         <= '0';
       sync_sessend_s         <= '0';
       sync_sessend_ss        <= '0';
-      sync_pie_lowpower_n_s  <= '0';
-      sync_pie_lowpower_n_ss <= '0';
 
       if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_endtoggle_s   <= '0';
-        sync_phy_endtoggle_ss  <= '0';
         sync_phy_endtoggle_sss <= '0';
       end if;
 
       usbreg_phy_test_mode_s <= (others => '0');
       usbreg_phy_test_mode_toggle <= '0';
       
-      usbreg_frame_number_toggle_s   <= '0';
-      usbreg_frame_number_toggle_ss  <= '0';
       usbreg_frame_number_toggle_sss <= '0';
       sync_usbreg_frame_number       <= (others => '0');
 
     elsif hclk'event and hclk = '1' then
 
-      sync_VBusDebounced_s          <= VBusDebounced;
-      sync_VBusDebounced_ss         <= sync_VBusDebounced_s;
-
-      -- this will delay the info to usb_reg_if of one pie_clk 60 MHz (which should not be critical)
-      sync_pie_lowpower_n_s  <= pie_lowpower_n_s;
-      sync_pie_lowpower_n_ss <= sync_pie_lowpower_n_s;
       if sync_pie_lowpower_n_ss = '1' then
       -- vbus comparator signals are not available while phy is put into suspend. These signals need to be masked
          sync_avalid_s   <= avalid;
@@ -430,57 +454,15 @@ begin
          sync_sessend_ss <= sync_sessend_s;
       end if;
 
-      sync_sieint_txdatafetched_s   <= sieint_txdatafetched_toggle;
-      sync_sieint_txdatafetched_ss  <= sync_sieint_txdatafetched_s;
       sync_sieint_txdatafetched_sss <= sync_sieint_txdatafetched_ss;
 
-      sync_sieint_setup_received_s  <= sieint_epinfo_setup_received;
-      sync_sieint_setup_received_ss <= sync_sieint_setup_received_s;
       sync_sieint_setup_received_sss<= sync_sieint_setup_received_ss;
 
-      sync_sieint_error_s           <= sieint_error;
-      sync_sieint_error_ss          <= sync_sieint_error_s;
-
-      if TM_ISOToggle = 0 then
-        sync_isotoggle_s            <= '0';
-      else
-        sync_isotoggle_s            <= '1';
-      end if;
-      sync_isotoggle_ss             <= sync_isotoggle_s;
       sync_isotoggle_sss            <= sync_isotoggle_ss;
 
-      if RG_BUSReset then
-        sync_busreset_s             <= '1';
-      else
-        sync_busreset_s             <= '0';
-      end if;
-      sync_busreset_ss              <= sync_busreset_s;
       sync_busreset_sss             <= sync_busreset_ss;
 
-      if TM_Suspend_s then
-        sync_suspend_s             <= '1';
-      else
-        sync_suspend_s             <= '0';
-      end if;
-      sync_suspend_ss              <= sync_suspend_s;
-
-      if LPM_TM_Suspend_s then
-        sync_lpm_suspend_s         <= '1';
-      else
-        sync_lpm_suspend_s         <= '0';
-      end if;
-      sync_lpm_suspend_ss          <= sync_lpm_suspend_s;
-
-      if LPM_RW then
-        sync_lpm_rw_s         <= '1';
-      else
-        sync_lpm_rw_s         <= '0';
-      end if;
-      sync_lpm_rw_ss          <= sync_lpm_rw_s;
-
       if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_endtoggle_s        <= phy_endtoggle;
-        sync_phy_endtoggle_ss       <= sync_phy_endtoggle_s;
         sync_phy_endtoggle_sss      <= sync_phy_endtoggle_ss;
       end if;
 
@@ -489,8 +471,6 @@ begin
          usbreg_phy_test_mode_toggle <= not usbreg_phy_test_mode_toggle;
       end if;
 
-      usbreg_frame_number_toggle_s   <= usbreg_frame_number_toggle;
-      usbreg_frame_number_toggle_ss  <= usbreg_frame_number_toggle_s;
       usbreg_frame_number_toggle_sss <= usbreg_frame_number_toggle_ss;
       
       if usbreg_frame_number_toggle_ss /= usbreg_frame_number_toggle_sss then
