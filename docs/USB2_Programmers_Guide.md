@@ -384,7 +384,7 @@ The dedicated HUB FF is 784 bytes and is mapped starting from hub register offse
 Firmware MUST observe the following rules:
 
 1. HUB FF MUST be programmed before `HUB_EN` is set to `1`.
-2. HUB FF MUST be treated as immutable while `HUB_EN = 1`; modifying it in that state has undefined behavior.
+2. Hub descriptor and SETUP-match words MUST be treated as immutable while `HUB_EN = 1`; the HUB Control, HUB LPM, and PHY debug registers remain available for their documented control operations.
 3. The complete HUB FF image SHOULD be built in ordinary memory, validated, and then copied into HUB FF while the hub is disabled.
 4. Firmware SHOULD read back the programmed words before enabling the hub.
 5. The hub controller supports descriptors with a maximum length of 64 bytes.
