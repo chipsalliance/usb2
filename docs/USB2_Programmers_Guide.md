@@ -729,8 +729,8 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 
 ## 7. Memory Safety and Security
 
-1. Only authorized masters may write the hub register, , device register banks, EP lists, and data buffers.
-2.  MUST be immutable while `HUB_EN = 1`.
+1. Only authorized masters may write the hub registers, hub descriptor/SETUP-match storage, device register banks, EP lists, and data buffers.
+2. Hub descriptor and SETUP-match contents MUST be immutable while `HUB_EN = 1`.
 3. Device 0 and Device 1 EP lists and data buffers MUST occupy non-overlapping protected regions.
 4. Reset or disconnect of a device MUST prevent further DMA or endpoint-engine access to memory whose ownership has been revoked.
 6. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
