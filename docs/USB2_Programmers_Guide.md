@@ -552,7 +552,7 @@ Firmware SHALL use the following sequence:
 6. Program all SETUP-match entries, masks, operation codes, response selectors, and lengths.
 7. Set L = 1 in the final entry.
 8. Validate that all pointers, selected buffers, lengths, and entries are within the size of HUB FF (i.e. 784 bytes using the default configuration).
-9. Read back and compare the HUB FF image.
+9. Read back and compare the descriptor/SETUP-match words and writable control fields, masking out hardware-updated fields such as Speed, VbusDebounced, BESL_HW, and PHY completion/read-data fields.
 10. Set HUB_EN = 1.
 11. Set HUB_DCON = 1 after VBUS and the remaining integration prerequisites are valid.
 ```
