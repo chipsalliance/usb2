@@ -342,14 +342,14 @@ The hub has a dedicated AHB slave interface containing one 32-bit control & stat
 | 16 | `HUB_DCON` | RW | 0 | `0`: disconnect the hub; when `HUB_EN = 1`, both embedded devices are also disconnected from the host-visible topology. <br>`1`: connect the hub when VBUS is detected. |
 | 18 | `SELF_POWERED` | RW | 0 | `0`: hub is bus powered. <br>`1`: hub is self powered. |
 | 21 | `PFSC` | RW | 0 | `0`: Port supports HS and FS. Speed will be negotiated during USB Reset sequence. <br>`1`: Port Force Full-speed. The hub will indicate that it can support only FS mode during USB bus reset |
-| 23 - 22 | `Speed` | RW | 0 | `01`: Hub operates in full-speed mode <br>`10`: Hub operates in high-speed mode. |
-| 28 | `VbusDebounced` | RW | 0 | `0`: VBUS is not detected. <br>`1`: VBUS is detected. |
+| 23 - 22 | `Speed` | RO | 0 | `01`: Hub operates in full-speed mode <br>`10`: Hub operates in high-speed mode. |
+| 28 | `VbusDebounced` | RO | 0 | `0`: VBUS is not detected. <br>`1`: VBUS is detected. |
 | Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
 #### 3.1.2 HUB Link Power Management bitfields
 | Bit | Field | Access | Reset | Description |
 |---:|---|---|---|---|
-| 3 - 0 | `BESL_HW` | RW | 0 | BESL value from the last received LPM token. |
+| 3 - 0 | `BESL_HW` | RO | 0 | BESL value from the last received LPM token. |
 | 7 - 4 | `BESL_SW` | RW | 0 | Time required by the USB hub subsystem to come out of LPM initiated suspend after receiving the host initiated LPM resume. |
 | Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
