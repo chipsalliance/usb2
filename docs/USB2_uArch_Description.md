@@ -328,20 +328,22 @@ and pending internal wake-up requests.
 | Signal | Direction | Width | Active Level | Description |
 |---|---:|---:|---|---|
 | `usb_needclk` | Output | 1 | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. |
-| `sys_donotwakeup_n` | Input | 1 | Active low | When low, inhibits USB clock and PHY wake-up requests, forces `usb_needclk` low, and requests UTMI suspend. |
-| `sys_dev_wakeup_n` | Input | 1 | Active low | External system wake-up request. A low value contributes directly to the internal `clock_on` request. |
+| `sys_donotwakeup_n` | Input | 1 | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. |
+| `sys_dev_wakeup_n` | Input | 1 | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. |
 | `sys_utmi_clkin_lock` | Input | 1 | Active high | Qualifies UTMI clock availability and the associated low-power control logic. |
 
-In UTMI mode, `usb_needclk` remains asserted while one or more of the
-following conditions is present:
+In both UTMI and ULPI modes, `usb_needclk` reflects `clock_on`. Reset asserts
+`clock_on`; an allowed `set_clock_on` request reloads the clock-off counter
+when asynchronous operation is enabled. Otherwise, `clock_on` remains high
+until the `pie_clk`-driven counter expires. The counter is not UTMI-only.
 
-- internal USB activity requires the clock;
-- the controlled UTMI clock-shutdown interval has not completed;
-- asynchronous low-power line-state interpretation is not yet available;
-- an internal wake-up request remains pending.
-
-In ULPI mode, the same general conditions apply except that the
-UTMI-specific clock-shutdown counter is not part of the request condition.
+The wake-request conditions include the forced-clock setting, connection or
+PHY-mode changes, external wake requests, PHY-register access, and applicable
+line-state or low-power indications. These requests are gated by
+`sys_donotwakeup_n`. In UTMI mode, `utmi_suspendm` follows `clock_on`; in ULPI
+mode, PHY wake is requested separately through `ulpi_pwrctrl_wakeup`.
+Consequently, driving `sys_donotwakeup_n` low is not an immediate clock-off
+acknowledgement.
 
 The top-level wake-up logic can detect changes in the USB line state and ULPI
 low-power interrupt indications. A pending wake-up request remains asserted

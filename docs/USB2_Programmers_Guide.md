@@ -338,7 +338,7 @@ The hub has a dedicated AHB slave interface containing one 32-bit control & stat
 | 0 | `HUB_EN` | RW | 0 | `0`: hub disabled and bypassed; Device 0 interfaces directly to the upstream UTMI path. <br>`1`: hub enabled in the USB tree. |
 | 9 | `PLL_ON` | RW | 0 | `0`: USB PHY clock can be turned off if hub is in suspend or disconnect mode. <br>`1`: USB PHY clock remains on. |
 | 10 | `FORCE_VBUS` | RW | 0 | `0`: hub will enable pull-up resistor to connect when VBUS is detected and HUB_DCON is set. <br>`1`: hub will enable pull-up resistor to connect when HUB_DCON is set. |
-| 11 | `LPM_SUP` | RW | 1 | `0`: LPM L1 not supported. HW returns no handshake when receiving an LPM token. <br>`1`: LPM L1 supported. |
+| 11 | `LPM_SUP` | RW | 1 | `0`: LPM L1 not supported. For a valid addressed LPM transaction, hardware returns STALL unless the preceding NYET condition applies (`BESL_SW` exceeds the received BESL/HIRD value, or the internal LPM NYET request is asserted). <br>`1`: LPM L1 support enabled; the response still depends on the remaining NYET and link-state acceptance conditions. |
 | 16 | `HUB_DCON` | RW | 0 | `0`: disconnect the hub; when `HUB_EN = 1`, both embedded devices are also disconnected from the host-visible topology. <br>`1`: connect the hub when VBUS is detected. |
 | 18 | `SELF_POWERED` | RW | 0 | `0`: hub is bus powered. <br>`1`: hub is self powered. |
 | 21 | `PFSC` | RW | 0 | `0`: Port supports HS and FS. Speed will be negotiated during USB Reset sequence. <br>`1`: Port Force Full-speed. The hub will indicate that it can support only FS mode during USB bus reset |
@@ -398,7 +398,6 @@ Firmware MUST observe the following rules:
 HUB FF contains three logical regions:
 
 1. **Descriptor/response data region**: This region is divided in to 64 byte records. Each record can contain a descriptor or response data byte sequences returned during control-read transfers.
-    - Last four bytes of the first descriptor record shall be set to addres offset of the first SETUP-match entry.
 2. **SETUP-match region**: This region is divided in to 16 byte entries. HUB FSM uses these fixed-format entries to match requests and select a response or internal hub operation.
 
 Below table shows the recommended HUB FF layout:
