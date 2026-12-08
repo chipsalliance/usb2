@@ -5027,7 +5027,12 @@ begin
       if set_ulpi_arb_reg_pending = '1' then  -- pending register name needs to be memorized
          ulpi_arb_reg_r <= ulpi_arb_reg_nxt;
          ulpi_arb_reg_pending_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' or (clear_ulpi_req_low_power_mode = '1' and ulpi_oper_state_r = ULPI_OPER_IDLE and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
+      elsif clear_ulpi_req_txcmd = '1' or
+            (clear_ulpi_req_low_power_mode = '1' and
+             (ulpi_oper_state_r = ULPI_OPER_IDLE or
+              ulpi_oper_state_r = ULPI_OPER_CMD_RCV or
+              ulpi_oper_state_r = ULPI_OPER_PKT_RCV) and
+             ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
          ulpi_arb_reg_r <= (others => '0');
          ulpi_arb_reg_pending_r <= '0';
       end if;
