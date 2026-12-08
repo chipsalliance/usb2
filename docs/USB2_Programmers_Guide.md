@@ -447,8 +447,8 @@ Below table shows the recommended HUB FF layout:
     - It is recommended (but not required) that the descriptor stored in the first location is the DeviceDescriptor of the hub.
     - The number of descriptors and requests that can be stored in the USB HUB FF is configurable.
 
-2. HUB FF local offset `0x0038` MUST contain an address pointer to the first location immediately after all descriptor data.
-3. At the pointed-to location, firmware MUST store the link to the first SETUP-match entry.
+2. HUB FF local byte offset `0x0038` MUST contain the 12-bit DWORD address of the first SETUP-match entry (`0x60` for the recommended byte offset `0x0180`).
+3. The first SETUP-match entry MUST begin directly at that address; no additional link word is stored there.
 4. Every descriptor selected by a SETUP-match entry MUST fit completely within HUB FF.
 5. Firmware MUST ensure that descriptor-response lengths do not exceed the stored object or the 64-byte descriptor limit.
 
