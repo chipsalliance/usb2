@@ -3891,10 +3891,17 @@ respective Endpoint RAMs.
 The hardware transfers the SETUP packet into the selected Endpoint RAM and
 reports the event through the corresponding `usb_reg_if`.
 
-The SETUP request is interpreted and serviced by software or by an external
-control agent through the AXI system-access interfaces.
+For software-owned requests, software or an external control agent interprets
+and services the request through the AXI system-access interfaces. DEV0 also
+has a hardware OCP recovery EP0 responder: when OCP routing is enabled and a
+SETUP matches the recovery classifier, the post-synchronizer arbiter claims
+the transfer and services its subsequent EP0 stages instead of endpoint DMA.
+The SETUP remains software-visible, so a SETUP notification alone does not
+establish firmware ownership of the response. Firmware must not also service
+a hardware-owned OCP transfer. This OCP ownership path is specific to DEV0.
 
-The following description uses `DEVx` to represent DEV0 or DEV1.
+The following description uses `DEVx` for software-owned transfers on DEV0
+or DEV1; it does not describe the hardware-owned OCP recovery flow.
 
 ## Initial Device Conditions
 
