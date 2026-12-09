@@ -1451,13 +1451,13 @@ The DEV0 and DEV1 Endpoint Memory AXI interfaces allow the system to:
 
 ## Hub Control Subsystem
 
-### `hub_usb_ahb_slave_1` - Hub AHB-to-Register Adapter
+### `usb_ahb_slave_0` - Hub AHB-to-Register Adapter
 
 **Entity:** `usb_ahb_slave`  
 **Source:** `RTL/usb_ahb_slave.m.vhdl`  
 **Clock domain:** `hclk`
 
-`hub_usb_ahb_slave_1` converts the internal system access into the
+`usb_ahb_slave_0` converts the internal system access into the
 `hub_reg_*` register-access interface.
 
 The adapter provides:
@@ -1487,7 +1487,7 @@ It can control the following functions :
 - Program the LPM L1 support on the hub
 - Control the PHY mode and access the registers inside the ULPI or UTMI PHY
 
-The register is accessed through `hub_usb_ahb_slave_1` and the internal
+The register is accessed through `usb_ahb_slave_0` and the internal
 `hub_reg_*` interface.
 
 The effective Hub-mode enable is generated from the software Hub-enable bit
