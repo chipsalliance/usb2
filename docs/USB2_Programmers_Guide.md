@@ -317,7 +317,7 @@ Keep HUB_DCON, USBDC0.DCON, and USBDC1.DCON cleared
     -> initialize USBDC0 registers, EP list, and buffers
     -> initialize USBDC1 only if its owner and memory are ready
     -> set HUB_DCON after VBUS is valid
-    -> set USBDC0.DCON
+    -> set USBDC0.DCON and USBDC0.DEV_EN together
     -> set USBDC1.DCON only when SoC firmware is ready
     -> allow host enumeration
 ```
@@ -571,7 +571,7 @@ To update descriptors or request patterns after the hub has been enabled, firmwa
 5. Program and validate the replacement  image.
 6. Set HUB_EN.
 7. Set HUB_DCON.
-8. Reconnect each ready downstream device by setting its DCON bit.
+8. Reconnect each ready downstream device by setting its DCON bit (for Device 0, together with DEV_EN; see 4.1).
 ```
 
 This operation causes host-visible disconnection and re-enumeration of the hub topology and SHOULD therefore be restricted to boot, explicit recovery, or controlled update flows.
@@ -607,7 +607,7 @@ This section gives an overview of the register set used to control the hardware 
 
 For each device instance, the owning firmware MUST:
 
-1. Clear `DCON` and keep the device disconnected.
+1. Clear `DCON` and `DEV_EN` and keep the device disconnected.
 2. Mask interrupts and clear pending status.
 3. Program the Endpoint Command/Status List Start register to the instance's dedicated EP-list RAM.
 4. Initialize endpoint-zero OUT, SETUP storage, and endpoint-zero IN entries.
@@ -615,7 +615,9 @@ For each device instance, the owning firmware MUST:
 6. Set unused endpoints to Disabled.
 7. Initialize buffer ownership, byte counts, active state, stall state, and toggle state.
 8. Enable the required interrupts.
-9. Set `DCON` only after the complete register, EP-list, and buffer state is valid.
+9. Set `DCON` and `DEV_EN` only after the complete register, EP-list, and buffer state is valid.
+
+For USBD0, firmware MUST set `DCON` and `DEV_EN` together and clear them together, in the same write to the USB Device Command/Status Register. Firmware MUST NOT have `DCON = 1` while `DEV_EN = 0`.
 
 ### 4.2 Endpoint Control List (ECL)
 

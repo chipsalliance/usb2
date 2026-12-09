@@ -3940,8 +3940,11 @@ DEV1 soft connect
   -> hub_port_connect[1]
 ```
 
-Soft connect allows the Hub to report downstream connection before the
-software-device function becomes eligible for PIE selection.
+For DEV1, soft connect allows the Hub to report downstream connection before
+the software-device function becomes eligible for PIE selection. For DEV0,
+firmware must set soft connect (`DCON`) and local function enable (`DEV_EN`)
+together and clear them together; DEV0 must never have soft connect set while
+local function enable is clear.
 
 ## DEVx EP0 Context Lookup
 
