@@ -119,6 +119,20 @@ build should analyze `usb_ip_hub_composite_device.f`, then compile
 `usb_compound_verilog_filelist.f`, and elaborate the compound wrapper from its
 own integration target.
 
+## Compound UTMI clock gate
+
+`u_utmi_clk_gate` uses `usb_and_icg`, a clock gate that parks its output **low**.
+`clk_disable` is driven directly by `utmi_clk_not_ok_ss`: high blocks the clock;
+low passes it. The generic cell latches the enable while `clk` is low so a
+disable change during a high pulse does not shorten it.
+
+To replace it, compile the SoC adapter and define `+define+USB_USER_AND_ICG=my_soc_and_icg`.
+The adapter has inputs `clk`, `clk_disable` and output `clk_cg`. Connect
+`!clk_disable` to an active-high functional enable on a hold-low technology ICG.
+Only the technology cell needs a test-enable (`TE`) pin; USB does not drive it.
+For a gate driving scan flops, the SoC DFT flow connects that pin during scan
+insertion and verifies clock control during shift and capture.
+
 ## VHDL libraries
 
 Internal package, entity, and configuration references use `work`, meaning the

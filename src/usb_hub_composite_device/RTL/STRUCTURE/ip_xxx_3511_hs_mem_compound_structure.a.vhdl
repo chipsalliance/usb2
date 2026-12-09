@@ -76,6 +76,14 @@ component caliptra_prim_rst_mux2 is
   );
 end component;
 
+component usb_and_icg is
+  port (
+    clk         : in  std_logic;
+    clk_disable : in  std_logic;
+    clk_cg      : out std_logic
+  );
+end component;
+
 component usb_pie
     generic(
         ULPI_SUPPORT       : boolean := TRUE;
@@ -2519,7 +2527,12 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   -- Simplified clock selection. If UTMI is supported always select UTMI clock as test clock.
   -- If UTMI clock is not supported, usbreg_phy_mode is always 1 selecting ULPI clock.
   pie_clk_sel  <= '0' when (usbreg_phy_mode = '0') or (testmode = '1' and C_UTMI_SUPPORT) else '1'; 
-  utmi_clk_int <= utmi_clk_not_ok_ss or utmi_clk;
+  u_utmi_clk_gate : usb_and_icg
+    port map (
+      clk         => utmi_clk,
+      clk_disable => utmi_clk_not_ok_ss,
+      clk_cg      => utmi_clk_int
+    );
   
   u_pie_clk_mux : caliptra_prim_clock_mux2
     port map (
