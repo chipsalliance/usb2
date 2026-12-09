@@ -4351,7 +4351,7 @@ set_ulpi_req_txcmd_fct_ctrl_wr <= '1' when ulpi_opmode_r /= opmode_nxt or
 set_ulpi_req_txcmd_fct_ctrl_susp <= set_ulpi_req_low_power_mode;
 
 
-set_ulpi_req_low_power_mode <= '1' when suspendm_nxt = '0' and (ulpi_suspendm_r = '1' or -- enter into suspend ouside the ULPI reset cycle
+set_ulpi_req_low_power_mode <= '1' when ULPI_SUPPORT and phy_mode = '1' and suspendm_nxt = '0' and (ulpi_suspendm_r = '1' or -- enter into suspend ouside the ULPI reset cycle
                                     set_ulpi_req_txcmd_fct_ctrl_wr_oprst='1'  or -- enter into suspend during ULPI reset cycle
                                    (bus_event_state_r /= BUS_EVENT_INIT and usbreg_dev_connect = '0') or -- disconnect (No USB suspend)
      (bus_event_state_r = BUS_EVENT_INIT and usbreg_dev_connect = '0' and set_new_rxcmd ='1' and ulpi_vbusvalid_cmd = '0')or -- false interrupt after disconnect (No USB suspend)
@@ -4996,7 +4996,7 @@ begin
       end if;
       if set_ulpi_req_txcmd_fct_ctrl_susp = '1' then
         ulpi_req_txcmd_fct_ctrl_susp_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP then
+      elsif (clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) or clear_ulpi_req_low_power_mode = '1' then
          ulpi_req_txcmd_fct_ctrl_susp_r <= '0';
       end if;
       if set_ulpi_req_txcmd_otg_ctrl_wr_oprst = '1' then
@@ -5027,7 +5027,12 @@ begin
       if set_ulpi_arb_reg_pending = '1' then  -- pending register name needs to be memorized
          ulpi_arb_reg_r <= ulpi_arb_reg_nxt;
          ulpi_arb_reg_pending_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' then
+      elsif clear_ulpi_req_txcmd = '1' or
+            (clear_ulpi_req_low_power_mode = '1' and
+             (ulpi_oper_state_r = ULPI_OPER_IDLE or
+              ulpi_oper_state_r = ULPI_OPER_CMD_RCV or
+              ulpi_oper_state_r = ULPI_OPER_PKT_RCV) and
+             ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
          ulpi_arb_reg_r <= (others => '0');
          ulpi_arb_reg_pending_r <= '0';
       end if;
