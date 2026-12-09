@@ -294,13 +294,13 @@ otherwise, if C_ULPI_SUPPORT = TRUE
 UTMI has priority when both PHY interfaces are enabled and `testmode` is
 asserted.
 
-| Signal | Direction | Width | Active Level | Description |
-|---|---:|---:|---|---|
-| `usb_axi_aclk` | Input | 1 | Rising edge | System-side clock for the AXI interfaces, DEV0 and DEV1 register interfaces, shared Endpoint Data Manager, memory-access logic, Hub-control logic, and top-level control processes. |
-| `usb_axi_aresetn` | Input | 1 | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. |
-| `utmi_clk` | Input | 1 | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode or when UTMI has priority in test mode. |
-| `ulpi_clk` | Input | 1 | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode or in test mode when UTMI support is disabled. |
-| `sys_utmi_clkin_lock` | Input | 1 | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. |
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `usb_axi_aclk` | Input | 1 | - | Rising edge | System-side clock for the AXI interfaces, DEV0 and DEV1 register interfaces, shared Endpoint Data Manager, memory-access logic, Hub-control logic, and top-level control processes. |
+| `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. Asserts asynchronously; deasserts synchronously to `usb_axi_aclk`. |
+| `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode or when UTMI has priority in test mode. |
+| `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode or in test mode when UTMI support is disabled. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. Synchronized internally to `utmi_clk`. |
 
 The reset distribution is summarized below:
 
@@ -327,12 +327,12 @@ logic. Its behavior depends on the selected PHY mode, current USB activity,
 clock-shutdown state, availability of asynchronous low-power indications,
 and pending internal wake-up requests.
 
-| Signal | Direction | Width | Active Level | Description |
-|---|---:|---:|---|---|
-| `usb_needclk` | Output | 1 | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. |
-| `sys_donotwakeup_n` | Input | 1 | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. |
-| `sys_dev_wakeup_n` | Input | 1 | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. |
-| `sys_utmi_clkin_lock` | Input | 1 | Active high | Qualifies UTMI clock availability and the associated low-power control logic. |
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `usb_needclk` | Output | 1 | Async | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. Driven by a `pie_clk` flop that can be set asynchronously. |
+| `sys_donotwakeup_n` | Input | 1 | Async | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. Not synchronized internally. |
+| `sys_dev_wakeup_n` | Input | 1 | Async | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. Not synchronized internally. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. Synchronized internally to `utmi_clk`. |
 
 In both UTMI and ULPI modes, `usb_needclk` reflects `clock_on`. Reset asserts
 `clock_on`; an allowed `set_clock_on` request reloads the clock-off counter
@@ -375,9 +375,9 @@ USB_VBus
   -> sync_VBusDebounced
 ```
 
-| Signal | Direction | Width | Active Level | Description |
-|---|---:|---:|---|---|
-| `USB_VBus` | Input | 1 | Active high | External VBUS-present indication supplied to the shared USB PIE. |
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `USB_VBus` | Input | 1 | Async | Active high | External VBUS-present indication supplied to the shared USB PIE. Synchronized internally for VBUS debounce. In UTMI mode, it is also used directly, without synchronization, as an asynchronous clock wake-up request. |
 
 ---
 
@@ -403,37 +403,37 @@ PHY.
 
 #### UTMI Receive Path
 
-| Signal | Direction | Width | Description |
-|---|---:|---:|---|
-| `utmi_rxdata[7:0]` | Input | 8 | Receive-data bus from the UTMI PHY. |
-| `utmi_rxvalid` | Input | 1 | Indicates that `utmi_rxdata[7:0]` contains valid receive data. |
-| `utmi_rxactive` | Input | 1 | Indicates that USB packet reception is in progress. |
-| `utmi_rxerror` | Input | 1 | Indicates an error in the currently received USB packet. |
-| `utmi_linestate[1:0]` | Input | 2 | Current single-ended USB line state. Bit 0 is used as the internal `D+` state and bit 1 as the internal `D-` state. |
+| Signal | Direction | Width | Clock Domain | Description |
+|---|---:|---:|---|---|
+| `utmi_rxdata[7:0]` | Input | 8 | `utmi_clk` | Receive-data bus from the UTMI PHY. |
+| `utmi_rxvalid` | Input | 1 | `utmi_clk` | Indicates that `utmi_rxdata[7:0]` contains valid receive data. |
+| `utmi_rxactive` | Input | 1 | `utmi_clk` | Indicates that USB packet reception is in progress. |
+| `utmi_rxerror` | Input | 1 | `utmi_clk` | Indicates an error in the currently received USB packet. |
+| `utmi_linestate[1:0]` | Input | 2 | `utmi_clk` | Current single-ended USB line state. Bit 0 is used as the internal `D+` state and bit 1 as the internal `D-` state. Also used without a clock for low-power wake detection. |
 
 A received byte is accepted by the packet-processing logic when
 `utmi_rxvalid` and `utmi_rxactive` are high and `utmi_rxerror` is low.
 
 #### UTMI Transmit Path
 
-| Signal | Direction | Width | Description |
-|---|---:|---:|---|
-| `utmi_txdata[7:0]` | Output | 8 | Transmit-data bus from the shared USB PIE to the UTMI PHY. |
-| `utmi_txvalid` | Output | 1 | Indicates that valid transmit data is present on `utmi_txdata[7:0]`. |
-| `utmi_txready` | Input | 1 | Indicates that the UTMI PHY has accepted the current transmit byte and is ready for the next byte. |
+| Signal | Direction | Width | Clock Domain | Description |
+|---|---:|---:|---|---|
+| `utmi_txdata[7:0]` | Output | 8 | `utmi_clk` | Transmit-data bus from the shared USB PIE to the UTMI PHY. |
+| `utmi_txvalid` | Output | 1 | `utmi_clk` | Indicates that valid transmit data is present on `utmi_txdata[7:0]`. |
+| `utmi_txready` | Input | 1 | `utmi_clk` | Indicates that the UTMI PHY has accepted the current transmit byte and is ready for the next byte. |
 
 During USB packet and test-packet transmission, `utmi_txdata[7:0]` remains
 stable until the PHY asserts `utmi_txready`.
 
 #### UTMI PHY Controls
 
-| Signal | Direction | Width | Active Level or Encoding | Description |
-|---|---:|---:|---|---|
-| `utmi_reset` | Output | 1 | Active high | Active-high reset pulse for the external UTMI PHY. It is low while `usb_axi_aresetn` is asserted, high for 63 `usb_axi_aclk` cycles after `usb_axi_aresetn` deasserts, and then low until the next `usb_axi_aresetn` assertion. |
-| `utmi_suspendm` | Output | 1 | Active low | Controls PHY suspend. A low value requests suspend. |
-| `utmi_xcvrselect` | Output | 1 | Encoded | Selects the UTMI transceiver. The current RTL drives zero for High-Speed operation and one for Full-Speed operation. |
-| `utmi_termselect` | Output | 1 | Encoded | Selects the PHY termination mode. The current RTL drives zero during normal High-Speed operation and one during Full-Speed operation and selected reset, chirp, suspend, and resume states. |
-| `utmi_opmode[1:0]` | Output | 2 | Encoded | Selects the PHY operating mode. The PIE uses `00` for normal operation, `01` while disconnected, and `10` during non-encoded signaling states. |
+| Signal | Direction | Width | Clock Domain | Active Level or Encoding | Description |
+|---|---:|---:|---|---|---|
+| `utmi_reset` | Output | 1 | `usb_axi_aclk` | Active high | Active-high reset pulse for the external UTMI PHY. It is low while `usb_axi_aresetn` is asserted, high for 63 `usb_axi_aclk` cycles after `usb_axi_aresetn` deasserts, and then low until the next `usb_axi_aresetn` assertion. Driven from `usb_axi_aclk`, not `utmi_clk`. The SoC or PHY is responsible for synchronizing it into the PHY clock domain if the PHY requires it. |
+| `utmi_suspendm` | Output | 1 | Async | Active low | Controls PHY suspend. A low value requests suspend. Driven by a `pie_clk` flop that can be set asynchronously, so it can change while `utmi_clk` is stopped. The PHY must treat it as asynchronous. |
+| `utmi_xcvrselect` | Output | 1 | `utmi_clk` | Encoded | Selects the UTMI transceiver. The current RTL drives zero for High-Speed operation and one for Full-Speed operation. |
+| `utmi_termselect` | Output | 1 | `utmi_clk` | Encoded | Selects the PHY termination mode. The current RTL drives zero during normal High-Speed operation and one during Full-Speed operation and selected reset, chirp, suspend, and resume states. |
+| `utmi_opmode[1:0]` | Output | 2 | `utmi_clk` | Encoded | Selects the PHY operating mode. The PIE uses `00` for normal operation, `01` while disconnected, and `10` during non-encoded signaling states. |
 
 `utmi_suspendm` is generated by top-level clock, reset, and wake-up logic
 rather than being a direct copy of the PIE suspend state. This allows the PHY
@@ -442,11 +442,11 @@ progress.
 
 #### Vendor-Specific UTMI Register Access
 
-| Signal | Direction | Width | Active Level or Encoding | Description |
-|---|---:|---:|---|---|
-| `utmi_vcontrol[3:0]` | Output | 4 | Encoded | Carries bits `[3:0]` of the software-programmed PHY address during a vendor-specific UTMI access. |
-| `utmi_vcontrolloadm` | Output | 1 | Active low | Initiates or loads a vendor-specific PHY control operation. |
-| `utmi_vstatus[7:0]` | Input | 8 | Encoded | Vendor-specific PHY status or read-data input returned to the software-visible PHY access path. |
+| Signal | Direction | Width | Clock Domain | Active Level or Encoding | Description |
+|---|---:|---:|---|---|---|
+| `utmi_vcontrol[3:0]` | Output | 4 | `usb_axi_aclk` | Encoded | Carries bits `[3:0]` of the software-programmed PHY address during a vendor-specific UTMI access. Driven from a `usb_axi_aclk` register, not `utmi_clk`. It is held stable while `utmi_vcontrolloadm` is low. The SoC or PHY is responsible for synchronizing it into the PHY clock domain if the PHY requires it. |
+| `utmi_vcontrolloadm` | Output | 1 | `utmi_clk` | Active low | Initiates or loads a vendor-specific PHY control operation. |
+| `utmi_vstatus[7:0]` | Input | 8 | `utmi_clk` | Encoded | Vendor-specific PHY status or read-data input returned to the software-visible PHY access path. |
 
 When no vendor-specific access is active, `utmi_vcontrol[3:0]` is zero and
 `utmi_vcontrolloadm` remains deasserted high.
@@ -463,16 +463,16 @@ transmit-enable signals. When connected to a conventional bidirectional ULPI
 data bus, the integration wrapper must implement the required I/O direction
 control.
 
-| Signal | Direction | Width | Active Level or Encoding | Description |
-|---|---:|---:|---|---|
-| `ulpi_clk` | Input | 1 | Rising edge | Clock supplied by the ULPI PHY. It becomes `pie_clk` when ULPI mode is selected. |
-| `ulpi_rxdata[7:0]` | Input | 8 | Encoded | Data received from the ULPI PHY. Depending on the operating state, it carries USB packet data, RX commands, PHY-register read data, or low-power indications. |
-| `ulpi_txdata[7:0]` | Output | 8 | Encoded | Data transmitted toward the ULPI PHY, including USB packet data, transmit commands, and PHY-register commands. |
-| `ulpi_txenable` | Output | 1 | Active high | Enables the IP to drive the external ULPI data bus. |
-| `ulpi_dir` | Input | 1 | Encoded | Indicates the current bus direction. Low allows USB link to drive the data bus; high indicates that the PHY is driving the bus. |
-| `ulpi_stp` | Output | 1 | Active high | ULPI stop and control output. |
-| `ulpi_nxt` | Input | 1 | Active high | ULPI handshake input used to qualify transmitted or received information. |
-| `ulpi_ddr_sel` | Input | 1 | Encoded | Selects the low-power indication mapping on `ulpi_rxdata[7:0]`. It does not select the normal ULPI packet-transfer mode. |
+| Signal | Direction | Width | Clock Domain | Active Level or Encoding | Description |
+|---|---:|---:|---|---|---|
+| `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It becomes `pie_clk` when ULPI mode is selected. |
+| `ulpi_rxdata[7:0]` | Input | 8 | `ulpi_clk` | Encoded | Data received from the ULPI PHY. Depending on the operating state, it carries USB packet data, RX commands, PHY-register read data, or low-power indications. Also used without a clock for low-power wake detection. |
+| `ulpi_txdata[7:0]` | Output | 8 | `ulpi_clk` | Encoded | Data transmitted toward the ULPI PHY, including USB packet data, transmit commands, and PHY-register commands. |
+| `ulpi_txenable` | Output | 1 | `ulpi_clk` | Active high | Enables the IP to drive the external ULPI data bus. |
+| `ulpi_dir` | Input | 1 | `ulpi_clk` | Encoded | Indicates the current bus direction. Low allows USB link to drive the data bus; high indicates that the PHY is driving the bus. Also used without a clock for low-power wake detection. |
+| `ulpi_stp` | Output | 1 | `ulpi_clk` | Active high | ULPI stop and control output. Can also assert without `ulpi_clk` to request wake-up. |
+| `ulpi_nxt` | Input | 1 | `ulpi_clk` | Active high | ULPI handshake input used to qualify transmitted or received information. |
+| `ulpi_ddr_sel` | Input | 1 | Async | Encoded | Selects the low-power indication mapping on `ulpi_rxdata[7:0]`. It does not select the normal ULPI packet-transfer mode. Not synchronized internally; must be held static during operation. |
 
 If the ULPI interface is not used, all the ulpi input signals can be tied low, and all output signals can remain open.
 
@@ -649,14 +649,14 @@ corresponding AXI interface.
 
 DEV0 and DEV1 use independent native memory ports.
 
-| DEV0 Signal | DEV1 Signal | Direction | Width | Description |
-|---|---|---:|---:|---|
-| `dev0_mem_q[RAM_DATAWIDTH-1:0]` | `dev1_mem_q[RAM_DATAWIDTH-1:0]` | Input | `RAM_DATAWIDTH` | Read-data bus from the corresponding Endpoint RAM. |
-| `dev0_mem_d[RAM_DATAWIDTH-1:0]` | `dev1_mem_d[RAM_DATAWIDTH-1:0]` | Output | `RAM_DATAWIDTH` | Write-data bus to the corresponding Endpoint RAM. |
-| `dev0_mem_cs` | `dev1_mem_cs` | Output | 1 | Active-high RAM chip select. |
-| `dev0_mem_a[RAM_ADDRWIDTH-1:0]` | `dev1_mem_a[RAM_ADDRWIDTH-1:0]` | Output | `RAM_ADDRWIDTH` | Native RAM word address. |
-| `dev0_mem_web_out` | `dev1_mem_web_out` | Output | 1 | Active-low write enable. Low identifies a write; high identifies a read. |
-| `dev0_mem_bsel[RAM_DATAWIDTH-1:0]` | `dev1_mem_bsel[RAM_DATAWIDTH-1:0]` | Output | `RAM_DATAWIDTH` | Active-high write-selection mask identifying the affected part of the RAM word. |
+| DEV0 Signal | DEV1 Signal | Direction | Width | Clock Domain | Description |
+|---|---|---:|---:|---|---|
+| `dev0_mem_q[RAM_DATAWIDTH-1:0]` | `dev1_mem_q[RAM_DATAWIDTH-1:0]` | Input | `RAM_DATAWIDTH` | `usb_axi_aclk` | Read-data bus from the corresponding Endpoint RAM. |
+| `dev0_mem_d[RAM_DATAWIDTH-1:0]` | `dev1_mem_d[RAM_DATAWIDTH-1:0]` | Output | `RAM_DATAWIDTH` | `usb_axi_aclk` | Write-data bus to the corresponding Endpoint RAM. |
+| `dev0_mem_cs` | `dev1_mem_cs` | Output | 1 | `usb_axi_aclk` | Active-high RAM chip select. |
+| `dev0_mem_a[RAM_ADDRWIDTH-1:0]` | `dev1_mem_a[RAM_ADDRWIDTH-1:0]` | Output | `RAM_ADDRWIDTH` | `usb_axi_aclk` | Native RAM word address. |
+| `dev0_mem_web_out` | `dev1_mem_web_out` | Output | 1 | `usb_axi_aclk` | Active-low write enable. Low identifies a write; high identifies a read. |
+| `dev0_mem_bsel[RAM_DATAWIDTH-1:0]` | `dev1_mem_bsel[RAM_DATAWIDTH-1:0]` | Output | `RAM_DATAWIDTH` | `usb_axi_aclk` | Active-high write-selection mask identifying the affected part of the RAM word. |
 
 With the default configuration, each native RAM interface provides:
 
@@ -693,10 +693,10 @@ routing value of zero selects IRQ; a routing value of one selects FIQ.
 The outputs are active-high and level-sensitive. An output remains asserted
 while at least one enabled and pending event is routed to that output.
 
-| DEV0 Signal | DEV1 Signal | Direction | Width | Description |
-|---|---|---:|---:|---|
-| `dev0_usb_irq` | `dev1_usb_irq` | Output | 1 | Active-high standard interrupt request. |
-| `dev0_usb_fiq` | `dev1_usb_fiq` | Output | 1 | Active-high fast interrupt request. |
+| DEV0 Signal | DEV1 Signal | Direction | Width | Clock Domain | Description |
+|---|---|---:|---:|---|---|
+| `dev0_usb_irq` | `dev1_usb_irq` | Output | 1 | `usb_axi_aclk` | Active-high standard interrupt request. |
+| `dev0_usb_fiq` | `dev1_usb_fiq` | Output | 1 | `usb_axi_aclk` | Active-high fast interrupt request. |
 
 DEV0 and DEV1 maintain independent interrupt status, enable, and routing
 state.
@@ -717,9 +717,9 @@ frequency is:
 - 500 Hz in Full-Speed mode;
 - 4 kHz in High-Speed mode.
 
-| Signal | Direction | Width | Description |
-|---|---:|---:|---|
-| `USB_FrameToggle` | Output | 1 | Frame or microframe timing toggle generated by the shared USB PIE. Its transition interval depends on the current USB speed. |
+| Signal | Direction | Width | Clock Domain | Description |
+|---|---:|---:|---|---|
+| `USB_FrameToggle` | Output | 1 | `pie_clk` | Frame or microframe timing toggle generated by the shared USB PIE. Its transition interval depends on the current USB speed. |
 
 > **Debug note:** The internal timer can continue to generate transitions in
 > the absence of a valid SOF. Valid SOF reception realigns the timer near the
@@ -738,10 +738,10 @@ DEV0, or DEV1 resource.
 The outputs do not identify the selected USB function, target resource,
 address, write data, or transfer completion.
 
-| Signal | Direction | Width | Active Level | Description |
-|---|---:|---:|---|---|
-| `usb_dma_dword_selection[1:0]` | Output | 2 | Active high | Identifies the selected 32-bit portions of the internal RAM word. With the default 64-bit RAM, bit 0 selects bits `[31:0]` and bit 1 selects bits `[63:32]`. |
-| `usb_dma_write_access` | Output | 1 | Active high | Indicates an active write request from the shared Endpoint Data Manager. |
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `usb_dma_dword_selection[1:0]` | Output | 2 | `usb_axi_aclk` | Active high | Identifies the selected 32-bit portions of the internal RAM word. With the default 64-bit RAM, bit 0 selects bits `[31:0]` and bit 1 selects bits `[63:32]`. |
+| `usb_dma_write_access` | Output | 1 | `usb_axi_aclk` | Active high | Indicates an active write request from the shared Endpoint Data Manager. |
 
 ---
 
@@ -749,10 +749,10 @@ address, write data, or transfer completion.
 
 ### Hub and Device Configuration Interface
 
-| Signal | Direction | Width | Active Level | Description |
-|---|---:|---:|---|---|
-| `USB_EnableHub` | Input | 1 | Active high | Enables the externally controlled Hub operating mode. After two-stage synchronization in the `hclk` domain, the signal is ORed with the software-controlled Hub-enable register. |
-| `USB_self_powered` | Input | 1 | Active high | Defines the Self Powered status returned in bit 0 of the Hub standard Device `GET_STATUS` response. High reports self-powered operation; low reports bus-powered operation. |
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `USB_EnableHub` | Input | 1 | Async | Active high | Enables the externally controlled Hub operating mode. After two-stage synchronization in the `hclk` domain, the signal is ORed with the software-controlled Hub-enable register. Synchronized internally. |
+| `USB_self_powered` | Input | 1 | Async | Active high | Defines the Self Powered status returned in bit 0 of the Hub standard Device `GET_STATUS` response. High reports self-powered operation; low reports bus-powered operation. Synchronized internally. |
 
 `USB_self_powered` is consumed by the Hub EP0 Request Handler when generating
 the standard Device `GET_STATUS` response. It should be treated as a static
@@ -762,10 +762,10 @@ integration input or held stable while the request is processed.
 
 ### Testability Interface
 
-| Signal | Direction | Width | Active Level | Description |
-|---|---:|---:|---|---|
-| `async_disable` | Input | 1 | Active high | DFT control for scan controllability. When high, selects `usb_axi_aresetn` as the PIE reset and disables selected asynchronous clock-control paths. It must remain low during normal functional operation. |
-| `testmode` | Input | 1 | Active high | Selects test-mode PIE clock behavior. Clock selection is based on the enabled PHY-support generics rather than the runtime PHY mode. |
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `async_disable` | Input | 1 | Async | Active high | DFT control for scan controllability. When high, selects `usb_axi_aresetn` as the PIE reset and disables selected asynchronous clock-control paths. It must remain low during normal functional operation. Not synchronized internally; must be held static. |
+| `testmode` | Input | 1 | Async | Active high | Selects test-mode PIE clock behavior. Clock selection is based on the enabled PHY-support generics rather than the runtime PHY mode. Not synchronized internally; must be held static. |
 
 When `testmode` is high:
 
