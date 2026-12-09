@@ -211,8 +211,8 @@ module ip_xxx_3511_hs_mem_compound_wrapper
   // =========================================================================
   // DFT / testability
   // =========================================================================
-  input  logic testmode,
-  input  logic async_disable
+  input  logic scan_mode,         // Scan mode
+  input  logic scan_pie_clk_sel   // PIE clock select in scan mode (0: utmi_clk, 1: ulpi_clk)
 );
   // The fixed high-speed descriptor and setup-request image occupies 176 words.
   localparam int unsigned HUB_FIFO_SIZE_MIN = 196;
@@ -771,8 +771,8 @@ module ip_xxx_3511_hs_mem_compound_wrapper
     .USB_EnableHub(USB_EnableHub),
     .USB_self_powered(USB_self_powered),
     // ---- DFT ----
-    .async_disable(async_disable),
-    .testmode(testmode),
+    .scan_mode(scan_mode),
+    .scan_pie_clk_sel(scan_pie_clk_sel),
     .usb_dma_dword_selection(unused_dma_dword_sel_w),
     .usb_dma_write_access(unused_dma_write_access_w)
   );

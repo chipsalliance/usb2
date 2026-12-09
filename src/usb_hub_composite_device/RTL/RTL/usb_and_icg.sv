@@ -15,16 +15,18 @@
 module usb_and_icg (
   input  logic clk,
   input  logic clk_disable,
+  input  logic te,
   output logic clk_cg
 );
 `ifdef USB_USER_AND_ICG
-  `USB_USER_AND_ICG u_icg (.clk(clk), .clk_disable(clk_disable), .clk_cg(clk_cg));
+  `USB_USER_AND_ICG u_icg (.clk(clk), .clk_disable(clk_disable), .te(te), .clk_cg(clk_cg));
 `else
   logic en_latched;
 
+  // te forces the clock enabled for DFT, overriding clk_disable.
   always_latch begin
     if (!clk) begin
-      en_latched = !clk_disable;
+      en_latched = !clk_disable || te;
     end
   end
 
