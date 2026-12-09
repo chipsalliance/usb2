@@ -2226,7 +2226,9 @@ begin
                         end if;
 
                      when PID_SETUP =>
-                        if iso_in_pending_r = '0' and iso_out_pending_r = '0' then
+                        -- A SETUP token is only valid to EP0. ep_r(0) holds EP bit 0 from byte 2;
+                        -- EP bits 3:1 are in the current byte 3 (rxdata), since ep_r(3 downto 1) loads one cycle later.
+                        if iso_in_pending_r = '0' and iso_out_pending_r = '0' and ep_r(0) = '0' and rxdata(2 downto 0) = "000" then
                            packet_handling_state_nxt <= USB_PROT_OUT_SETUP_WF_EOP;
                            new_inoutsetup_vld <= '1';
                         else  -- PID_IN/PID_OUT was expected
