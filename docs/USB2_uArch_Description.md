@@ -801,6 +801,19 @@ The following requirements apply at the current IP top-level boundary:
 - Configurations differing from the documented default configuration require
   dedicated elaboration and functional validation.
 
+### Technology-Specific Cell Replacement
+
+The following cells are generic placeholders. Integrators must replace them with cells from the technology library of their fabrication vendor.
+
+| Cell | Use | Replacement |
+|---|---|---|
+| `caliptra_prim_flop_2sync` | All clock-domain-crossing synchronizers, including the pointer synchronizers inside `caliptra_prim_fifo_async` | Technology-specific synchronizer cell. Replace `caliptra_prim_flop_2sync.sv`. |
+| `caliptra_prim_generic_clock_mux2` | `pie_clk` selection between `utmi_clk` and `ulpi_clk` | Technology-specific glitchless clock multiplexer. |
+| `caliptra_prim_generic_rst_mux2` | PIE reset selection by `async_disable` | Technology-specific glitchless reset multiplexer. |
+| `usb_and_icg` | UTMI clock gate before the `pie_clk` multiplexer | Technology-specific clock gate that holds its output low while `clk_disable` is high. Define `USB_USER_AND_ICG` as the name of the clock-gate module, with ports `clk`, `clk_disable`, and `clk_cg`, or replace `usb_and_icg.sv`. |
+
+Replace the `caliptra_prim_generic_*` cells through `CALIPTRA_PRIM_MODULE_PREFIX`, as described in [Primitive Instantiation](https://github.com/chipsalliance/caliptra-rtl/blob/main/docs/CaliptraIntegrationSpecification.md#primitive-instantiation) and [Reset Multiplexor Instantiation](https://github.com/chipsalliance/caliptra-rtl/blob/main/docs/CaliptraIntegrationSpecification.md#reset-multiplexor-instantiation).
+
 ---
 
 ## Complete Top-Level Signal Index
