@@ -361,7 +361,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 | 23 - 16 | `PHY_RDATA` | RW | 0 | UTMI+ mode : Bits 7:0 contains the value returned by the VStatus signal on Vendor Interface of UTMI+. ULPI mode : Bits 7:0 are used for the read data when reading a value to a ULPI PHY register. |
 | 24 | `PHY_RW` | RW | 0 | UTMI+ mode : Reserved. This field is not used. ULPI mode : This bit indicates if a read or write operation must be done. `0` : Read operation; `1` : Write operation.  |
 | 25 | `PHY_ACCESS` | RW | 0 | Software writes this bit to one to start a read or write operation. HW clears the bit when the operation is finished. SW is not allowed to clear the bit.  |
-| 31 | `PHY_MODE` | RW | 0 | This bit indicates if the interface between the controller is UTMI+ or ULPI. `0` : UTMI+; `1` : ULPI |
+| 31 | `PHY_MODE` | RW | 0 | This bit indicates if the interface between the controller is UTMI+ or ULPI. `0` : UTMI+; `1` : ULPI. Static configuration; see 3.1.4. |
 | Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
 #### 3.1.4 Hub register programming rules
@@ -372,6 +372,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 4. In hub mode, firmware MUST set `HUB_DCON` only after the hub register state and HUB memory contents are valid.
 5. Firmware MUST configure each device-controller instance and its EP-list RAM before setting that instance's `DCON` bit.
 6. Clearing `HUB_DCON` disconnects the complete compound device. It MUST NOT be used for a Device 1-only reset or hitless update when Device 0 must remain available.
+7. `PHY_MODE` is a static configuration. Firmware MUST program it once after reset, before it sets `HUB_DCON`, and MUST NOT change it after that.
 
 ### 3.2 HUB Descriptor Programming Model
 

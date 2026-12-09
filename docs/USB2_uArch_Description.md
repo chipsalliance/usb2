@@ -272,8 +272,7 @@ reset_n = sync_ss_reset_n OR async_disable
 
 During normal functional operation, `async_disable` must remain low.
 
-In normal mode, `pie_clk` is selected by the synchronized PHY mode supplied
-by the HUB register-control path:
+In normal mode, `pie_clk` is selected by the Hub register bit `PHY_MODE`:
 
 ```text
 phy_mode = 0 -> pie_clk = utmi_clk
@@ -385,7 +384,7 @@ The IP supports external USB PHY connectivity through UTMI or ULPI.
 
 The available PHY implementations are controlled by `C_UTMI_SUPPORT` and
 `C_ULPI_SUPPORT`. When both interfaces are enabled, the active PHY mode is
-selected through the DEV0 USB register-control path.
+selected by the Hub register bit `PHY_MODE`.
 
 Only one PHY interface is active at a time. The selected PHY clock becomes
 the shared `pie_clk`.
@@ -791,8 +790,9 @@ The following requirements apply at the current IP top-level boundary:
   CDC handling or timing qualification.
 - `USB_self_powered` should normally be treated as a static configuration
   input.
-- UTMI and ULPI are alternative PHY interfaces and require consistent PHY
-  mode and clock selection.
+- UTMI and ULPI are alternative PHY interfaces. PHY mode is a static
+  configuration: program it before the Hub connects and do not change it
+  after that.
 - Native RAM chip selects are active high.
 - Native RAM write enables are active low.
 - Internal USB memory requests have priority over system accesses through
