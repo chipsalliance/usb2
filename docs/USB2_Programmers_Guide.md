@@ -706,6 +706,8 @@ EP0 SETUP Buffer Descriptor
 |30   | D | **Disabled.** <br>`0`: endpoint enabled. <br>`1`: endpoint disabled. Firmware can modify this bit only when `A = 0`. |
 |31   | A | **Active.** Enables the buffer. Hardware can use it to receive OUT data or transmit IN data. Firmware sets it to `1`; hardware clears it when a short packet is received, `NBytes` reaches zero, or the corresponding endpoint skip bit is set.|
 
+> When the endpoint buffer is configured to support ISOCHRONOUS OUT endpoint, the FW must make sure that the length field is always programmed to be equal to the maximum number of bytes that can be received during one microframe. A USB device communicates the maximum number of bytes to be received for a periodic endpoint (isochronous or interrupt) as part of its endpoint descriptor. The value in the endpoint descriptor must be the same as what is programmed in the length field of the Generic EP Buffer descriptor for that endpoint. If the length field of the Generic EP Buffer descriptor is less than what is communicated in the endpoint descriptor, the host can send more data bytes than what can be received by the device. If this happens, the device will return a handshake on the ISOCHRONOUS transaction. This is not allowed by the USB specification. To prevent this situation to occur, FW must program the length field in the Generic EP Buffer descriptor to the same value as what is communicated in the isochronous endpoint descriptor.
+
 ## 5. USB Bus Reset and SetConfiguration
 
 On USB bus reset, each device owner MUST:
