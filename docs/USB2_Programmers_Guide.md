@@ -11,7 +11,7 @@
 
 This document defines the software programming requirements for a USB 2.0 compound device containing:
 
-- one USB 2.0 hub controller with hub register interface and one dedicated ;
+- one USB 2.0 hub controller with hub register interface and one dedicated HUB FF;
 - USBD0, a USB device-controller instance owned by the Caliptra Subsystem MCU, featuring a dedicated register interface and dedicated RAM for the Endpoint Control List (ECL) and associated endpoint data buffers;
 - USBD1, a USB device-controller instance owned by the SoC-uC controller, featuring a dedicated register interface and dedicated RAM for the Endpoint Control List (ECL) and associated endpoint data buffers;
 
@@ -325,7 +325,7 @@ Keep HUB_DCON, USBDC0.DCON, and USBDC1.DCON cleared
 ## 3. Hub Control 
 ### 3.1 HUB Registers
 
-The hub has a dedicated AHB slave interface containing one 32-bit control & status register at offset `0x030`.
+Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are relative to the start of the Hub aperture. See the Combo Control AXI Interface section of [USB2_uArch_Description.md](USB2_uArch_Description.md#combo-control-axi-interface).
 | Offset | Register Name | Access | Description |
 |--------|---------------|--------|-------------|
 | 0x30 | HUB Control Register | RW | Contains bitfields which control HUB behavior. |
@@ -379,7 +379,7 @@ HUB FF is a dedicated memory region used to store USB hub configuration and desc
 
 #### 3.2.1 Capacity and access window
 
-The dedicated HUB FF is 784 bytes and is mapped starting from hub register offset `0x000`. The reset values are pre-defined and guaranteed that the USB hub can pass USB compliance tests with these values.
+The HUB FF size is set by the `C_HUB_FIFO_SIZE` parameter in 32-bit words; the default is 196 words (784 bytes). See [Combo Control AXI Interface](USB2_uArch_Description.md#combo-control-axi-interface) for the supported range. The HUB FF is mapped starting from hub register offset `0x000`. The reset values are pre-defined and guaranteed that the USB hub can pass USB compliance tests with these values.
 
 Firmware MUST observe the following rules:
 
@@ -389,7 +389,7 @@ Firmware MUST observe the following rules:
 4. Firmware SHOULD read back the programmed words before enabling the hub.
 5. The hub controller supports descriptors with a maximum length of 64 bytes.
 6. The first descriptor stored in HUB FF is limited to 48 bytes. Storing the hub Device Descriptor first is recommended.
-7. The number of descriptors and request-match entries is configurable within the available 784-byte memory. Note, software can include multiple 64-byte descriptor data structures in memory. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
+7. The number of descriptors and request-match entries is configurable within the HUB FF size. Note, software can include multiple 64-byte descriptor data structures in memory. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
 
 > The offsets in the remainder of this section are HUB FF-local offsets.
 

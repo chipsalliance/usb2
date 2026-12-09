@@ -538,6 +538,11 @@ way. The Combo and DEV0 Endpoint Memory interfaces share one filter enable and
 allowlist. The DEV1 Control and Status and DEV1 Endpoint Memory interfaces
 share a second, independent filter enable and allowlist.
 
+The SoC should treat the Combo and DEV0 Endpoint Memory interfaces as
+higher-privilege interfaces, because they give access to the OCP Recovery registers. 
+The SoC should also add AXI fabric protection that prevents unauthorized AXI 
+managers from accessing these interfaces.
+
 The Combo interface performs address-based selection of the DEV0 control and
 status registers, the Hub control and descriptor register file, and the
 OCP Recovery registers. The other three AXI interfaces each provide
