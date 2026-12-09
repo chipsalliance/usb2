@@ -264,10 +264,12 @@ Before being applied to the USB protocol domain, usb_axi_aresetn passes
 through a two-stage reset synchronizer clocked by pie_clk. The PIE-domain
 reset therefore uses asynchronous assertion and synchronous deassertion.
 
-The resulting PIE reset is generated as:
+A reset mux selects the PIE reset. For DFT controllability during scan,
+`async_disable` selects `usb_axi_aresetn`:
 
 ```text
-reset_n = sync_ss_reset_n OR async_disable
+reset_n = sync_ss_reset_n   when async_disable = 0
+reset_n = usb_axi_aresetn   when async_disable = 1
 ```
 
 During normal functional operation, `async_disable` must remain low.
@@ -309,7 +311,8 @@ usb_axi_aresetn
   -> reset_n for usb_pie_1
 
 async_disable
-  -> DFT-specific override of selected asynchronous reset and wake-up paths
+  -> for DFT controllability during scan, selects usb_axi_aresetn as the
+     PIE reset and disables selected asynchronous clock-control paths
 ```
 
 ---
@@ -426,7 +429,7 @@ stable until the PHY asserts `utmi_txready`.
 
 | Signal | Direction | Width | Active Level or Encoding | Description |
 |---|---:|---:|---|---|
-| `utmi_reset` | Output | 1 | Active high | Active-high reset output for the external UTMI PHY. It is generated from `usb_axi_aresetn` by the reset-extension logic and remains asserted for the implemented reset-extension interval. |
+| `utmi_reset` | Output | 1 | Active high | Active-high reset pulse for the external UTMI PHY. It is low while `usb_axi_aresetn` is asserted, high for 63 `usb_axi_aclk` cycles after `usb_axi_aresetn` deasserts, and then low until the next `usb_axi_aresetn` assertion. |
 | `utmi_suspendm` | Output | 1 | Active low | Controls PHY suspend. A low value requests suspend. |
 | `utmi_xcvrselect` | Output | 1 | Encoded | Selects the UTMI transceiver. The current RTL drives zero for High-Speed operation and one for Full-Speed operation. |
 | `utmi_termselect` | Output | 1 | Encoded | Selects the PHY termination mode. The current RTL drives zero during normal High-Speed operation and one during Full-Speed operation and selected reset, chirp, suspend, and resume states. |
@@ -761,7 +764,7 @@ integration input or held stable while the request is processed.
 
 | Signal | Direction | Width | Active Level | Description |
 |---|---:|---:|---|---|
-| `async_disable` | Input | 1 | Active high | DFT control that modifies selected asynchronous reset and wake-up paths. It must remain low during normal functional operation. |
+| `async_disable` | Input | 1 | Active high | DFT control for scan controllability. When high, selects `usb_axi_aresetn` as the PIE reset and disables selected asynchronous clock-control paths. It must remain low during normal functional operation. |
 | `testmode` | Input | 1 | Active high | Selects test-mode PIE clock behavior. Clock selection is based on the enabled PHY-support generics rather than the runtime PHY mode. |
 
 When `testmode` is high:
@@ -770,9 +773,6 @@ When `testmode` is high:
 - otherwise, `ulpi_clk` is selected if `C_ULPI_SUPPORT` is `TRUE`.
 
 UTMI has priority when both PHY interfaces are enabled.
-
-`async_disable` affects selected reset and low-power control paths and should
-be driven only by the intended DFT infrastructure.
 
 ---
 
@@ -1527,9 +1527,11 @@ It provides:
 
 The USB bus reset detected by the PIE is separately transferred into the
 `hclk` domain by `usb_synchronizer_1`. The synchronized bus-reset event
-realigns the Hub and software-device architectural state, including USB
-addresses, endpoint contexts, control-transfer state, and software-visible
-status.
+clears the Hub and device USB addresses, data toggles, Hub port enable and
+suspend state, and Hub configuration state. It also returns the endpoint data
+manager and the OCP recovery arbiter to idle. It does not modify Endpoint RAM;
+firmware must reinitialize endpoint entries. See
+[USB Bus Reset and SetConfiguration](USB2_Programmers_Guide.md#5-usb-bus-reset-and-setconfiguration).
 
 ---
 
@@ -3910,7 +3912,7 @@ or DEV1; it does not describe the hardware-owned OCP recovery flow.
 
 ## Initial Device Conditions
 
-After a downstream port reset:
+After a downstream port reset or a USB bus reset:
 
 1. `hub_port_reset[0]` or `hub_port_reset[1]` is routed to the corresponding
    software-device reset path.
