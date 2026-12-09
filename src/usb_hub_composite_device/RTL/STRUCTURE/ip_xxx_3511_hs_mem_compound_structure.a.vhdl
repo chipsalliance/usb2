@@ -67,6 +67,24 @@ component caliptra_prim_clock_mux2 is
   );
 end component;
 
+component caliptra_prim_rst_mux2 is
+  port (
+    rst0_i : in  std_logic;
+    rst1_i : in  std_logic;
+    sel_i  : in  std_logic;
+    rst_o  : out std_logic
+  );
+end component;
+
+component usb_and_icg is
+  port (
+    clk         : in  std_logic;
+    clk_disable : in  std_logic;
+    te          : in  std_logic;
+    clk_cg      : out std_logic
+  );
+end component;
+
 component usb_pie
     generic(
         ULPI_SUPPORT       : boolean := TRUE;
@@ -2507,10 +2525,19 @@ usb_app_hw_hub_1 : usb_app_hw_hub
 -- end of insertion
 
   --UTMI/ULPI clock selection
-  -- Simplified clock selection. If UTMI is supported always select UTMI clock as test clock.
-  -- If UTMI clock is not supported, usbreg_phy_mode is always 1 selecting ULPI clock.
-  pie_clk_sel  <= '0' when (usbreg_phy_mode = '0') or (testmode = '1' and C_UTMI_SUPPORT) else '1'; 
-  utmi_clk_int <= utmi_clk_not_ok_ss or utmi_clk;
+  -- In scan mode, scan_pie_clk_sel selects the PIE clock (0: UTMI clock, 1: ULPI clock).
+  -- Otherwise the hub register PHY mode selects it. If UTMI clock is not supported,
+  -- usbreg_phy_mode is always 1 selecting ULPI clock.
+  pie_clk_sel  <= scan_pie_clk_sel when scan_mode = '1' else usbreg_phy_mode;
+  u_utmi_clk_gate : usb_and_icg
+    port map (
+      clk         => utmi_clk,
+      clk_disable => utmi_clk_not_ok_ss,
+      -- Tied low for functional operation. DFT scan insertion overrides the
+      -- clock gate test enable, consistent with other Caliptra-SS clock gates.
+      te          => '0',
+      clk_cg      => utmi_clk_int
+    );
   
   u_pie_clk_mux : caliptra_prim_clock_mux2
     port map (
@@ -2547,7 +2574,13 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process proc_pie_reset_gen;
 
-  reset_n <= sync_ss_reset_n or async_disable;
+  u_pie_rst_mux : caliptra_prim_rst_mux2
+    port map (
+      rst0_i => sync_ss_reset_n,
+      rst1_i => hresetn,
+      sel_i  => scan_mode,
+      rst_o  => reset_n
+    );
   
   utmi_reset <= atx_reset_core;
 
@@ -2584,9 +2617,9 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process vbus_debounc_proc;
 
-  clk_off_counter_proc : process (pie_clk, reset_n, async_disable, set_clock_on)
+  clk_off_counter_proc : process (pie_clk, reset_n, scan_mode, set_clock_on)
   begin
-     if reset_n = '0' or (set_clock_on = '1' and async_disable = '0') then
+     if reset_n = '0' or (set_clock_on = '1' and scan_mode = '0') then
       clk_off_counter   <= CLOCKOFF_CYCLE;
       clock_on          <= '1';
     elsif pie_clk'event and pie_clk = '1' then
@@ -2598,10 +2631,10 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process clk_off_counter_proc;
 
-  utmi_clk_ok_proc : process(utmi_clk, async_disable, hresetn, sys_utmi_clkin_lock, clock_on)
+  utmi_clk_ok_proc : process(utmi_clk, scan_mode, hresetn, sys_utmi_clkin_lock, clock_on)
   begin
     if hresetn = '0' or
-       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and async_disable = '1') then
+       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and scan_mode = '1') then
       utmi_clk_not_ok_s  <= '1';
       utmi_clk_not_ok_ss <= '1';
     elsif(utmi_clk'event and utmi_clk = '1') then
