@@ -67,6 +67,15 @@ component caliptra_prim_clock_mux2 is
   );
 end component;
 
+component caliptra_prim_rst_mux2 is
+  port (
+    rst0_i : in  std_logic;
+    rst1_i : in  std_logic;
+    sel_i  : in  std_logic;
+    rst_o  : out std_logic
+  );
+end component;
+
 component usb_pie
     generic(
         ULPI_SUPPORT       : boolean := TRUE;
@@ -2547,7 +2556,13 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process proc_pie_reset_gen;
 
-  reset_n <= sync_ss_reset_n or async_disable;
+  u_pie_rst_mux : caliptra_prim_rst_mux2
+    port map (
+      rst0_i => sync_ss_reset_n,
+      rst1_i => hresetn,
+      sel_i  => async_disable,
+      rst_o  => reset_n
+    );
   
   utmi_reset <= atx_reset_core;
 
