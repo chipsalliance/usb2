@@ -1077,6 +1077,13 @@ ulpi_nxt_int <= ulpi_nxt when  ULPI_SUPPORT and phy_mode = '1'
 ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
             ulpi_stp_async;
 
+-- Low-power STP leg from registered state only: no combinational path from NXT, the packet
+-- FSM or hclk inputs to the pin. In EXIT_LOW_POWER STP holds until the first clock edge that
+-- samples DIR low (same cycle the next-state decode dropped it).
+ulpi_stp_async <= ulpi_pwrctrl_wakeup or ulpi_wakeup_sync when ulpi_oper_state_r = ULPI_OPER_LOW_POWER else
+                  not ((not ulpi_dir_r) and ulpi_dir_r_s) when ulpi_oper_state_r = ULPI_OPER_EXIT_LOW_POWER else
+                  '0';
+
 -- UTMI/ULPI signals that are driven combinatorially
 utmi_ulpi_out_comb_proc: process (suspendm_nxt,ulpi_oper_state_r,reset_n,phy_mode,ulpi_dir_r)
 
@@ -4873,12 +4880,11 @@ begin
 end process ulpi_oper_fsm_clk_proc;
 
 -- main FSM
-ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt,ulpi_pwrctrl_wakeup)
+ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt)
 
 begin
 -- default values
    ulpi_txdata_nxt_i <= (others => '0');
-   ulpi_stp_async <= '0';
    case ulpi_oper_state_nxt is
    when ULPI_OPER_RESET_PWR_INIT =>
 
@@ -4931,10 +4937,8 @@ begin
    when ULPI_OPER_PKT_TX_END =>
 
    when ULPI_OPER_LOW_POWER =>
-     ulpi_stp_async <= ulpi_pwrctrl_wakeup;
 
    when ULPI_OPER_EXIT_LOW_POWER =>
-      ulpi_stp_async <= '1'; --Keep ulpi_stp asserted until ulpi_dir is deasserted
 
    when others =>
       ulpi_txdata_nxt_i <= (others => '0') ;
