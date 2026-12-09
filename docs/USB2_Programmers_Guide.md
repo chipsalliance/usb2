@@ -210,7 +210,7 @@ sequenceDiagram
     participant HUB_FF as HUB memory
     participant MCU_FW as MCU ROM
       
-    MCU_FW->>HUB_RAM: Initialize HUB descriptors & setup-match region
+    MCU_FW->>HUB_FF: Initialize HUB descriptors & setup-match region
     MCU_FW->>EVH: Set HUB_EN and HUB_DCON
 
     Note over Host,EVH: Hub Enumeration
@@ -340,7 +340,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 | 10 | `FORCE_VBUS` | RW | 0 | `0`: hub will enable pull-up resistor to connect when VBUS is detected and HUB_DCON is set. <br>`1`: hub will enable pull-up resistor to connect when HUB_DCON is set. |
 | 11 | `LPM_SUP` | RW | 1 | `0`: LPM L1 not supported. For a valid addressed LPM transaction, hardware returns STALL unless the preceding NYET condition applies (`BESL_SW` exceeds the received BESL/HIRD value, or the internal LPM NYET request is asserted). <br>`1`: LPM L1 support enabled; the response still depends on the remaining NYET and link-state acceptance conditions. |
 | 16 | `HUB_DCON` | RW | 0 | `0`: disconnect the hub; when `HUB_EN = 1`, both embedded devices are also disconnected from the host-visible topology. <br>`1`: connect the hub when VBUS is detected. |
-| 18 | `SELF_POWERED` | RW | 0 | `0`: hub is bus powered. <br>`1`: hub is self powered. |
+| 18 | `SELF_POWERED` | RW | 0 | `0`: hub reports bus powered only if the `USB_self_powered` input is also low. <br>`1`: hub reports self powered. <br>The effective power status is this bit OR the synchronized `USB_self_powered` input. |
 | 21 | `PFSC` | RW | 0 | `0`: Port supports HS and FS. Speed will be negotiated during USB Reset sequence. <br>`1`: Port Force Full-speed. The hub will indicate that it can support only FS mode during USB bus reset |
 | 23 - 22 | `Speed` | RO | 0 | `01`: Hub operates in full-speed mode <br>`10`: Hub operates in high-speed mode. |
 | 28 | `VbusDebounced` | RO | 0 | `0`: VBUS is not detected. <br>`1`: VBUS is detected. |
@@ -349,7 +349,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 #### 3.1.2 HUB Link Power Management bitfields
 | Bit | Field | Access | Reset | Description |
 |---:|---|---|---|---|
-| 3 - 0 | `BESL_HW` | RO | 0 | BESL value from the last received LPM token. |
+| 3 - 0 | `BESL_HW` | RO | 0 | BESL value from the last LPM token accepted with ACK (L1 entry). Tokens answered with NYET or STALL do not update this field. |
 | 7 - 4 | `BESL_SW` | RW | 0 | Time required by the USB hub subsystem to come out of LPM initiated suspend after receiving the host initiated LPM resume. |
 | Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
@@ -745,8 +745,8 @@ Verification SHALL include:
 
 1. hub-bypass mode with USBDC0 directly connected;
 2. hub mode with both embedded devices enumerated;
-3.  readback before enable;
-4. attempted  write while `HUB_EN = 1`;
+3. HUB FF descriptor and SETUP-match readback before enable;
+4. attempted descriptor or SETUP-match write while `HUB_EN = 1` and `HUB_DCON = 1`, which hardware must ignore;
 5. exact and masked SETUP-match cases;
 6. no-match traversal ending at `L = 1`;
 7. malformed pointer, response-buffer, and length cases;
