@@ -368,7 +368,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 
 1. Firmware MUST clear `HUB_DCON` before changing `HUB_EN`.
 2. Firmware MUST program and validate the complete HUB memory image before setting `HUB_EN`.
-3. Firmware MUST NOT modify HUB memory while `HUB_EN = 1`.
+3. Firmware MUST NOT modify hub descriptor/SETUP-match storage or `ptrSetupTable` while `HUB_EN = 1`; the HUB Control, HUB LPM, and PHY debug registers remain available for their documented control operations.
 4. In hub mode, firmware MUST set `HUB_DCON` only after the hub register state and HUB memory contents are valid.
 5. Firmware MUST configure each device-controller instance and its EP-list RAM before setting that instance's `DCON` bit.
 6. Clearing `HUB_DCON` disconnects the complete compound device. It MUST NOT be used for a Device 1-only reset or hitless update when Device 0 must remain available.
