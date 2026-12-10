@@ -177,8 +177,8 @@ component ip_xxx_3511_hs_mem_compound
         sys_utmi_clkin_lock     : in  std_logic;
         USB_EnableHub           : in  std_logic;
         USB_self_powered        : in  std_logic;
-        async_disable           : in  std_logic;
-        testmode                : in  std_logic;
+        scan_mode               : in  std_logic;
+        scan_pie_clk_sel        : in  std_logic;
         usb_dma_dword_selection : out std_logic_vector(1 downto 0);
         usb_dma_write_access    : out std_logic
     );
