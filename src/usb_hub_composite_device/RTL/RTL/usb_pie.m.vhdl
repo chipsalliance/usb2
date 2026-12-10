@@ -627,6 +627,7 @@ signal ulpi_txready: std_logic;
 signal ulpi_rxerror_r : std_logic;
 signal ulpi_linestate_r : std_logic_vector(1 downto 0);
 signal ulpi_linestate_cmd : std_logic_vector(1 downto 0);
+signal ulpi_linestate_lpm : std_logic_vector(1 downto 0);
 signal ulpi_opmode_r : std_logic_vector(1 downto 0);
 signal ulpi_xcvrselect_r : std_logic;
 signal ulpi_termselect_r : std_logic;
@@ -4517,6 +4518,7 @@ ulpi_rxerror_cmd <= '1' when ulpi_rxdata_r(5 downto 4)= "11"  else '0';
 ulpi_linestate_cmd  <= ulpi_rxdata_r(1 downto 0);
 ulpi_vbusvalid_cmd  <= '1' when ulpi_rxdata_r(3) = '1' else '0';
 
+ulpi_linestate_lpm  <= ulpi_rxdata_r(1 downto 0); -- ULPI 1.1 Table 15: LineState on data(1:0) in Low Power Mode
 
 set_ulpi_tx_nopid_req <= '1' when (bus_event_state_r = BUS_EVENT_RESET and      -- NOPID TX CMD
                           bus_event_state_nxt = BUS_EVENT_HS_DET_HSK_1) -- HS detection handshake: -- peripheral will drive chirp K
@@ -4983,6 +4985,12 @@ begin
          ulpi_rxactive_r <= '1';
       elsif ulpi_dir_r = '0' and ulpi_dir_r_s = '1' then   -- falling edge of ulpi_dir_r
          ulpi_rxactive_r <= '0';
+      end if;
+      -- ULPI 1.1 3.9.1: in Low Power Mode the PHY drives LineState on data(1:0).
+      -- Track it so a bus state that started in Low Power Mode (Resume K or reset SE0)
+      -- carries into Synchronous Mode; the PHY sends no RX CMD for it (ULPI 1.1 Figure 38).
+      if ulpi_async_mode_r = '1' and ulpi_dir_r = '1' and ulpi_turnaround = '0' then
+         ulpi_linestate_r <= ulpi_linestate_lpm;
       end if;
       if set_ulpi_req_txcmd_fct_ctrl_reset = '1' then
          ulpi_req_txcmd_fct_ctrl_reset_r <= '1';
