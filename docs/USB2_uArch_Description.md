@@ -4199,9 +4199,19 @@ During `SET_ADDRESS`:
 3. The PIE receives both current and temporary addresses.
 4. The temporary address allows the PIE to recognize the function during the
    address transition.
-5. A subsequent valid SETUP transaction received at the new address causes
-   `usb_reg_if_x` to copy the received address into both current and
-   temporary address state.
+5. The next valid SETUP transaction causes `usb_reg_if_x` to copy that
+   SETUP's address into both current and temporary address state.
+
+Until that SETUP arrives, the function responds to both the old and the new
+address, with no time limit. The address is not committed when the status
+stage completes, and the old address is not dropped after the 2 ms
+`SET_ADDRESS` recovery interval required by USB 2.0 section 9.2.6.3. A SETUP
+sent to the old address commits the function back to the old address. This is
+intentional: a lost host ACK of the status-stage ZLP can leave the device
+unaware the status stage completed. Standard hosts send the next SETUP to the
+new address within the recovery interval. The Hub EP0 path follows the same
+commit-on-next-SETUP behavior. See
+<https://github.com/chipsalliance/usb2/issues/159>.
 
 ## Primary Debug Observability
 
