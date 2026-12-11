@@ -353,6 +353,8 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 | 7 - 4 | `BESL_SW` | RW | 0 | Time required by the USB hub subsystem to come out of LPM initiated suspend after receiving the host initiated LPM resume. |
 | Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
+Note: The hub does not NYET an LPM token because hub or port status-change data is pending. It ACKs and enters L1 with the change unread. This is intentional: implementing that NYET would make the hub fail the USBCV Chapter 9 hub compliance test. See <https://github.com/chipsalliance/usb2/issues/163>.
+
 #### 3.1.3 UTMI+/ULPI PHY debug register bitfields
 | Bit | Field | Access | Reset | Description |
 |---:|---|---|---|---|
