@@ -309,8 +309,7 @@ begin
                 if hub_lpm_sup(var_port) = '1' and
                    hub_lpm_data_pending(var_port) = '0' and
                    ep0_windex(7 downto 4) >= hub_port_lpm_hird_sw_array(var_port) then
-                  hub_port_l1_int(var_port)    <= '1';
-                  hub_port_l1_change(var_port) <= '1';
+                  hub_port_l1_int(var_port)    <= '1'; -- C_PORT_L1 is set on L1 exit only (LPM ECN Table 4-10)
                 end if;
                 hub_port_lpm_rw_enable(var_port)     <= ep0_windex(15);
                 hub_port_lpm_hird_hw_array(var_port) <= ep0_windex(7 downto 4);
