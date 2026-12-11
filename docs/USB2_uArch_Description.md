@@ -190,7 +190,7 @@ The IP top-level exposes interfaces for:
 - native connection to the two external Endpoint RAM macros or memory models;
 - independent DEV0 and DEV1 interrupt reporting;
 - static configuration and testability;
-- USB frame timing and internal USB DMA write-access observation.
+- USB frame timing observation.
 - AXI access to the embedded Hub control and descriptor register file and
   the DEV0 control and status registers through the Combo interface;
 - independent AXI access to the DEV1 control and status registers;
@@ -214,7 +214,7 @@ as `pie_clk` by the shared USB Protocol and Interface Engine.
 | System control | Combo and DEV1 CSR AXI interfaces | Allows an external system master to access the Hub control and descriptor register file and the DEV0 and DEV1 control and status registers. |
 | Endpoint memory access | DEV0 and DEV1 memory AXI interfaces | Allows an external system master to initialize, inspect, and update the corresponding software-device Endpoint RAM. |
 | Native memory | DEV0/DEV1 Endpoint RAM native interfaces | Connects the IP to the two external Endpoint RAM macros or memory models. |
-| Interrupt and observation | DEV0/DEV1 IRQ and FIQ, frame toggle, and USB DMA write-access observation | Reports software-device events and exposes selected internal timing and memory-write activity. |
+| Interrupt and observation | DEV0/DEV1 IRQ and FIQ and frame toggle | Reports software-device events and exposes USB frame timing. |
 | Configuration and test | Hub configuration, self-powered indication, and DFT controls | Provides static integration configuration and test support. |
 
 ---
@@ -265,14 +265,14 @@ through a two-stage reset synchronizer clocked by pie_clk. The PIE-domain
 reset therefore uses asynchronous assertion and synchronous deassertion.
 
 A reset mux selects the PIE reset. For DFT controllability during scan,
-`async_disable` selects `usb_axi_aresetn`:
+`scan_mode` selects `usb_axi_aresetn`:
 
 ```text
-reset_n = sync_ss_reset_n   when async_disable = 0
-reset_n = usb_axi_aresetn   when async_disable = 1
+reset_n = sync_ss_reset_n   when scan_mode = 0
+reset_n = usb_axi_aresetn   when scan_mode = 1
 ```
 
-During normal functional operation, `async_disable` must remain low.
+During normal functional operation, `scan_mode` must remain low.
 
 In normal mode, `pie_clk` is selected by the Hub register bit `PHY_MODE`:
 
@@ -281,25 +281,19 @@ phy_mode = 0 -> pie_clk = utmi_clk
 phy_mode = 1 -> pie_clk = ulpi_clk
 ```
 
-In test mode, clock selection depends on the enabled PHY-support generics:
+In scan mode, `scan_pie_clk_sel` selects `pie_clk` instead of `PHY_MODE`:
 
 ```text
-C_UTMI_SUPPORT = TRUE
-  -> pie_clk = utmi_clk
-
-otherwise, if C_ULPI_SUPPORT = TRUE
-  -> pie_clk = ulpi_clk
+scan_pie_clk_sel = 0 -> pie_clk = utmi_clk
+scan_pie_clk_sel = 1 -> pie_clk = ulpi_clk
 ```
-
-UTMI has priority when both PHY interfaces are enabled and `testmode` is
-asserted.
 
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
 | `usb_axi_aclk` | Input | 1 | - | Rising edge | System-side clock for the AXI interfaces, DEV0 and DEV1 register interfaces, shared Endpoint Data Manager, memory-access logic, Hub-control logic, and top-level control processes. |
 | `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. Asserts asynchronously; deasserts synchronously to `usb_axi_aclk`. |
-| `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode or when UTMI has priority in test mode. |
-| `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode or in test mode when UTMI support is disabled. |
+| `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode, or in scan mode when `scan_pie_clk_sel = 0`. |
+| `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode, or in scan mode when `scan_pie_clk_sel = 1`. |
 | `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. Synchronized internally to `utmi_clk`. |
 
 The reset distribution is summarized below:
@@ -310,7 +304,7 @@ usb_axi_aresetn
   -> two-stage reset synchronization in the pie_clk domain
   -> reset_n for usb_pie_1
 
-async_disable
+scan_mode
   -> for DFT controllability during scan, selects usb_axi_aresetn as the
      PIE reset and disables selected asynchronous clock-control paths
 ```
@@ -729,9 +723,13 @@ frequency is:
 
 ---
 
-### USB DMA Write-Access Observation Interface
+### USB DMA Write-Access Observation (Core Only)
 
-These outputs expose the write qualification and selected DWORD lanes of the
+These outputs exist on the VHDL core (`u_hub_compound`) only. The AXI wrapper
+terminates them on unused internal wires, so they are not wrapper ports and
+are not available to the integrator. They are listed for debug observability.
+
+They expose the write qualification and selected DWORD lanes of the
 shared internal USB DMA access before the request is routed toward the Hub,
 DEV0, or DEV1 resource.
 
@@ -751,12 +749,18 @@ address, write data, or transfer completion.
 
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
-| `USB_EnableHub` | Input | 1 | Async | Active high | Enables the externally controlled Hub operating mode. After two-stage synchronization in the `hclk` domain, the signal is ORed with the software-controlled Hub-enable register. Synchronized internally. |
-| `USB_self_powered` | Input | 1 | Async | Active high | Defines the Self Powered status returned in bit 0 of the Hub standard Device `GET_STATUS` response. High reports self-powered operation; low reports bus-powered operation. Synchronized internally. |
+| `USB_EnableHub` | Input | 1 | Async | Active high | Hardware Hub-mode override. While high, hardware forces both `HUB_EN` and `HUB_DCON` in the HUB Control register to 1 every cycle, overriding software writes. Synchronized internally. |
+| `USB_self_powered` | Input | 1 | Async | Active high | Self-powered indication. The effective Self Powered status is this input OR the `SELF_POWERED` bit in the HUB Control register; it is returned in bit 0 of the Hub standard Device `GET_STATUS` response. Synchronized internally. |
 
-`USB_self_powered` is consumed by the Hub EP0 Request Handler when generating
-the standard Device `GET_STATUS` response. It should be treated as a static
-integration input or held stable while the request is processed.
+While `USB_EnableHub` is high, software cannot clear `HUB_EN` or `HUB_DCON`.
+Because both stay set, the hub descriptor and SETUP-match storage are
+write-locked and software cannot disconnect the hub. Hold `USB_EnableHub` low
+if firmware must program the hub descriptors or control the hub connection.
+
+The effective self-powered status is consumed by the Hub EP0 Request Handler
+when generating the standard Device `GET_STATUS` response. `USB_self_powered`
+should be treated as a static integration input or held stable while the
+request is processed.
 
 ---
 
@@ -764,15 +768,8 @@ integration input or held stable while the request is processed.
 
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
-| `async_disable` | Input | 1 | Async | Active high | DFT control for scan controllability. When high, selects `usb_axi_aresetn` as the PIE reset and disables selected asynchronous clock-control paths. It must remain low during normal functional operation. Not synchronized internally; must be held static. |
-| `testmode` | Input | 1 | Async | Active high | Selects test-mode PIE clock behavior. Clock selection is based on the enabled PHY-support generics rather than the runtime PHY mode. Not synchronized internally; must be held static. |
-
-When `testmode` is high:
-
-- `utmi_clk` is selected if `C_UTMI_SUPPORT` is `TRUE`;
-- otherwise, `ulpi_clk` is selected if `C_ULPI_SUPPORT` is `TRUE`.
-
-UTMI has priority when both PHY interfaces are enabled.
+| `scan_mode` | Input | 1 | Async | Active high | DFT scan mode. When high, selects `usb_axi_aresetn` as the PIE reset, selects `pie_clk` from `scan_pie_clk_sel`, and disables selected asynchronous clock-control paths. It must remain low during normal functional operation. Not synchronized internally; must be held static. |
+| `scan_pie_clk_sel` | Input | 1 | Async | - | PIE clock select used when `scan_mode` is high: `0` selects `utmi_clk`; `1` selects `ulpi_clk`. Ignored when `scan_mode` is low. Not synchronized internally; must be held static. |
 
 ---
 
@@ -797,7 +794,7 @@ The following requirements apply at the current IP top-level boundary:
 - Native RAM write enables are active low.
 - Internal USB memory requests have priority over system accesses through
   the corresponding AXI interface.
-- `async_disable` is test-only and must remain low during normal operation.
+- `scan_mode` is test-only and must remain low during normal operation.
 - Configurations differing from the documented default configuration require
   dedicated elaboration and functional validation.
 
@@ -809,8 +806,8 @@ The following cells are generic placeholders. Integrators must replace them with
 |---|---|---|
 | `caliptra_prim_flop_2sync` | All clock-domain-crossing synchronizers, including the pointer synchronizers inside `caliptra_prim_fifo_async` | Technology-specific synchronizer cell. Replace `caliptra_prim_flop_2sync.sv`. |
 | `caliptra_prim_generic_clock_mux2` | `pie_clk` selection between `utmi_clk` and `ulpi_clk` | Technology-specific glitchless clock multiplexer. |
-| `caliptra_prim_generic_rst_mux2` | PIE reset selection by `async_disable` | Technology-specific glitchless reset multiplexer. |
-| `usb_and_icg` | UTMI clock gate before the `pie_clk` multiplexer | Technology-specific clock gate that holds its output low while `clk_disable` is high. Define `USB_USER_AND_ICG` as the name of the clock-gate module, with ports `clk`, `clk_disable`, and `clk_cg`, or replace `usb_and_icg.sv`. |
+| `caliptra_prim_generic_rst_mux2` | PIE reset selection by `scan_mode` | Technology-specific glitchless reset multiplexer. |
+| `usb_and_icg` | UTMI clock gate before the `pie_clk` multiplexer | Technology-specific clock gate that holds its output low while `clk_disable` is high. Define `USB_USER_AND_ICG` as the name of the clock-gate module, with ports `clk`, `clk_disable`, `te`, and `clk_cg`, or replace `usb_and_icg.sv`. `te = 1` forces the clock on, overriding `clk_disable`. USB ties `te` low; scan insertion drives the technology cell's test enable. |
 
 Replace the `caliptra_prim_generic_*` cells through `CALIPTRA_PRIM_MODULE_PREFIX`, as described in [Primitive Instantiation](https://github.com/chipsalliance/caliptra-rtl/blob/main/docs/CaliptraIntegrationSpecification.md#primitive-instantiation) and [Reset Multiplexor Instantiation](https://github.com/chipsalliance/caliptra-rtl/blob/main/docs/CaliptraIntegrationSpecification.md#reset-multiplexor-instantiation).
 
@@ -832,9 +829,8 @@ Replace the `caliptra_prim_generic_*` cells through `CALIPTRA_PRIM_MODULE_PREFIX
 | `dev0_mem_*`, `dev1_mem_*` | Native memory | Endpoint RAM |
 | `dev0_usb_irq`, `dev0_usb_fiq`, `dev1_usb_irq`, `dev1_usb_fiq` | Interrupt | Software-Device Interrupts |
 | `USB_FrameToggle` | Observation | Frame Timing |
-| `usb_dma_dword_selection`, `usb_dma_write_access` | Observation | USB DMA Write Access |
 | `USB_EnableHub`, `USB_self_powered` | Static configuration | Hub and Device Configuration |
-| `async_disable`, `testmode` | Test | Testability |
+| `scan_mode`, `scan_pie_clk_sel` | Test | Testability |
 
 ## Main RTL Blocks
 
@@ -1339,13 +1335,19 @@ The register controllers do not contain the complete endpoint context. They
 maintain compact endpoint-control state, while the detailed endpoint entries
 and payload data reside in the corresponding Endpoint RAM.
 
-`usb_reg_if_1`, associated with DEV0, additionally owns the common USB link,
-PHY, LPM, test, wake-up, and VBUS control outputs used by the shared PIE and
-the top-level integration logic.
+The shared PIE link and PHY controls come from these sources:
 
-The corresponding outputs exist formally in `usb_reg_if_2`, because the same
-entity is instantiated, but the outputs are not connected in the current
-top-level implementation.
+| Control | Source |
+|---|---|
+| PHY register access (`PHY_ADDR`, `PHY_WDATA`, `PHY_RW`, `PHY_ACCESS`), `PHY_MODE`, forced Full-Speed | Hub Control register block (`usb_ep0_hub_descr_1`), always |
+| Upstream connect, `LPM_SUP`, PHY test mode | Hub when `HUB_EN = 1`; DEV0 (`usb_reg_if_1`) when the Hub is bypassed |
+| PLL-on request | OR of the Hub, DEV0, and DEV1 `PLL_ON` bits |
+| VBUS comparator, charge, and discharge | Tied low; not software controlled |
+
+DEV1 (`usb_reg_if_2`) connect and remote-wake outputs drive Hub downstream
+port 2 logic only. Its PHY, test-mode, and VBUS outputs exist because the same
+entity is instantiated but are left unconnected; the corresponding DEV0 PHY
+and VBUS outputs are also unconnected.
 
 ---
 
@@ -1490,8 +1492,9 @@ It can control the following functions :
 The register is accessed through `usb_ahb_slave_0` and the internal
 `hub_reg_*` interface.
 
-The effective Hub-mode enable is generated from the software Hub-enable bit
-and the synchronized external `USB_EnableHub` input.
+The effective Hub-mode enable is the software Hub-enable bit. While the
+synchronized external `USB_EnableHub` input is high, hardware forces both
+`HUB_EN` and `HUB_DCON` to 1.
 
 The effective Hub upstream connection is qualified by the debounced VBUS
 state.
@@ -1559,8 +1562,9 @@ firmware must reinitialize endpoint entries. See
 - The Hub EP0 handler processes only the embedded Hub control endpoint.
 - Hub EP1 IN is implemented directly by the Hub controller and does not use a
   dedicated payload RAM.
-- DEV0 owns the common USB/PHY control outputs used by the shared
-  architecture.
+- The Hub Control register block owns PHY access, `PHY_MODE`, and forced
+  Full-Speed. DEV0 supplies connect, `LPM_SUP`, and PHY test mode only when
+  the Hub is bypassed.
 - Function selection, context selection, SETUP routing, Endpoint RAM
   selection, and DMA update routing are implemented in top-level logic.
 - Internal USB accesses have priority over system accesses through the DEV0
