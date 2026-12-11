@@ -2757,6 +2757,8 @@ usb_app_hw_hub_1 : usb_app_hw_hub
 		  
   set_clock_on_ulpi <= '1' when (sys_donotwakeup_n = '1') and
                                 ((usbreg_pll_on = '1')                          or
+                                 (usbreg_remotewakeup = '1')                    or -- L2 remote wake; held until the PIE leaves suspend
+                                 (usbreg_lpmremotewakeup = '1')                 or -- L1 remote wake; held until the PIE leaves LPM suspend
                                  (dp_s /= dp and sync_usbreg_dev_connect = '1') or
                                  (dm_s /= dm and sync_usbreg_dev_connect = '1') or
                                  (sync_usbreg_dev_connect /= usb_dev_connect)   or
