@@ -442,8 +442,19 @@ progress.
 | `utmi_vcontrolloadm` | Output | 1 | `utmi_clk` | Active low | Initiates or loads a vendor-specific PHY control operation. |
 | `utmi_vstatus[7:0]` | Input | 8 | `utmi_clk` | Encoded | Vendor-specific PHY status or read-data input returned to the software-visible PHY access path. |
 
-When no vendor-specific access is active, `utmi_vcontrol[3:0]` is zero and
-`utmi_vcontrolloadm` remains deasserted high.
+The vendor-specific UTMI register-access interface allows system software to
+access implementation-specific PHY configuration or status information
+through the USB register-control path. `utmi_vcontrol` and
+`utmi_vcontrolloadm` drive the access toward the external PHY, while
+`utmi_vstatus` returns PHY status or read data to the software-visible control
+path. Software uses the Hub UTMI+/ULPI PHY debug register: `PHY_ADDR[3:0]`
+drives `utmi_vcontrol`, setting `PHY_ACCESS` drives `utmi_vcontrolloadm` low,
+and `utmi_vstatus` is returned in `PHY_RDATA`. The PHY vendor defines the
+meaning of the control codes and status bits.
+
+When no vendor-specific access is active, `utmi_vcontrolloadm` remains
+deasserted high. `utmi_vcontrol[3:0]` follows `PHY_ADDR[3:0]` in UTMI mode
+and is zero in ULPI mode.
 
 ---
 
