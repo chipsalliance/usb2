@@ -305,7 +305,8 @@ begin
               data_index <= to_integer(unsigned(ep0_windex(3 downto 0)));
               var_port := to_integer(unsigned(ep0_windex(3 downto 0))) - 1;
               if to_integer(unsigned(ep0_wvalue)) = 10 and   -- Feature selector = PORT_L1
-                 hub_port_enable_int(var_port)    = '1' then -- Downstream port is enabled
+                 hub_port_enable_int(var_port)    = '1' and  -- Downstream port is enabled
+                 hub_port_l1_int(var_port)        = '0' then -- Port already in L1: functional no-op (LPM ECN 4.10.3)
                 if hub_lpm_sup(var_port) = '1' and
                    hub_lpm_data_pending(var_port) = '0' and
                    ep0_windex(7 downto 4) >= hub_port_lpm_hird_sw_array(var_port) then
@@ -404,7 +405,8 @@ hub_l1_status(0) <= (others => '0');
 GEN_HUB_L1_STATUS : for i in 0 to C_HUB_NB_PORTS-1 generate
 begin
   hub_l1_status(i+1)(C_DATAWIDTH-1 downto 8)   <= (others => '0');
-  hub_l1_status(i+1)(7 downto 0) <= C_LPM_STALL when hub_lpm_sup(i)          = '0' else
+  hub_l1_status(i+1)(7 downto 0) <= C_LPM_SUCCESS when hub_port_l1_int(i)     = '1' else -- Port in L1: Success (LPM ECN 4.10.3)
+                                    C_LPM_STALL when hub_lpm_sup(i)          = '0' else
                                     C_LPM_NYET  when (hub_port_lpm_hird_sw_array(i) > hub_port_lpm_hird_hw_array(i)) or hub_lpm_data_pending(i) = '1' else
                                     C_LPM_SUCCESS;
 end generate GEN_HUB_L1_STATUS;
