@@ -512,6 +512,8 @@ Each request-match entry contains 16 bytes:
 | GetStatus, class | `0x42` | Return hub or downstream-port status. |
 | SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
 
+Note: SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
+
 Firmware MUST program only operations supported by the implemented hub FSM and the advertised hub descriptors.
 
 ##### 3.2.5.2 DataPhase_Buffer encoding
