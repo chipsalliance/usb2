@@ -1316,23 +1316,22 @@ begin
             end if;
 
          when BUS_EVENT_WF_SUSPEND_OR_RST => -- TO BE CHECKED: what if a K is detected or linestate is not stable ?
-            if timer_bus_event = T_TWTRSTHS and ls_dbc = LINESTATE_SE0 then -- RESET detected > 2.5 us
+            if timer_bus_event >= T_TWTRSTHS and ls_dbc = LINESTATE_SE0 then -- RESET detected > 2.5 us
                bus_event_state_nxt <= BUS_EVENT_RESET;
                clear_timer_bus_event <= '1';
                set_dev_fs <= '1'; -- back to FS mode
                init_linestate_dbc <= '1';
-            elsif timer_bus_event = T_TWTRSTHS and ls_dbc = LINESTATE_J then -- SUSPEND detected > 2.5 us
+            elsif timer_bus_event >= T_TWTRSTHS and ls_dbc = LINESTATE_J then -- SUSPEND detected > 2.5 us
                bus_event_state_nxt <= BUS_EVENT_WF_SUSPEND;
                clear_timer_bus_event <= '1';
                init_linestate_dbc <= '1';
-            elsif timer_bus_event = T_TWTRSTHS and ls_dbc = LINESTATE_K then -- Host is already driving USB resume signal
+            elsif timer_bus_event >= T_TWTRSTHS and ls_dbc = LINESTATE_K then -- Host is already driving USB resume signal
 -- BVE : the line below was part of the IP used in LPC55s69
 --       This was creating a bug when the host does not wait 3.072 milliseconds before sending resume
 --       USB2 spec states that host can generate USB resume at any moment.
 --               bus_event_state_nxt <= BUS_EVENT_FS_IDLE;
                bus_event_state_nxt <= BUS_EVENT_HOST_RESUME;
                clear_timer_bus_event <= '1';
-               set_dev_fs <= '1'; -- back to FS mode
                init_linestate_dbc <= '1';
             end if;
 
