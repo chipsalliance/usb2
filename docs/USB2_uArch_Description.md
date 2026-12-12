@@ -120,6 +120,7 @@ The IP implements a USB 2.0 compound device composed of:
 - two software-controlled downstream USB devices, DEV0 and DEV1;
 - one shared USB Protocol and Interface Engine;
 - one shared endpoint data manager;
+- a DEV0 EP0 OCP Recovery path with a CMS FIFO and registers accessible through Combo AXI;
 - independent control interfaces and Endpoint RAMs for DEV0 and DEV1.
 
 The USB Hub is assigned function index `0`, DEV0 is assigned index `1`,
