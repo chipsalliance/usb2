@@ -51,6 +51,9 @@ interfaces, interrupts, observation outputs, and test controls..
 
 Explains the role, connectivity, and architectural ownership of each major
 RTL block and of the functional logic implemented directly in the top level.
+This includes the DEV0 OCP Recovery path: the DEV0 EP0 arbiter, the Recovery
+service stack, the CMS image FIFO, and the Recovery register aperture
+([DEV0 OCP Recovery](#dev0-ocp-recovery)).
 
 ### 6. Internal Functional Interfaces
 
@@ -65,7 +68,8 @@ Follows representative USB transactions through the architecture:
 - standard and descriptor requests to Hub EP0;
 - Hub Class requests to Hub EP0;
 - Hub Status Change transfers on EP1 IN;
-- control transfers to DEV0 or DEV1;
+- control transfers to DEV0 or DEV1, including the claimed DEV0 OCP Recovery
+  control transfer;
 - Bulk IN and Bulk OUT transfers to DEV0 or DEV1.
 
 The flows identify the participating blocks, context lookups, memory
@@ -83,6 +87,10 @@ RTL development:
 
 Verification and debug:
   Architecture Diagram -> Operational Flows -> Debug Observability
+
+DEV0 OCP Recovery:
+  Architecture Diagram -> DEV0 OCP Recovery -> Control Transfer to DEV0 or DEV1
+  -> Programmer's Guide (OCP Recovery Programming)
 ```
 
 ## Diagram Conventions
@@ -120,7 +128,8 @@ The IP implements a USB 2.0 compound device composed of:
 - two software-controlled downstream USB devices, DEV0 and DEV1;
 - one shared USB Protocol and Interface Engine;
 - one shared endpoint data manager;
-- a DEV0 EP0 OCP Recovery path with a CMS FIFO and registers accessible through Combo AXI;
+- a DEV0 EP0 OCP Recovery path with a CMS FIFO and registers accessible through
+  Combo AXI (see [DEV0 OCP Recovery](#dev0-ocp-recovery));
 - independent control interfaces and Endpoint RAMs for DEV0 and DEV1.
 
 The USB Hub is assigned function index `0`, DEV0 is assigned index `1`,
@@ -170,6 +179,16 @@ The following sections progressively expand this functional view and describe
 the corresponding RTL structure, internal connectivity, and operational
 behavior.
 
+The functional view shows the DEV0 EP0 OCP Recovery path as an arbiter that
+splits DEV0 EP0 traffic between the ordinary endpoint DMA and the OCP Recovery
+service stack. The arbiter, the Recovery stack, the image FIFO, and the Recovery
+register path appear in the functional, RTL, and detailed diagrams as
+"Arbiter", "OCP Recovery", "FIFO Access", and "Image FIFO"; "post-sync-arbiter",
+"FIFO Commands", and "CMS Image FIFO"; and
+`usb_ocp_recovery_post_sync_arb_1`, "Recovery Register Access", and "Recovery
+Register AHB". [Recovery Connection Map](#recovery-connection-map) maps each of
+these to the connections.
+
 ---
 
 ## Top-Level Interfaces
@@ -190,6 +209,8 @@ The IP top-level exposes interfaces for:
 
 - native connection to the two external Endpoint RAM macros or memory models;
 - independent DEV0 and DEV1 interrupt reporting;
+- OCP Recovery sideband outputs (`payload_available` and
+  `ocp_firmware_activated`);
 - static configuration and testability;
 - USB frame timing observation.
 - AXI access to the embedded Hub control and descriptor register file and
@@ -215,7 +236,7 @@ as `pie_clk` by the shared USB Protocol and Interface Engine.
 | System control | Combo and DEV1 CSR AXI interfaces | Allows an external system master to access the Hub control and descriptor register file and the DEV0 and DEV1 control and status registers. |
 | Endpoint memory access | DEV0 and DEV1 memory AXI interfaces | Allows an external system master to initialize, inspect, and update the corresponding software-device Endpoint RAM. |
 | Native memory | DEV0/DEV1 Endpoint RAM native interfaces | Connects the IP to the two external Endpoint RAM macros or memory models. |
-| Interrupt and observation | DEV0/DEV1 IRQ and FIQ and frame toggle | Reports software-device events and exposes USB frame timing. |
+| Interrupt and observation | DEV0/DEV1 IRQ and FIQ, OCP Recovery sideband outputs, and frame toggle | Reports software-device events, reports OCP Recovery image availability and activation, and exposes USB frame timing. |
 | Configuration and test | Hub configuration, self-powered indication, and DFT controls | Provides static integration configuration and test support. |
 
 ---
@@ -591,6 +612,18 @@ An access to an unmapped offset returns `SLVERR`. Address bits at and above
 system Combo base address must therefore be aligned to `C` bytes. All
 accesses must also follow the [AXI Access Restrictions](#axi-access-restrictions).
 
+The internal AHB decoder behind the Combo interface maps DEV0 only at
+`0x0000` to `0x003F`, not the whole lower 2 KiB. The AXI-to-AHB bridge applies
+the access restrictions above before any internal AHB transfer starts, and the
+Recovery target receives an 11-bit aperture-relative address. These behaviors
+are described in
+[Recovery Register Aperture and Access Paths](#recovery-register-aperture-and-access-paths).
+The system address map, the Combo base address and window, the access policy for
+the Combo interface, and the integration requirements are defined in the
+[Caliptra SS Hardware Specification](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSHardwareSpecification.md#combo-axi-memory-map)
+and the
+[Caliptra SS Integration Specification](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSIntegrationSpecification.md#usb-recovery-bring-up-and-error-handling).
+
 ### DEV1 Control and Status AXI Interface
 
 The `dev1_csr_axi_if` subordinate interface provides dedicated system access
@@ -709,7 +742,15 @@ state.
 
 ---
 
-### USB Frame Timing Output
+### OCP Recovery Sideband Outputs
+
+The IP wrapper provides two level outputs from the OCP Recovery stack. They are
+not interrupts and are not routed through the DEV0 interrupt controller.
+
+| Signal | Direction | Width | Clock Domain | Active Level | Description |
+|---|---:|---:|---|---|---|
+| `payload_available` | Output | 1 | `usb_axi_aclk` | Active high | Asserts when the CMS image FIFO is full or when the final image data has been pushed, and stays asserted until the FIFO is empty. It is also the published-batch admission interlock. See [CMS Image FIFO](#cms-image-fifo). |
+| `ocp_firmware_activated` | Output | 1 | `usb_axi_aclk` | Active high | High while `RECOVERY_CTRL.ACTIVATE_REC_IMG` holds `0x0F`. Hardware does not clear the field. See [Firmware-Owned Recovery State](#firmware-owned-recovery-state). |
 
 `USB_FrameToggle` toggles once per USB frame in Full-Speed mode and once per
 microframe in High-Speed mode:
@@ -806,6 +847,11 @@ The following requirements apply at the current IP top-level boundary:
 - Native RAM write enables are active low.
 - Internal USB memory requests have priority over system accesses through
   the corresponding AXI interface.
+- The system address map, Combo base address, AXI access policy, and the
+  connection of the OCP Recovery sideband outputs are defined by the Caliptra
+  Subsystem. The OCP Recovery registers and image FIFO are reachable through
+  Combo AXI and must be protected as described in the
+  [Caliptra SS Integration Specification](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSIntegrationSpecification.md#usb-recovery-bring-up-and-error-handling).
 - `scan_mode` is test-only and must remain low during normal operation.
 - Configurations differing from the documented default configuration require
   dedicated elaboration and functional validation.
@@ -840,6 +886,7 @@ Replace the `caliptra_prim_generic_*` cells through `CALIPTRA_PRIM_MODULE_PREFIX
 | `dev1_mem_axi_if_*` | Endpoint memory access | DEV1 Endpoint Memory AXI |
 | `dev0_mem_*`, `dev1_mem_*` | Native memory | Endpoint RAM |
 | `dev0_usb_irq`, `dev0_usb_fiq`, `dev1_usb_irq`, `dev1_usb_fiq` | Interrupt | Software-Device Interrupts |
+| `payload_available`, `ocp_firmware_activated` | Observation | OCP Recovery Sideband Outputs |
 | `USB_FrameToggle` | Observation | Frame Timing |
 | `USB_EnableHub`, `USB_self_powered` | Static configuration | Hub and Device Configuration |
 | `scan_mode`, `scan_pie_clk_sel` | Test | Testability |
@@ -1082,6 +1129,867 @@ The same selected-function index also controls:
 This logic provides the central connection between the function selected by
 the PIE and the physical register or memory resources that implement the
 selected endpoint.
+
+For DEV0, the SETUP-pending state and the SETUP event pass through the DEV0
+EP0 arbiter described in [DEV0 OCP Recovery](#dev0-ocp-recovery) on their way
+to `usb_dma_1` and `usb_reg_if_1`.
+
+---
+
+## DEV0 OCP Recovery
+
+DEV0 EP0 carries a second, hardware-serviced control-transfer path that
+implements the USB form of the OCP Secure Firmware Recovery interface. The
+path lets a USB Recovery Agent (the host) push a firmware image into the
+device while Caliptra consumes it. The OCP "streaming boot" use case is the
+firmware-download part of that specification.
+
+This section describes the hardware mechanisms: how a Recovery request is
+recognized and claimed, how its stages are serviced, how the image FIFO and
+registers behave, and where the implementation differs from a standard.
+Software procedures, descriptor installation, host batching, and the use of the
+diagnostic registers are in the
+[USB2 Programmer's Guide](USB2_Programmers_Guide.md#ocp-recovery-programming).
+Register and field layouts are in `systemrdl/usb_ocp_recovery_reg.rdl` and the
+generated [register reference](https://chipsalliance.github.io/caliptra-ss/main/regs/?p=).
+The command-level flow between the actors is in the
+[Caliptra SS USB Recovery Diagram](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSUSBRecoveryDiagram.md).
+
+**Terms used in this section.**
+
+- *Standard* means a requirement of the USB 2.0 specification or of the OCP
+  Secure Firmware Recovery v1.1 specification ("OCP Recovery v1.1"). Section
+  numbers are given where a standard is cited.
+- *Local behavior* means an implementation or integration choice of this IP
+  that the standards do not specify.
+- The *claim* is the arbiter state in which DEV0 EP0 later stages are owned by
+  the Recovery hardware instead of the endpoint DMA.
+- *EXT* means access from the system through the Combo AXI interface, as
+  opposed to a USB command from the Recovery Agent.
+
+### Scope and Use Model
+
+Two use models share the same DEV0 and EP0:
+
+- **Legacy USB.** Standard enumeration and every control transfer that is not
+  a Recovery request use the endpoint DMA, `usb_reg_if_1`, and the DEV0
+  Endpoint RAM, and are serviced by the software that owns DEV0.
+- **OCP Streaming Boot.** Recovery-class EP0 control transfers are claimed by
+  the Recovery hardware (`usb_ocp_recovery_top`) and serviced without
+  per-command software intervention. Image DWORDs are placed in an on-chip
+  FIFO that Caliptra drains over AXI. Caliptra firmware owns recovery
+  progress and the status that the Recovery Agent reads.
+
+Both models are available at the same time once the device is enumerated. The
+ordinary path is never removed: standard enumeration and every non-Recovery EP0
+transfer use the ordinary DMA and register path, and the Recovery path is
+active by default (see [Classification and Routing](#classification-and-routing)
+for the global disable).
+
+Streaming Boot is available only on DEV0. The function-selection values are
+Hub `0`, DEV0 `1`, and DEV1 `2`. Hub, DEV1, and non-EP0 traffic always use
+the ordinary path, even while DEV0 holds a claim.
+
+**Standard: request encoding (OCP Recovery v1.1 section 8.5.1).** The device
+presents a recovery interface through its USB descriptors; the descriptor
+contents and their installation are in the Programmer's Guide. Each OCP command
+is exactly one EP0 control transfer, encoded as:
+
+| SETUP field | Value |
+|---|---|
+| `bmRequestType[6:5]` | `01` (Class) |
+| `bmRequestType[4:0]` | `00001` (Interface) |
+| `bRequest` | `0x00` (OCP Recovery transfer) |
+| `wValue[7:0]` | OCP command code |
+| `wIndex[7:0]` | Recovery interface number |
+
+**Local behavior.** The advertised `wMaxWrTransferSize` and
+`wMaxRdTransferSize` are both 64 bytes, so each OCP DATA stage fits in one
+64-byte maximum packet and an image is streamed as many `INDIRECT_FIFO_DATA`
+transfers. The interface number the arbiter accepts is its generic
+`C_REC_IFACE_NUM`, which the compound structure sets to `0`. The descriptors
+that firmware installs must use the same number.
+
+### Recovery Connection Map
+
+The functional, RTL, and detailed diagrams show the arbiter, the Recovery
+stack, the image FIFO, and the Recovery register path. The following table
+accounts for each connection of the Recovery path, including those that the
+diagrams draw only functionally.
+
+| Connection | Description |
+|---|---|
+| USB bus -> PHY -> `usb_pie_1` -> `usb_synchronizer_1` -> function selection | Ordinary front end. `usb_synchronizer_1` is the clock-domain crossing (`pie_clk` to `hclk`) for the Recovery data path. |
+| Function selection -> DEV0 EP0 arbiter | The arbiter is inserted on the `hclk` side, between `usb_synchronizer_1` and the shared consumers `usb_dma_1` and `usb_reg_if_1`. Only DEV0 EP0 requests are affected. |
+| Arbiter -> `usb_dma_1` | Every DEV0 EP0 SETUP (the physical SETUP), and all Hub, DEV1, non-EP0, and unclaimed traffic. |
+| Arbiter -> Recovery stack | The SETUP bytes with a qualified valid pulse for each claimed SETUP, then the claimed DATA, STATUS, and PING stages, through the `rec_setup_*` and `rec_ctrl_*` interface. The arbiter itself captures the bytes of every DEV0 EP0 SETUP for classification. |
+| `usb_dma_1` -> `usb_reg_if_1` -> DEV0 CSR | Ordinary DEV0 register path, reached by Combo AXI at `0x0000-0x003F`. |
+| Control decoder (A2) -> hardware endpoint, and A2 -> CMS FIFO (A4) | A2 validates the claimed command and converts DATA into a word stream. Non-FIFO commands go to the hardware endpoint. `INDIRECT_FIFO_*` commands go to A4. |
+| Hardware endpoint <-> register block, and A4 <-> register block | USB commands reach register storage directly. They do not pass through the CPU interface adapter. |
+| Register block <-> A3 adapter <-> Recovery AHB slave interface | EXT-only path. A3 turns a held AHB request into one register-block request. |
+| DEV0 CSR decode and Recovery AHB target -> device AXI-to-AHB bridge -> system AXI fabric | The Combo AXI-to-AHB bridge checks the access, then the internal AHB decoder selects DEV0 CSR, Recovery, or the Hub register file. See [Recovery Register Aperture and Access Paths](#recovery-register-aperture-and-access-paths). |
+
+### Recovery Clock, Reset, and Teardown
+
+**Clock domains.**
+
+| Domain | Frequency | Blocks |
+|---|---|---|
+| `pie_clk` (`utmi_clk` or `ulpi_clk`) | 60 MHz | USB PHY interface, `usb_pie_1` |
+| `usb_axi_aclk`, connected to `hclk` | At least 60 MHz; maximum is integration-specific | `usb_synchronizer_1` system side, the DEV0 EP0 arbiter, `usb_dma_1`, `usb_reg_if_1`, all of `usb_ocp_recovery_top`, and the AXI bridges |
+
+`usb_synchronizer_1` is the only clock-domain crossing in the Recovery data
+path. All Recovery logic after it runs on `usb_axi_aclk`, so the Recovery
+register and FIFO paths are single-domain and need no additional data-path
+synchronizer. The `OCP_PATH_DISABLE` and claim-abort controls are registers in
+the same domain and drive the arbiter directly without a synchronizer. Other
+crossings in the IP, such as reset and wake-up synchronization, are not part of
+the Recovery data path.
+
+**Resets.** `usb_ocp_recovery_top`, A2, A3, A4, and the arbiter use the
+active-low `usb_axi_aresetn`. The generated register block declares an
+active-low `rst_ni`, and `usb_ocp_recovery_top` drives it from its own
+`rst_ni`. The FIFO storage has a separate synchronous clear for FIFO reset and
+for USB or DEV0 local reset. Handwritten assertion blocks are disabled while
+their reset is asserted.
+
+**Teardown events.** A reset or abort returns the arbiter to `T_IDLE` and
+overrides every other transition.
+
+| Event | Effect on the claim and transfer state | Effect on CMS contents and `payload_available` | Effect on history and diagnostics |
+|---|---|---|---|
+| Global reset (`usb_axi_aresetn`) | Everything cleared | Cleared | `BATCH_ABORTED`, `REGION_RESET`, and the SETUP debug words cleared |
+| USB bus reset, DEV0 port reset, or DEV0 disconnect (DEV0 local reset) | Claim, packet staging, reservations, response snapshots, and SETUP success-mask tracking cleared | Cleared. A held disconnect keeps the FIFO clear | `BATCH_ABORTED` and `REGION_RESET` preserved. SETUP debug words cleared. A reset wins over a SETUP accepted on the same edge |
+| Firmware `OCP_CLAIM_ABORT` | Claim, protocol STALL, packet staging, reservation, and response-transmit store cleared. SETUP-pending and success-mask tracking are left unchanged | DWORDs already published to CMS are kept. Accepted data still being drained is discarded | Sets `BATCH_ABORTED` when it cancels an incomplete FIFO command or a pending accepted-packet drain. Debug words are not reset |
+| Explicit FIFO reset (`INDIRECT_FIFO_CTRL.RESET`) | Not a claim event | FIFO state cleared | Clears `BATCH_ABORTED`; sets `REGION_RESET`. A reset coincident with an abort wins |
+
+The shared compound DMA follows the USB controller reset lifecycle, which
+[Clock, Reset, and Power-Control Logic](#clock-reset-and-power-control-logic)
+describes. After a DEV0 reconnect, the host performs a USB bus reset before new
+endpoint traffic. That reset flushes the shared DMA state, and the Recovery-local
+claim, staging, reservation, success-mask, response-tracking, and CMS state are
+cleared at the local reset boundary. Procedures that follow a reconnect are in
+the Programmer's Guide.
+
+### Post-Synchronizer Arbiter
+
+**Entity:** `usb_ocp_recovery_post_sync_arb` (instance `usb_ocp_recovery_post_sync_arb_1`), source `RTL/usb_ocp_recovery_post_sync_arb.m.vhdl`, clock domain `hclk`.
+
+The arbiter splices into the `hclk` side of `usb_synchronizer_1`, between the
+synchronizer and the shared consumers `usb_dma_1` and `usb_reg_if_1`. It has
+five functions:
+
+- **Forward and mirror every DEV0 EP0 SETUP.** The real SETUP request, its
+  eight data bytes, completion, and `setup_received` event stay on the physical
+  DMA path. The arbiter captures the same bytes for classification. It never
+  fabricates or replays a SETUP. Only a claimed SETUP is presented to the
+  Recovery stack, through `setup_pkt_vld`.
+- **Classify a completed SETUP.** Only a successfully completed eight-byte
+  SETUP is classified. A valid Recovery envelope claims DEV0 EP0 for the later
+  DATA, STATUS, and PING stages. A valid SETUP that is not a Recovery request
+  releases the claim.
+- **Mask the success of a claimed SETUP.** The matching DMA transaction still
+  stores the SETUP and produces the normal effects, but its successful
+  completion is withheld from ordinary endpoint interrupt and dispatch
+  publication.
+- **Route each later transaction by identity.**
+- **Snapshot response metadata** for the active transaction.
+
+#### Classification and Routing
+
+The arbiter claims a SETUP only when all of these hold:
+
+| Condition | Source |
+|---|---|
+| The SETUP is for DEV0 EP0, completed successfully, and is exactly eight bytes | Local behavior |
+| `bmRequestType[6:5] = 01` and `bmRequestType[4:0] = 00001` | Standard (OCP Recovery v1.1 section 8.5.1) |
+| `bRequest = 0x00` | Standard |
+| `wIndex[7:0] = C_REC_IFACE_NUM` and `wIndex[15:8] = 0` | Standard (interface number) with the local generic |
+| The path is not disabled (`ocp_path_disable_i = 0`) | Local behavior |
+
+The arbiter does not check `wValue`. Whether the command code is supported, and
+the `wValue[15:8]` reserved byte, are checked by the control decoder after the
+claim (see [Command Legality and Protocol STALL](#command-legality-and-protocol-stall)).
+
+The claim is set when a claimed SETUP completes successfully. It is cleared
+when a valid, unclaimed SETUP completes, and by reset or claim abort. A SETUP
+that does not complete successfully leaves the previous claim unchanged. The
+claim stays in place after the transfer returns to `T_IDLE`, until one of these
+clearing events occurs.
+
+There is no per-transfer enable: once the Recovery interface is advertised and
+the device is enumerated, valid Recovery-class SETUPs are claimed
+automatically. `CALIPTRA_CTRL.OCP_PATH_DISABLE` (reset value `0`) is an
+EXT-only global override. While it is set, a new DEV0 EP0 SETUP is not claimed
+and is classified as ordinary, and only a subsequent accepted SETUP updates
+`OWNER_OCP` to the ordinary owner. Changing the bit alone leaves a retained
+claim and the debug word unchanged; a claim abort releases the claim.
+
+| Transaction | Destination |
+|---|---|
+| Any DEV0 EP0 SETUP, claimed or not | Physical path to `usb_dma_1`; bytes also captured by the arbiter. `setup_received` is forwarded unconditionally |
+| DEV0 EP0 non-SETUP request while claimed | Recovery stack only. It is not forwarded to `usb_dma_1` |
+| DEV0 EP0 non-SETUP request while not claimed | `usb_dma_1` |
+| Hub, DEV1, or any non-EP0 request | `usb_dma_1`, regardless of the claim or protocol-STALL state |
+
+The Recovery path validates its own copy of the SETUP, keeps its own control
+data toggles, and isolates the claimed DATA, STATUS, and PING stages and their
+NAK reporting from the ordinary DMA.
+
+Response metadata is selected by the identity of the current transaction. The
+arbiter captures the endpoint validity, active, disabled, and STALL state,
+toggle, byte count, maximum-packet value, and isochronous and rate-feedback
+attributes at the request edge of a claimed non-SETUP request. It holds them
+stable until wire completion and clears them on end of transfer, reset, or
+abort. Late register or error changes affect a later request, not the
+transaction already on the wire.
+
+**SETUP success masking.** Forwarding a valid `setup_received` preserves the
+ordinary effects of the SETUP: the software SETUP flag, the address update
+(applied to every valid SETUP, including a claimed one), the SETUP SRAM
+contents, and the ordinary toggle effects. A claimed SETUP can overwrite the
+SETUP SRAM. `dma_success_c` drops only the success indication of the DMA
+transaction that matches the claimed SETUP, so the real PIE result is not
+changed. The matching test uses the DEV0 SETUP transaction owner and EP0
+identity. The mask is retained until the DMA response-valid interval of that
+transaction has risen and fallen. A raw next `epinfo_req` is not treated as
+proof that the DMA has finished. Bus reset and DEV0 local reset clear the mask
+and its tracking without waiting for the DMA to finish. A claim abort does not
+clear it. All other success indications, responses, and interrupts are
+selected by current transaction identity and are not suppressed by a retained
+claim or stall.
+
+**SETUP-pending gate.** The usual SETUP-pending gate in `usb_dma_1` (see
+[`usb_reg_if_1/2`](#usb_reg_if_12---dev0dev1-usb-register-controllers))
+reports EP0 inactive until software clears the flag. For DEV0, the arbiter
+masks the pending input to `usb_dma_1` while a new SETUP is requested and until
+the DMA response-valid interval of that SETUP has completed, so a pending flag
+left by an earlier SETUP does not gate the new SETUP's context lookup. Claimed
+DEV0 EP0 DATA, STATUS, and PING requests never reach `usb_dma_1`, so the gate
+does not apply to them, and the Recovery stack answers them whether or not
+`DEVCMDSTAT.SETUP` is set. `usbreg_setup` is a sticky level, not a counter:
+another SETUP leaves it set. Response preparation that arrives late for the
+ordinary path cannot drive the wire while the Recovery path owns DEV0 EP0. The
+next ordinary SETUP gate governs later ordinary service. The mirrored SETUP
+write to SRAM can complete after the arbiter has classified the SETUP.
+
+**Interface to the Recovery stack.** The arbiter and `usb_ocp_recovery_top`
+exchange these groups of signals:
+
+| Signals | Direction | Purpose |
+|---|---|---|
+| `rec_setup_pkt`, `rec_setup_pkt_vld` | Arbiter to top | SETUP bytes, and a pulse once for each claimed SETUP (class, interface, request, size, and successful-completion criteria met). Unclaimed SETUPs produce no pulse |
+| `rec_setup_generation`, `rec_setup_owner_ocp` | Arbiter to top | Accepted-SETUP generation and owner class for `CALIPTRA_SETUP_DEBUG` |
+| `rec_post_sync_arb_state` | Arbiter to top | Live arbiter state for `CALIPTRA_STATUS` |
+| `rec_ctrl_out_*`, `rec_ctrl_in_*` | Both | DATA stream to and from the decoder, including response length and known flag |
+| `rec_ctrl_set_stall` | Top to arbiter | STALL request from the decoder that moves the arbiter to `T_PROT_STALL` |
+| `rec_ctrl_length_error`, `rec_ctrl_crc_error` | Arbiter to top | Receive-length and DATA CRC error events for the error latch |
+| `rec_ctrl_xfer_done`, `rec_ctrl_xfer_abort` | Arbiter to top | Transfer completion and abort |
+| `rec_ctrl_fifo_batch_abort`, `rec_ctrl_fifo_batch_reset` | Arbiter to top | Batch cancellation and FIFO clear on reset |
+| `rec_fifo_reservation_active` | Arbiter to top | FIFO reservation state |
+| `rec_fifo_free_dwords`, `rec_fifo_payload_available` | Top to arbiter | FIFO admission inputs |
+| `rec_ocp_path_disable`, `rec_ocp_claim_abort`, `rec_fw_protocol_error_req` | Top to arbiter | Firmware controls from `CALIPTRA_CTRL` |
+
+#### Arbiter Transfer State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> T_IDLE
+
+    T_IDLE --> T_MIRROR: Device0 EP0 SETUP request
+    T_MIRROR --> T_MIRROR: newer Device0 EP0 SETUP request
+    T_META_WAIT --> T_MIRROR: replacement Device0 EP0 SETUP
+    T_DATA --> T_MIRROR: replacement Device0 EP0 SETUP
+    T_STATUS --> T_MIRROR: replacement Device0 EP0 SETUP
+    T_PROT_STALL --> T_MIRROR: replacement Device0 EP0 SETUP
+
+    T_MIRROR --> T_META_WAIT: valid completed OCP SETUP
+    T_MIRROR --> T_IDLE: valid completed non-OCP SETUP
+    T_MIRROR --> T_IDLE: unsuccessful SETUP, no prior stall
+    T_MIRROR --> T_PROT_STALL: unsuccessful replacement SETUP while stalled
+
+    T_META_WAIT --> T_PROT_STALL: decode or SETUP length error
+    T_META_WAIT --> T_STATUS: accepted command, wLength = 0
+    T_META_WAIT --> T_DATA: accepted command, wLength != 0
+
+    T_DATA --> T_DATA: OUT packet validated and draining
+    T_DATA --> T_DATA: IN terminating ZLP still owed
+    T_DATA --> T_STATUS: OUT drain complete or IN data complete
+    T_DATA --> T_PROT_STALL: protocol or final byte-count error
+
+    T_STATUS --> T_IDLE: successful status stage
+    T_STATUS --> T_PROT_STALL: protocol error
+    T_PROT_STALL --> T_PROT_STALL: non-SETUP Device0 EP0 request
+
+    note right of T_MIRROR
+        SETUP is physical-DMA-owned.
+        Recovery mirrors and classifies
+        only after successful completion.
+    end note
+
+    note right of T_PROT_STALL
+        A corrupted or unsuccessful
+        replacement SETUP does not
+        release the prior stall.
+    end note
+
+    note right of T_IDLE
+        From every state, hardware reset,
+        USB bus reset, Device0 local reset,
+        or firmware OCP_CLAIM_ABORT
+        returns to T_IDLE.
+    end note
+```
+
+`POST_SYNC_ARB_STATE` reports the registered state with this encoding. Values 6
+and 7 are not produced.
+
+| Value | State | Meaning |
+|---|---|---|
+| 0 | `T_IDLE` | No Recovery transfer in progress |
+| 1 | `T_MIRROR` | The physical SETUP is serviced by the shared DMA while the arbiter captures its bytes. Classification happens when it completes successfully |
+| 2 | `T_META_WAIT` | Waits for the command response metadata and FIFO admission before the DATA stage |
+| 3 | `T_DATA` | Owns claimed data transfer, complete-packet validation, and FIFO drain |
+| 4 | `T_STATUS` | Owns the claimed status stage |
+| 5 | `T_PROT_STALL` | Returns protocol STALL to every non-SETUP DEV0 EP0 request |
+
+The diagram does not show these details:
+
+- The SETUP length error that leaves `T_META_WAIT` is an OUT `wLength` above 64.
+- `T_STATUS` returns to `T_IDLE` only for a successful status stage in the
+  direction opposite to DATA.
+
+**Transition priority.** In every state:
+
+1. Hardware reset, USB bus reset, DEV0 local reset, or firmware claim abort
+   returns to `T_IDLE`. This overrides every other transition.
+2. A DEV0 EP0 SETUP request enters `T_MIRROR`.
+3. An accepted firmware general-error request (see
+   [Protocol Error Publication](#protocol-error-publication)) while a claim
+   is active enters `T_PROT_STALL`. The diagram does not draw this
+   transition.
+4. Otherwise the transition of the current state applies.
+
+A protocol STALL ends only with a successfully completed replacement SETUP, a
+bus reset, a DEV0 local reset, or a claim abort. A replacement SETUP supersedes
+the preceding EP0 operation (USB 2.0 section 5.5.5). Obsolete requests are not
+queued for later execution, and the hardware gives no atomic cancellation of a
+software handler that is already running.
+
+**Data toggles.** The IN and OUT data toggles start at DATA1 after a SETUP.
+
+**IN responses.** A complete single-packet response (up to 64 bytes) is
+captured before it is launched. A zero-length terminator is owed when the
+response is exactly 64 bytes and `wLength` is larger.
+
+**Batch events.** The arbiter asserts the batch-abort event when a new SETUP
+arrives while a batch is pending, and when a claim abort arrives while a batch
+is pending or while a reservation exists with a validated receive packet. The
+event is suppressed while a reset is active. The batch-reset event is asserted
+by bus reset or local reset.
+
+### OCP Recovery Service Stack
+
+**Module:** `usb_ocp_recovery_top` (instance `u_ocp_recovery` in `ip_xxx_3511_hs_mem_compound_wrapper.sv`), source `src/integration/rtl/usb_ocp_recovery_top.sv`, clock domain `usb_axi_aclk`.
+
+| Block | Role |
+|---|---|
+| A2 control decoder (`usb_ocp_recovery_ctrl_decode`) | Validates the command, direction, and length of the claimed SETUP and converts DATA into a word-wide command stream. |
+| USB hardware endpoint | Services non-FIFO Recovery Agent commands directly from the generated register storage and hardware interfaces. Host writes to read-only commands are rejected here as defense in depth. |
+| A3 adapter (`usb_ocp_recovery_rb_adapter`) and register block (`usb_ocp_recovery_reg`) | A3 converts a held EXT request into one register-block request. USB command traffic does not use it. |
+| A4 CMS FIFO (`usb_ocp_recovery_cms_fifo`) | Owns `INDIRECT_FIFO_*`: a 64-DWORD synchronous FIFO for the image payload, with indices, full and empty status, and batch notification. |
+
+#### Command Legality and Protocol STALL
+
+The USB controller ACKs the SETUP transaction itself. A claimed command with an
+unsupported command code, an illegal direction, an invalid envelope, a length
+that is not allowed, or a command that the capabilities disable, enters
+persistent protocol STALL before any command side effect.
+
+The decoder checks, in this order, and the first failure decides the error:
+
+1. A malformed envelope reports `0xFF`. The decoder repeats the envelope
+   checks; because the arbiter already requires the class, interface,
+   `bRequest`, and `wIndex[15:8]` values, the `wValue[15:8]` reserved byte is
+   the only one of these checks that a claimed SETUP can still fail.
+2. A command code outside `0x22` to `0x2F`, an unsupported or disabled command,
+   or an illegal direction reports `0x01`.
+3. An illegal length reports `0x03` for an OUT transfer and `0xFF` for an IN
+   transfer.
+
+| Command | Code | Direction | OUT `wLength` | IN response length (bytes) | Enabled by |
+|---|---|---|---|---|---|
+| `PROT_CAP` | `0x22` | IN | - | 15 | Always |
+| `DEVICE_ID` | `0x23` | IN | - | 24 | Identification capability bit of `AGENT_CAPS` |
+| `DEVICE_STATUS` | `0x24` | IN | - | 7 | Always |
+| `DEVICE_RESET` | `0x25` | IN or OUT | 3 | 3 | Any of the Forced Recovery, Management Reset, Device Reset, Interface Isolation, or Flashless Boot capability bits |
+| `RECOVERY_CTRL` | `0x26` | IN or OUT | 3 | 3 | Always |
+| `RECOVERY_STATUS` | `0x27` | IN | - | 2 | Always |
+| `HW_STATUS` | `0x28` | IN | - | 4 | Always |
+| `INDIRECT_CTRL`, `INDIRECT_STATUS`, `INDIRECT_DATA` | `0x29` to `0x2B` | - | - | - | Not implemented; report `0x01` |
+| `VENDOR` | `0x2C` | IN or OUT | 1 | 1 | Vendor-command capability bit of `AGENT_CAPS` |
+| `INDIRECT_FIFO_CTRL` | `0x2D` | IN or OUT | 6 | 6 | Always |
+| `INDIRECT_FIFO_STATUS` | `0x2E` | IN | - | 20 | Always |
+| `INDIRECT_FIFO_DATA` | `0x2F` | OUT | 1 to 64, and the rounded-up DWORD count must not exceed the image remainder | - | Always |
+
+**Standard (OCP Recovery v1.1 section 8.5.1).** Every USB IN request sets
+`wLength` to `wMaxRdTransferSize`. The decoder therefore accepts an IN
+request only when `wLength` equals exactly 64, and the device returns the
+response length in the table, which is shorter than 64 for every command. An IN
+`DEVICE_RESET` is accepted only while the command is enabled. An OUT request
+has the command-specific length of OCP Recovery v1.1 section 9.2.
+
+**Scalar parameter validation.** The decoder checks the parameters of
+`DEVICE_RESET` and `RECOVERY_CTRL` with the same capability fields that
+`PROT_CAP` returns (OCP Recovery v1.1 sections 9.1 and 9.2). CMS bounds are
+checked for memory-window image selection. Local-image selection requires
+advertised local support. Device reset, management reset, forced recovery, and
+flashless boot each require their advertised capability. Interface mastering
+enable (`0x01`) requires the advertised interface-isolation capability; zero
+is legal for a supported `DEVICE_RESET` without it. Reserved scalar encodings
+are rejected.
+
+An unsupported scalar parameter commits all three writable bytes before error
+`0x02` and the persistent STATUS STALL are published. The final OUT-drain
+completion pulse cannot cancel this publication, but an abort keeps priority.
+There is no rollback of the scalar writes. Firmware still owns the policy for
+executing control actions. A wholly unsupported command reports `0x01` before
+any DATA is accepted and commits no scalar. This check does not add
+parameter-error enforcement for the FIFO `CMS` selector.
+
+The write-length and parameter rules above are local decode behavior built on
+the standard command definitions. Which capabilities are advertised is a
+system policy ([capability policy](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSIntegrationSpecification.md#usb-recovery-bring-up-and-error-handling)).
+
+#### Protocol Error Codes
+
+`DEVICE_STATUS.PROT_ERROR` uses these encodings:
+
+| Value | Meaning |
+|---|---|
+| `0x00` | No error |
+| `0x01` | Unsupported command, or a host write to a read-only command |
+| `0x02` | Unsupported `RECOVERY_CTRL` parameter, or unsupported parameter of a supported `DEVICE_RESET` |
+| `0x03` | OUT or write length error, FIFO image overrun, or an accepted OUT whose final byte count is wrong |
+| `0x04` | CRC error on DATA of a claimed USB Recovery write |
+| `0xFF` | Invalid IN framing or length, or a firmware general error |
+
+A failed DATA completion of a claimed write latches `0x04` only when the PIE
+reports `ERROR_DATA_CRC` (`0101`). This includes DATA retransmissions while the
+write awaits STATUS. The failed attempt is discarded without a handshake and
+without a payload commit, so normal USB retry behavior is unchanged. A UTMI
+`RxError` that is asserted with `RxActive` and `RxValid` aborts reception
+before the CRC16 check and does not itself produce a DATA CRC error report. A
+SETUP CRC5 error, any other link error that is not reported as
+`ERROR_DATA_CRC`, a control-read STATUS stage, and non-Recovery traffic do not
+set `0x04`.
+
+#### Protocol Error Publication
+
+`PROT_ERROR` is a sticky hardware latch. It keeps the first nonzero error that
+is selected for storage. It is not a complete error history and does not
+guarantee the most specific diagnosis.
+
+When several producers act on the same clock edge, the latch applies this
+order:
+
+1. A completed Recovery Agent `DEVICE_STATUS` read clears the latch. The clear
+   wins over a coincident set.
+2. Otherwise, a decoder protocol error (the registered decoder output).
+3. Otherwise, a receive-length error (`0x03`).
+4. Otherwise, a DATA CRC error (`0x04`).
+5. Otherwise, an unsupported-command error (`0x01`) from the USB hardware
+   endpoint.
+6. Otherwise, an accepted firmware general error (`0xFF`).
+
+Each producer stores only when the latch currently holds no error. USB errors
+therefore win over the firmware general error on the same edge. This order is
+local integration policy. The OCP standard does not define an arbitration among
+internal producers.
+
+The decoder error is registered, so a firmware general error can fill an empty
+latch on the edge where the decoder detects its error, before that error is
+published. The later USB error does not replace the first stored error. The
+firmware general-error injection is independent of USB error-detection timing.
+No transaction-wide priority of USB errors over firmware is guaranteed, and
+`0xFF` can be reported when the hardware also detects a more specific error.
+
+Only a completed Recovery Agent `DEVICE_STATUS` read of at least 7 bytes
+clears `PROT_ERROR`. Reads by firmware or other EXT readers do not clear it.
+
+**Firmware general error.** A write that sets `CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL`
+creates a request. The hardware accepts it only while no FIFO DATA reservation
+is active, which protects data capture and the drain of an accepted packet. The
+request bit self-clears after one cycle, even when it is blocked, and there is
+no replay. An accepted request fills an empty `PROT_ERROR` latch under the
+order above. If a claim is active, the arbiter also enters persistent protocol
+STALL (transition 3 above). A successful register write and the self-clearing
+of the bit do not show that the hardware accepted the request or that `0xFF`
+was recorded; only the latch contents show that. `BATCH_ABORTED` is
+cancellation history and is not a prerequisite for the request.
+
+### CMS Image FIFO
+
+The image data path is exposed through `INDIRECT_FIFO_*` and backed by a
+synchronous FIFO of 64 DWORDs (`caliptra_prim_fifo_sync`, 32 bits wide, one
+clock, so there is no pointer synchronizer lag). `FIFO_SIZE` and
+`MAX_TRANSFER_SIZE` both report 64 DWORDs.
+
+**Indices and occupancy.** `WRITE_INDEX` and `READ_INDEX` wrap modulo 64 and
+are debug fields. `WRITE_INDEX` advances only on an accepted push. `READ_INDEX`
+is derived from the write index and the occupancy. The two indices are equal
+when the FIFO is empty and when it is full, so `FULL` and `EMPTY` are the
+authoritative occupancy indicators. All 64 physical entries are usable. This is
+the basis of the deviation [USB-OCP-FIFO-001](#usb-ocp-fifo-001).
+
+**Region selection.** `INDIRECT_FIFO_CTRL.CMS` selects the region that
+`INDIRECT_FIFO_STATUS.REGION_TYPE` reports (OCP Recovery v1.1 section 9.2). The
+local decode reports Code Space for Recovery, Write Only (`000`) when `CMS` is
+below `PROT_CAP.NUM_OF_CMS_REGIONS` and Unsupported Region (`111`) otherwise.
+USB status snapshots and EXT live status use the same decode. Selecting an
+unsupported region does not by itself cause a protocol error or STALL, and
+this IP does not reject writes to an unsupported selector or isolate their
+data.
+
+**Image size.** `IMAGE_SIZE` is programmed and reported in DWORDs. A value of
+zero admits no data, and a write is a length error. The USB command writes the
+32-bit value in two 16-bit halves. A byte-exact final image length, if needed,
+comes from the image format or a higher-level firmware contract. The FIFO tracks
+`image_complete` (the accepted push count has reached `IMAGE_SIZE`),
+`IMAGE_DONE` (sticky), and the remaining DWORDs of the image, saturated at 64.
+The free space that admission uses is the lesser of the physical free space and
+the image remainder.
+
+**Whole-packet reservation.** Before the arbiter accepts a FIFO DATA packet, it
+reserves capacity for the whole packet. Admission requires
+`free DWORDs >= ceil(wLength / 4)` and that no published batch is pending (see
+the published-batch interlock below). The reservation is made before the DATA
+ACK or PING acceptance, so an accepted packet cannot later fail because
+firmware consumed data or changed capacity. It persists across PING and
+retry. It is released by a receive-length error, a new SETUP, completed drain,
+reset, or abort. Insufficient capacity produces a NAK before the packet is
+accepted. At high speed, an accepted packet that consumes the last reserved
+capacity can complete with NYET. Capacity pressure is flow control, not an OCP
+protocol error. `OVERFLOW` (sticky) is set only when a push to a full FIFO is
+dropped before the image is complete.
+
+**Staging, validation, and drain.** Claimed OUT data is staged in a 64-byte
+packet buffer (8 beats of 64 bits). The staged bytes are invisible to the FIFO
+until the packet completes successfully, has exactly the expected final byte
+count and beat count, and passes link-level validation. A byte-count mismatch
+found after the end of packet ACKs the DATA transaction, commits no FIFO data,
+sets error `0x03`, and STALLs the following STATUS stage. A packet that fails
+link validation is discarded without committing data. A validated 64-byte
+packet drains as 16 consecutive DWORD transfers while STATUS stays NAK. A final
+partial DWORD is written with byte enables, and bytes that are not enabled are
+zero. Full DATA acceptance establishes the commitment: a replacement SETUP
+preserves an accepted packet and its drain into CMS, and only a reset or claim
+abort stops that drain. A replacement SETUP cancels a command whose packet was
+not accepted: it discards the staging, releases the reservation, and sets
+`BATCH_ABORTED`.
+
+**Batch publication.** `payload_available` is asserted when the FIFO becomes
+full, or when the final image push arrives. It stays asserted until the FIFO is
+empty. Caliptra waits for this level before reading `INDIRECT_FIFO_DATA`, and
+each accepted EXT read pops one DWORD. Because it also asserts when the terminal
+image push arrives, a final batch shorter than 256 bytes is published.
+`payload_available` depends on FIFO occupancy and on progress toward the
+programmed image size, not on host readiness queries such as PING, so a PING
+cannot force a drain. The DMA status bits are common with I3C streaming boot,
+but publication of a final partial batch can differ: in the I3C receiver it
+can depend on image activation (`recovery_receiver.sv`), whereas here the
+terminal image push publishes it. The host-side batching steps and examples are
+in the
+[Programmer's Guide](USB2_Programmers_Guide.md#ocp-recovery-programming).
+
+**Published-batch interlock.** While `payload_available` is asserted, every
+otherwise legal later `INDIRECT_FIFO_DATA` OUT request receives NAK, including
+after Caliptra has partly drained the batch and physical space has reopened. The
+arbiter input `rec_fifo_payload_available` is the dedicated admission
+interlock, and both the free-space check and the packet reservation are gated
+by it, so a partial drain cannot reopen host admission. A batch holds up to 256
+bytes. Admission reopens when the FIFO is empty.
+
+**Batch history.** `BATCH_ABORTED` records that an incomplete FIFO command or a
+pending accepted-packet drain was cancelled. DWORDs already published to CMS
+stay committed. It is cleared only by an explicit FIFO reset or by global
+reset. Bus reset and DEV0 local reset do not clear it. The explicit FIFO reset
+is a registered pulse that a write of 1 to the `RESET` byte of
+`INDIRECT_FIFO_CTRL` creates, whether from USB or from EXT. The pulse
+clears the storage, the write index, the push count, `OVERFLOW`, `IMAGE_DONE`,
+`payload_available`, and `BATCH_ABORTED`, and sets `REGION_RESET`.
+
+### Recovery Register Aperture and Access Paths
+
+#### Address Decode
+
+The Recovery registers are at Combo offset `0x0800` to `0x0FFF`, as shown in
+the map in [Combo Control AXI Interface](#combo-control-axi-interface). The
+internal AHB decoder (`usb_compound_ahb_decoder`) decodes the DEV0 control and
+status registers from a four-bit word address, so only offsets `0x0000` to
+`0x003F` reach DEV0. The decoder does not map the whole lower 2 KiB to DEV0.
+The Recovery target receives the address minus `0x0800` as an 11-bit
+aperture-relative address (`0x000` to `0x7FF`). Recovery register offsets in
+this section are aperture-relative; add `0x0800` for the Combo offset.
+
+The decoder answers an address that hits no region (including `0x0040` to
+`0x07FF`), hits more than one region, or contains an unknown value with a
+default error responder, which holds `HREADYOUT` low for one cycle and then
+returns an error response. The bridge converts the error to `SLVERR`. The
+decoder asserts that its regions do not overlap, and an error from an endpoint
+passes through unchanged.
+
+#### Access Checks Before the Internal AHB
+
+The Combo AXI-to-AHB bridge (`axi_to_ahb`) applies the
+[AXI Access Restrictions](#axi-access-restrictions) before any internal AHB
+transfer starts. It evaluates the aligned-DWORD and `AxSIZE` requirements, and
+the USER filter when it is enabled, once when the AR or AW request is accepted,
+and the decision covers the whole burst. The aligned-DWORD requirement applies
+even when the USER filter is bypassed. A rejected burst leaves the internal
+address and transfer idle, so the target does not see the access. Every
+accepted beat is presented to the internal AHB as an aligned, DWORD-sized,
+`SINGLE` transfer. The bridge does not honor `WSTRB` and ignores `WUSER`.
+
+The consequences for the Recovery stack are:
+
+- The Recovery AHB slave interface (`ahb_slv_sif`) captures the selected
+  transaction and holds it until the internal owner responds.
+- A3 converts the held request into one register-block request and forces the
+  CPU-interface address bits `[1:0]` to zero. This normalization is internal.
+  It cannot be reached from AXI, because the bridge has already rejected a
+  misaligned address. It does not relax the AXI alignment requirement.
+- Every accepted EXT write updates the whole DWORD, because the bridge does not
+  honor `WSTRB` and A3 drives all write bit-enables. A field with a
+  write-one-clear or other write side effect acts on the value written for each
+  of its bits. A write to such a register must therefore set those bits
+  deliberately, and a read-back value is not a safe default for them (see the
+  [register reference](https://chipsalliance.github.io/caliptra-ss/main/regs/?p=)).
+- Sub-word EXT reads and writes are rejected at the bridge.
+- Register side effects occur exactly once for each accepted access.
+
+#### EXT and USB Arbitration
+
+USB non-FIFO commands use the direct hardware endpoint, and USB FIFO commands
+use A4 directly. A3 admits a new EXT request when no USB command is
+requesting. An admitted EXT request remains in flight until it is acknowledged.
+
+An EXT access is held while:
+
+- any USB register access is active; or
+- the access falls in the FIFO control through data range of the aperture while
+  a USB FIFO request, an active USB FIFO packet, a FIFO reservation, a FIFO
+  control reset, or the start of a batch reset owns the FIFO.
+
+An EXT read of `INDIRECT_FIFO_DATA` also waits for `payload_available`. The
+FIFO-owned hold applies only through the explicit-reset flush and the entry to
+a physical reset. A sustained bus reset or DEV0 disconnect therefore does not
+block firmware access to FIFO control and status after the reset has been
+entered. An EXT write completes one cycle after the request is admitted. An EXT
+read returns the register-block response in the same cycle as the acknowledge.
+
+**Status reads.** Each EXT read of `INDIRECT_FIFO_STATUS_0` to
+`INDIRECT_FIFO_STATUS_4` returns the live value of that access, so separate
+reads are independent samples and not an atomic multiword snapshot. The USB
+`INDIRECT_FIFO_STATUS` command takes a coherent five-word snapshot at the word
+0 read and serves words 1 to 4 from it when they are read in sequence. Word 0
+is always live and refreshes the snapshot, even if an earlier read was
+interrupted and the CMS selector changed without a reset. EXT reads do not
+capture or retain a snapshot. The USB command is read-only.
+
+**Data reads.** An accepted EXT read of `INDIRECT_FIFO_DATA` returns the head of
+the FIFO and pops exactly one DWORD. Image data from USB does not use
+the EXT write path.
+
+**Heartbeat.** `DEVICE_STATUS_1.HEARTBEAT` stores EXT writes and supplies bytes
+4 and 5 of the USB `DEVICE_STATUS` response. Firmware owns the counter and its
+advertised timing. The hardware adds no heartbeat counter.
+
+### Firmware-Owned Recovery State
+
+Caliptra firmware owns these values, which it writes through the EXT path:
+`DEVICE_STATUS.DEV_STATUS`, `DEVICE_STATUS.REC_REASON_CODE`,
+`DEVICE_STATUS_1.HEARTBEAT`, `RECOVERY_STATUS`, the firmware-programmable
+hardware status, and the identity and capability storage (`PROT_CAP`,
+`DEVICE_ID`). The Recovery Agent can read them but cannot write fields that
+are read-only to the host. `DEVICE_STATUS.PROT_ERROR` is owned by hardware.
+
+`RECOVERY_CTRL.ACTIVATE_REC_IMG` is a request field. The Recovery Agent writes
+`0x0F`, and the output `recovery_image_activated` (`ocp_firmware_activated` at
+the IP boundary) is high while the field holds that value. Hardware does not
+clear it; firmware does (see the Programmer's Guide).
+
+The firmware controls in `CALIPTRA_CTRL` are reachable only through EXT. They
+are outside the OCP command aperture and cannot be written by a USB host:
+
+| Field | Behavior |
+|---|---|
+| `OCP_PATH_DISABLE` (bit 0) | Prevents new claims; see [Classification and Routing](#classification-and-routing). Read/write for software, reset value 0 |
+| `OCP_CLAIM_ABORT` (bit 1) | A write of 1 aborts the claim. It is registered and self-clearing and takes priority over packet acceptance and drain |
+| `OCP_PROTOCOL_ERROR_GENERAL` (bit 2) | Requests a general error. See [Protocol Error Publication](#protocol-error-publication) |
+
+The effects of a claim abort, a FIFO reset, and a replacement SETUP are in
+[Recovery Clock, Reset, and Teardown](#recovery-clock-reset-and-teardown) and
+[CMS Image FIFO](#cms-image-fifo). A bit-level read or clear that the OCP
+standard defines for the Recovery Agent, such as clear-on-read of `PROT_ERROR`,
+is the contract with the Recovery Agent. It is not necessarily the contract for
+firmware EXT accesses. `REGION_RESET` is write-one-clear by firmware, and a new
+FIFO reset event wins over a simultaneous clear. Firmware procedures are in the
+[Programmer's Guide](USB2_Programmers_Guide.md#ocp-recovery-programming).
+
+### Caliptra Diagnostic Registers
+
+`CALIPTRA_CTRL` (offset `0x200`), `CALIPTRA_STATUS` (`0x204`), and
+`CALIPTRA_SETUP_DEBUG` (`0x208`) are Caliptra-only words. Offsets are relative
+to the Recovery aperture; add `0x0800` for the Combo offset. They are outside
+the USB command set and reach only the EXT path. They sit in the same clock
+domain as the arbiter, and reads are non-destructive. The generated register
+reference gives the full field list.
+
+| Register | Fields |
+|---|---|
+| `CALIPTRA_STATUS` | `REGION_RESET[0]` (write-one-clear by firmware; set by the explicit FIFO reset pulse, which wins a simultaneous clear); `OVERFLOW[1]`, `IMAGE_DONE[2]`, and `BATCH_ABORTED[3]` (sticky); live `POST_SYNC_ARB_STATE[6:4]`; upper bits zero |
+| `CALIPTRA_SETUP_DEBUG` | `GENERATION[11:0]`; `OWNER_OCP[12]`; upper bits zero. Read-only |
+
+**`GENERATION`** advances modulo 4096 once for each accepted, complete,
+successful, eight-byte DEV0 EP0 SETUP, for both ordinary and Recovery owners.
+Accepted retries count separately, including valid requests whose command later
+STALLs. SETUPs with a bad CRC, incomplete or wrong-length SETUPs, and DATA and
+STATUS packets do not advance it.
+
+**`OWNER_OCP`** updates in the same step as `GENERATION`. It is 1 for the
+current accepted Recovery classification and 0 for an ordinary SETUP, including
+the path-disabled case. It is not the previously retained owner.
+
+Both fields reset to zero on global reset, USB bus reset, DEV0 port reset, or
+DEV0 disconnect, and a reset wins over a SETUP accepted on the same edge. A
+claim abort, a protocol error, a path-disable write, and Hub or DEV1 activity
+do not reset them.
+
+**Limits of these words.** `POST_SYNC_ARB_STATE` follows the registered state
+of the arbiter with no separate retention. The status word and the SETUP debug
+word are separate reads and are not an atomic cross-register snapshot. Neither
+word shows that the SETUP SRAM contents are valid or complete, because the
+mirror write drain can finish later, and neither changes notification timing.
+How firmware may use them is in the
+[Programmer's Guide](USB2_Programmers_Guide.md#ocp-recovery-programming).
+
+### Documented Deviations from the Standards
+
+The two deviations in this section support the batching model and the existing
+firmware interface: the FIFO is shared by the USB interface and Caliptra
+firmware, and firmware reads a complete batch before the USB interface accepts
+the next. They are Caliptra-specific behavior that host software must account
+for. Each states the standard requirement, an example, the actual behavior and
+its rationale, the limits, and the conditions for reassessment.
+
+#### USB-OCP-FIFO-001
+
+**Full-capacity FIFO with equal indices.**
+
+**Standard requirement.** OCP Recovery v1.1 section 8.2.5 requires a NACK for
+a transfer that would advance `WRITE_INDEX` so that it equals `READ_INDEX`.
+The indices identify the next FIFO locations to write and to read. Keeping one
+entry unused lets software read equal indices as an empty FIFO.
+
+**Example.** The FIFO has 64 DWORDs, `READ_INDEX = 0`, and `WRITE_INDEX = 48`.
+Accepting 16 more DWORDs wraps `WRITE_INDEX` to 0. The standard requires a
+NACK for that transfer, because it would make the indices equal.
+
+**Caliptra behavior and rationale.** Caliptra accepts the transfer. It uses
+all 64 DWORD entries to hold a complete 256-byte batch, and the `FULL` and
+`EMPTY` flags tell a full FIFO from an empty one when the indices are equal.
+The choice is backward compatible with the I3C implementation in Caliptra and
+supports host software portability. A request that does not fit receives NAK
+without adding data to the FIFO.
+
+**Limits and requirements.** Use `FULL` and `EMPTY` to tell equal-index states
+apart. The reserved-entry calculation of the standard does not describe the
+usable capacity here. The device checks the available capacity before it
+accepts a write. After `payload_available` is asserted, new FIFO data is
+blocked until firmware has read the whole batch, even if some space becomes free
+during the read.
+
+**Verification.** `OCP_FIFO_011_FLOW_CTRL_INDICES`
+(`caliptra_ss_usb_ocp_fifo_flow_indices`) is a strict reserved-slot conformance
+test that requires NAK on equality. It detects this deviation and is recorded
+as Executed-Fail in the
+[integration test plan](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/Caliptra_SS_USB_Integration_Test_Plan.csv).
+The local-behavior tests do not enforce the reserved entry.
+
+#### USB-PING-001
+
+**Request-qualified near-full PING ACK.**
+
+**Standard requirement.** A USB host uses PING to ask whether an endpoint can
+accept OUT data. USB 2.0 section 8.5.1 requires an ACK only when there is space
+for the maximum packet size of the endpoint (`wMaxPacketSize`), which is 64
+bytes for a high-speed control endpoint such as EP0. This applies even when the
+pending control write is shorter. The OCP `wMaxWrTransferSize` limits the size
+of an OCP write separately. Both limits are 64 bytes in the current
+configuration.
+
+**Example.** A 256-byte image is programmed and 252 bytes are committed, which
+leaves four FIFO bytes free and four image bytes remaining. After an accepted
+`INDIRECT_FIFO_DATA` SETUP with `wLength = 4`, the host sends PING before the
+OUT DATA. The standard requires NAK, because less than one maximum packet fits.
+
+**Caliptra behavior and rationale.** For an OCP FIFO write, Caliptra uses the
+length from the preceding SETUP (`wLength`) to decide whether the write fits,
+and it uses the same decision when it answers PING. In the example it can return
+ACK, because the four requested bytes fit and firmware has not yet been told to
+drain the FIFO. This request-sized readiness decision, instead of a
+maximum-packet readiness decision, is the deviation USB-PING-001.
+
+The SETUP identifies the OCP command and the write length before the data stage
+begins. Because supported writes fit in one control DATA packet, a host that
+sends the declared amount can finish this four-byte write without overflowing
+the FIFO. In the example it also completes the final image batch. Keeping the
+request-sized decision avoids a change to the shared USB packet engine and to
+non-OCP transfer handling.
+
+**Limits and requirements.** A PING ACK does not authorize the host to exceed
+the write length that the SETUP declared. Host software must honor that length
+and should use the 64-byte batching pattern described in the
+[Programmer's Guide](USB2_Programmers_Guide.md#ocp-recovery-programming). The
+device must still check the request
+against both the physical free space and the remaining image size, so a FIFO
+that is not full is not enough for an ACK. If the declared write length, rounded
+up to DWORDs, exceeds the image remainder, the SETUP is ACKed, error `0x03` is
+latched, and the device STALLs the following DATA stage, so no DATA is
+accepted. The same applies before a nonzero image size is programmed and after
+the image is complete. The STALL takes priority over a capacity NAK. A new
+SETUP clears the protocol STALL, not the latched error. The device also blocks
+otherwise legal writes while firmware drains a published batch and reserves
+space for an admitted write. These protections are essential to the rationale
+for this deviation.
+
+**Conditions for reassessment.** The deviation applies to claimed OCP
+transfers. It must be reassessed if writes that span several DATA packets are
+introduced.
+
+**Verification.** LOCAL4 of `caliptra_ss_usb_ocp_fifo_local_behavior` is the
+strict USB maximum-packet check. It is enabled only with
+`+USB_OCP_CHECK_NEAR_FULL_PING`. Without the plusarg it is omitted and an
+`OCP_LOCAL_WAIVER` message identifies the waiver, which is not a pass. See the
+[integration test plan](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/Caliptra_SS_USB_Integration_Test_Plan.csv).
+
+**Separate known finding.** The advertised capability set of the current
+validation firmware includes Push C-image without the `INDIRECT_CTRL`
+dependency required by OCP Recovery v1.1 section 9.2. This is a platform
+capability finding, not one of the two deviations above. It is described in the
+[Caliptra SS Integration Specification](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSIntegrationSpecification.md#usb-recovery-bring-up-and-error-handling).
+
+### Verification Boundary
+
+Simulation checks the behavior that is visible outside the IP: USB handshakes,
+response bytes, request stages, timing, and register values read over AXI.
+Internal behavior, such as arbiter states, SETUP forwarding, DMA and interrupt
+effects, and SRAM mirroring, is not shown by those checks alone and requires
+separate implementation checks. A coverage hit shows that a state was
+exercised, not that it is correct. Results, blocked or unqualified scenarios,
+optional strict checks, and waivers are recorded in the
+[integration test plan](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/Caliptra_SS_USB_Integration_Test_Plan.csv).
 
 ---
 
@@ -1338,6 +2246,13 @@ PIE to return NAK to subsequent EP0 transactions. This allows software time
 to read and decode the SETUP packet, configure the response buffer, and
 prepare the next control-transfer stage.
 
+These effects occur for every valid DEV0 SETUP, including one that the
+[post-synchronizer arbiter](#post-synchronizer-arbiter) claims for OCP
+Recovery. For a claimed transfer, the NAK gate does not apply to the following
+DATA, STATUS, and PING requests, because they are answered by the Recovery
+stack and do not reach `usb_dma_1` (see
+[Classification and Routing](#classification-and-routing)).
+
 The current and temporary addresses are supplied to the PIE for function
 address matching. During `SET_ADDRESS`, the temporary address can differ from
 the current address so that the protocol engine can support the address
@@ -1558,7 +2473,9 @@ The USB bus reset detected by the PIE is separately transferred into the
 clears the Hub and device USB addresses, data toggles, Hub port enable and
 suspend state, and Hub configuration state. It also returns the endpoint data
 manager and the OCP recovery arbiter to idle. It does not modify Endpoint RAM;
-firmware must reinitialize endpoint entries. See
+firmware must reinitialize endpoint entries. The Recovery-local state that a
+bus reset clears is listed in
+[Recovery Clock, Reset, and Teardown](#recovery-clock-reset-and-teardown). See
 [USB Bus Reset and SetConfiguration](USB2_Programmers_Guide.md#5-usb-bus-reset-and-setconfiguration).
 
 ---
@@ -1579,6 +2496,10 @@ firmware must reinitialize endpoint entries. See
   the Hub is bypassed.
 - Function selection, context selection, SETUP routing, Endpoint RAM
   selection, and DMA update routing are implemented in top-level logic.
+- Only DEV0 EP0 traffic can be claimed by the Recovery path. A claim isolates
+  the claimed DATA, STATUS, and PING stages from the ordinary DMA while Hub,
+  DEV1, and non-EP0 traffic stay on the ordinary path (see
+  [Classification and Routing](#classification-and-routing)).
 - Internal USB accesses have priority over system accesses through the DEV0
   and DEV1 Endpoint Memory AXI interfaces.
 - The architecture diagram intentionally represents some top-level signal
@@ -1889,6 +2810,11 @@ The architecture diagram may show a simplified direct SETUP trigger into the
 Hub EP0 handler. This represents the functional behavior while omitting the
 top-level pending-flag round trip.
 
+For DEV0, the event is forwarded for every valid SETUP, including one that the
+Recovery path claims. A claim does not suppress `dev0_setup_received`; it
+masks only the matching successful-completion publication (see
+[Classification and Routing](#classification-and-routing)).
+
 ---
 
 ### Selected Function Context
@@ -1951,7 +2877,10 @@ runtime state is subsequently read from `usb_ep_config_handler_1`.
 
 While a selected software device has an uncleared SETUP request,
 `usb_dma_1` reports EP0 as inactive and not stalled. This causes the PIE to
-return NAK until software has prepared the next control-transfer stage.
+return NAK until software has prepared the next control-transfer stage. A
+claimed DEV0 EP0 DATA, STATUS, or PING request is answered by the Recovery
+stack and does not reach `usb_dma_1`, so this gate does not apply to it (see
+[Classification and Routing](#classification-and-routing)).
 
 ---
 
@@ -3929,15 +4858,22 @@ reports the event through the corresponding `usb_reg_if`.
 
 For software-owned requests, software or an external control agent interprets
 and services the request through the AXI system-access interfaces. DEV0 also
-has a hardware OCP recovery EP0 responder: when OCP routing is enabled and a
-SETUP matches the recovery classifier, the post-synchronizer arbiter claims
-the transfer and services its subsequent EP0 stages instead of endpoint DMA.
-The SETUP remains software-visible, so a SETUP notification alone does not
-establish firmware ownership of the response. Firmware must not also service
-a hardware-owned OCP transfer. This OCP ownership path is specific to DEV0.
+has a hardware OCP recovery EP0 responder. When a SETUP matches the recovery
+classifier, the post-synchronizer arbiter claims the transfer and services its
+subsequent EP0 stages instead of endpoint DMA. A claimed SETUP still writes the
+SETUP SRAM, sets the sticky SETUP-pending flag, forwards `setup_received`, and
+updates the address and toggle state. Only the matching successful legacy EP0
+OUT completion notification is masked. The sticky SETUP flag and
+`setup_received` therefore occur for both owners, and neither shows that
+software owns the response. The shared SETUP SRAM copy can also be overwritten
+by the next SETUP before software reads it. Firmware must not also service a
+hardware-owned OCP transfer. This ownership path is specific to DEV0 and is
+described in [DEV0 OCP Recovery](#dev0-ocp-recovery).
 
 The following description uses `DEVx` for software-owned transfers on DEV0
-or DEV1; it does not describe the hardware-owned OCP recovery flow.
+or DEV1. Unless a step says otherwise, it also applies to the SETUP stage of a
+claimed DEV0 transfer; the later stages of a claimed transfer are described in
+[Claimed DEV0 OCP Recovery Control Transfer](#claimed-dev0-ocp-recovery-control-transfer).
 
 ## Initial Device Conditions
 
@@ -4042,7 +4978,8 @@ Unlike the embedded Hub, DEV0 and DEV1 do not execute a hardware Setup Decode
 Table lookup.
 
 The request remains stored in the Endpoint RAM until software reads and
-interprets it.
+interprets it. For a DEV0 SETUP claimed by the Recovery path, these steps
+still occur; only the matching successful-completion publication is masked.
 
 ## Software SETUP-Pending Protection
 
@@ -4063,7 +5000,10 @@ epinfo_active = 0
 epinfo_stall  = 0
 ```
 
-The PIE consequently returns NAK to subsequent EP0 transactions.
+The PIE consequently returns NAK to subsequent EP0 transactions. This gate
+applies to ordinary DEVx requests. A claimed DEV0 EP0 DATA, STATUS, or PING
+request is answered by the Recovery stack and does not reach `usb_dma_1`, so
+the gate does not apply to it.
 
 This prevents the host from advancing the control transfer before software
 has:
@@ -4077,10 +5017,14 @@ has:
 
 ## Software Request Processing
 
-The external control agent uses the AXI system-access interfaces to:
+The external control agent uses the AXI system-access interfaces to service a
+software-owned request:
 
-1. detect the SETUP event or interrupt;
-2. read the eight-byte SETUP packet from the DEVx Endpoint RAM;
+1. detect the matching successful legacy EP0 OUT completion notification for
+   the SETUP (the sticky SETUP-pending flag and `setup_received` also occur
+   for a claimed DEV0 SETUP, so they do not replace it);
+2. read the eight-byte SETUP packet from the DEVx Endpoint RAM before the next
+   SETUP overwrites the shared copy;
 3. decode:
    - `bmRequestType`;
    - `bRequest`;
@@ -4216,7 +5160,8 @@ During `SET_ADDRESS`:
 4. The temporary address allows the PIE to recognize the function during the
    address transition.
 5. The next valid SETUP transaction causes `usb_reg_if_x` to copy that
-   SETUP's address into both current and temporary address state.
+   SETUP's address into both current and temporary address state. For DEV0,
+   this includes a SETUP that the Recovery path claims.
 
 Until that SETUP arrives, the function responds to both the old and the new
 address, with no time limit. The address is not committed when the status
@@ -4228,6 +5173,28 @@ unaware the status stage completed. Standard hosts send the next SETUP to the
 new address within the recovery interval. The Hub EP0 path follows the same
 commit-on-next-SETUP behavior. See
 <https://github.com/chipsalliance/usb2/issues/159>.
+
+## Claimed DEV0 OCP Recovery Control Transfer
+
+For a DEV0 EP0 SETUP that the arbiter claims, the SETUP stage in the sections
+above is unchanged. The later stages differ:
+
+1. The arbiter presents the mirrored SETUP bytes to the Recovery stack with a
+   qualified pulse and enters `T_META_WAIT`.
+2. The DATA, STATUS, and PING requests of the claimed transfer are answered by
+   the Recovery stack. They do not reach `usb_dma_1`, and no EP0 context is
+   prepared for them in the Endpoint RAM.
+3. The SETUP-pending flag set by the claimed SETUP does not gate those
+   stages. It stays set until software clears it.
+4. A successful STATUS stage returns the arbiter to `T_IDLE`. A replacement
+   SETUP, a protocol error, a bus reset, a DEV0 local reset, or a claim abort
+   changes the state or the claim as described in
+   [Arbiter Transfer State Machine](#arbiter-transfer-state-machine) and
+   [Recovery Clock, Reset, and Teardown](#recovery-clock-reset-and-teardown).
+
+The command decoding, FIFO handling, and firmware procedures are in
+[DEV0 OCP Recovery](#dev0-ocp-recovery) and the
+[Programmer's Guide](USB2_Programmers_Guide.md#ocp-recovery-programming).
 
 ## Primary Debug Observability
 
@@ -4285,6 +5252,27 @@ DEVx selected
   -> software clears SETUP pending
   -> next host token uses the updated Endpoint RAM context
 ```
+
+For a claimed DEV0 OCP Recovery transfer, the SETUP stage above is the same.
+The later stages do not use Endpoint RAM context, so the NAK assumption
+applies only to the SETUP-pending gate for ordinary requests. The additional
+signals are:
+
+```text
+Arbiter and Recovery interface:
+  rec_post_sync_arb_state
+  rec_setup_generation
+  rec_setup_owner_ocp
+  rec_setup_pkt_vld
+  rec_ctrl_set_stall
+  rec_ctrl_xfer_done
+  rec_ctrl_xfer_abort
+```
+
+The meaning of these signals and of the matching `CALIPTRA_STATUS` and
+`CALIPTRA_SETUP_DEBUG` fields is in
+[Post-Synchronizer Arbiter](#post-synchronizer-arbiter) and
+[Caliptra Diagnostic Registers](#caliptra-diagnostic-registers).
 
 ---
 

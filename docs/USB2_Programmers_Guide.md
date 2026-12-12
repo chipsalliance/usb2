@@ -100,6 +100,7 @@ TODO: This diagram will be updated with more accurate AXI interfaces (Will show 
 | Device 0 EP-list RAM | Stores USBDC0 endpoint command/status entries | MCU ROM / MCU firmware |
 | Device 0 data-buffer RAM | Stores USBDC0 SETUP, control, interrupt, and bulk-transfer data | MCU ROM / MCU firmware |
 | Device 0 IRQ | IRQ associated with USBDC0 instance. | MCU ROM / MCU firmware |
+| Device 0 OCP Recovery registers and FIFO | Holds Recovery configuration, status, and image batches | Caliptra firmware; MCU initializes platform-owned fields |
 | Device 1 register bank | Controls SoC-uC owned USBDC1 instance, including DCON | SoC-uC firmware |
 | Device 1 EP-list RAM | Stores USBDC1 endpoint command/status entries | SoC-uC firmware |
 | Device 1 data-buffer RAM | Stores USBDC1 SETUP, control, interrupt, and bulk-transfer data | SoC-uC firmware |
@@ -147,6 +148,8 @@ sequenceDiagram
     participant CM55U as SOC-uC USBDC1
     participant SOC as SoC HW
     participant MCU_FW as MCU ROM
+    participant DMA as Caliptra DMA
+    participant CP_FW as Caliptra FW
     participant CM55_FW as SOC-uC FW
 
     
@@ -164,7 +167,7 @@ sequenceDiagram
     Note over EVH: No downstream devices<br/>are currently exposed
     
 
-    Note over MCUU,MCU_FW: MCU USBDC Activation
+    Note over MCUU,MCU_FW: MCU brings up Device 0
 
     MCU_FW->>MCUU: USBDC initialize
     MCUU->>EVH: USBDC0 connected
@@ -178,7 +181,13 @@ sequenceDiagram
 
     Note over MCUU: USBDC0 now operational<br/>and visible on USB
 
-    Host<<->>MCU_FW: OCP streaming boot
+    Host->>MCUU: OCP Recovery commands on EP0
+    MCUU-->>Host: Hardware Recovery responses
+    MCUU-->>DMA: Published batch available
+    CP_FW->>DMA: Check selected payload status and drain batch
+    DMA->>MCUU: Read FIFO data
+    CP_FW->>DMA: Use DMA to publish Recovery status
+    DMA->>MCUU: Write Recovery status
 
     Note over CM55U,CM55_FW: SoC-uC boots to runtime FW
 
@@ -279,7 +288,8 @@ sequenceDiagram
 
 
     Note over Host,CM55_FW: Hitless update of SoC-uC
-    Host <<->> MCU_FW : OCP hitless update of SoC-uC
+    Host ->> MCU_FW : Request SoC-uC hitless update through platform coordination
+    Note over Host,MCU_FW: DEV0 OCP Recovery commands are serviced by hardware
     MCU_FW ->> CM55_FW : Reset_Req
     CM55_FW ->> CM55U : Clear DCON
     CM55U ->> EVH : Device disconnected
@@ -314,7 +324,7 @@ Keep HUB_DCON, USBDC0.DCON, and USBDC1.DCON cleared
     -> enable clocks and release resets in integration-defined order
     -> initialize and validate HUB FF
     -> set HUB_EN
-    -> initialize USBDC0 registers, EP list, and buffers
+    -> initialize USBDC0 registers, EP list, buffers, and Recovery descriptors
     -> initialize USBDC1 only if its owner and memory are ready
     -> set HUB_DCON after VBUS is valid
     -> set USBDC0.DCON and USBDC0.DEV_EN together
@@ -623,6 +633,10 @@ For each device instance, the owning firmware MUST:
 
 For USBD0, firmware MUST set `DCON` and `DEV_EN` together and clear them together, in the same write to the USB Device Command/Status Register. Firmware MUST NOT have `DCON = 1` while `DEV_EN = 0`.
 
+For Device 0 Streaming Boot, the MCU MUST also complete the descriptor and Recovery
+initialization in [OCP Recovery Programming](#ocp-recovery-programming) before
+connection.
+
 ### 4.2 Endpoint Control List (ECL)
 
 The endpoint control list contains fixed-order entries beginning with EP0 OUT, SETUP storage, and EP0 IN, followed by OUT and IN entries for generic endpoints. Generic endpoints may use single or double buffering according to the IP configuration.
@@ -717,6 +731,309 @@ EP0 SETUP Buffer Descriptor
 >
 > If `length` is smaller than a received packet, hardware reports `ERROR_OVERRUN` and returns a handshake on the isochronous transaction, which USB 2.0 section 8.5.5 forbids.
 
+<a name="ocp-recovery-programming"></a>
+
+### 4.3 OCP Recovery Programming
+
+This procedure applies to Device 0 EP0 in both hub and single-device mode.
+The Recovery Agent is the USB host. The MCU initializes the device and
+services notified legacy requests; Device 0 Recovery hardware services
+claimed OCP commands without an MCU handler for each command. Caliptra
+firmware consumes image batches and owns Recovery progress and activation.
+Hub, Device 1, non-EP0 traffic, and non-Recovery Device 0 requests retain
+their normal paths. For the hardware mechanism, see
+[DEV0 OCP Recovery](USB2_uArch_Description.md#dev0-ocp-recovery). For
+platform prerequisites, ownership, capability policy, and error handling, see
+the [Caliptra Subsystem Integration Specification](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSIntegrationSpecification.md#usb-recovery-bring-up-and-error-handling).
+The [command-level flow](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSUSBRecoveryDiagram.md)
+is a companion, not a replacement for the access and batching rules below.
+
+<a name="mcu-prepare-and-enumerate-device-0"></a>
+
+#### 4.3.1 MCU: prepare and enumerate Device 0
+
+1. Keep Device 0 disconnected while applying the controller initialization
+   in Section 4.1. Install the device and configuration descriptors and
+   exactly one Recovery interface and functional descriptor before connection.
+   The device descriptor uses zero device class, subclass, and protocol. The
+   Recovery interface has alternate setting zero, no endpoints other than
+   EP0, `bInterfaceClass=0xEF`, `bInterfaceSubClass=0x08`, and
+   `bInterfaceProtocol=0x01`. Firmware MUST set `bInterfaceNumber=0` for
+   this implementation; the host still discovers the interface number from
+   the descriptor. OCP Recovery v1.1 Sections 8.5.2 and 8.5.4 specify the
+   interface descriptor, including `iInterface` as the index of the string
+   "OCP Secure Firmware Recovery".
+2. Provide the 10-byte OCP Recovery functional descriptor in this order:
+   length `0x0A`, type `0x24`, subtype `0x01`, reserved byte `0x00`,
+   `wMaxWrTransferSize`, `wMaxRdTransferSize`, and `bcdOCPRecVersion`.
+   The last three fields are two-byte little-endian values. This
+   implementation advertises 64 bytes for each maximum and `0x0110` for
+   version 1.1 (OCP Recovery v1.1 Section 8.5.3).
+   The [validation `usb_get_config_descriptor()` example](https://github.com/chipsalliance/caliptra-ss/blob/main/src/integration/test_suites/libs/usb/usb_ocp_recovery.c)
+   provides these descriptors. It uses `iInterface=0` (no string), so it
+   does not demonstrate the string entry specified in Section 8.5.2.
+3. Apply the platform's capability and identity policy before connection.
+   Coordinate initial `PROT_CAP`, `DEVICE_ID`, and `DEVICE_STATUS` with
+   Caliptra firmware. If Caliptra is not ready, publish status pending until
+   it can supply the actual state. Advertise only actions the platform can
+   carry out and validate dependencies between capabilities. The host must
+   discover the live values rather than assume defaults.
+4. Initialize EP0 OUT, SETUP storage, EP0 IN, buffers, and interrupts as in
+   Sections 4.1 and 4.2. Connect Device 0 and service standard enumeration
+   through the legacy path. After reset, clear the device address and selected
+   configuration, reinitialize EP0, and let the host enumerate and select
+   the configuration.
+
+The Recovery path needs no per-command firmware enable when
+`CALIPTRA_CTRL.OCP_PATH_DISABLE` is clear. Setting this firmware-only
+fallback prevents new Recovery claims but is not a claim-abort request;
+OCP-shaped requests then reach the legacy path and a notified unsupported
+request must receive the normal STALL response. An OCP class request is
+serviceable after Device 0 is configured.
+
+<a name="mcu-service-only-notified-legacy-setup-requests"></a>
+
+#### 4.3.2 MCU: service only notified legacy SETUP requests
+
+Every real Device 0 EP0 SETUP can update the legacy SETUP buffer and
+`DEVCMDSTAT.SETUP`, including a SETUP claimed by Recovery hardware. Hardware
+suppresses the matching successful legacy interrupt for a claimed request.
+Therefore:
+
+1. Dispatch a legacy SETUP only from the corresponding EP0 OUT new-transfer
+   interrupt or preserved ISR-mailbox notification. Distinguish it from
+   DATA/STATUS completion and stale interrupt status. Do not treat the
+   `DEVCMDSTAT.SETUP` level alone as new work. If it is set without the
+   corresponding notification, do not dispatch, clear it, or rearm EP0
+   solely for that level; wait for a later notified legacy SETUP.
+2. For the current notified request, prepare its response payload and both
+   EP0 OUT and IN descriptors, including addresses, byte counts, ACTIVE and
+   STALL. Set an unused direction intentionally inactive or stalled as
+   appropriate. Preserve the SETUP descriptor and its buffer pointer at ECL
+   offset `0x04`; EP0 OUT and IN are at `0x00` and `0x08`. Follow the
+   ownership and skip rules in Section 4.2.
+3. Complete and order all preparation before the first write to
+   `DEVCMDSTAT` that clears its write-one-to-clear SETUP bit. A helper
+   read-modify-write can echo a set bit and release it before the validation
+   firmware's explicit `usb_clear_setup_bit()` call. Preserve the owning
+   controller's staged device-address shadow on every `DEVCMDSTAT` write or
+   read-modify-write: address reads return the
+   live address, not the staged address. Keep logging, sleeps, and other slow
+   work outside this time-critical preparation and release.
+
+A new SETUP supersedes the previous control transfer (USB 2.0 Section
+5.5.5); obsolete work is not a queue of requests to execute later. Discard
+obsolete work when replacement is detected and prepare the current response.
+The sticky SETUP bit is not a generation counter: another SETUP can overwrite
+the buffer while it remains set. Notification forwarding does not make two
+SRAM word reads atomic, detect every replacement, or cancel a handler already
+running. Firmware must not assume those guarantees. While SETUP is pending,
+the legacy DATA/STATUS path NAKs; a claimed Recovery response does not use
+legacy descriptors. Each later notified legacy request needs fresh preparation
+of both directions before release.
+
+<a name="recovery-agent-discover-and-transfer"></a>
+
+#### 4.3.3 Recovery Agent: discover and transfer
+
+1. Reset and enumerate Device 0, select its configuration, and discover the
+   Recovery interface number and transfer limits from its descriptors. Poll
+   `DEVICE_STATUS`, read `PROT_CAP` and `DEVICE_ID`, and proceed only when
+   the advertised capabilities and device state permit the intended action.
+   Check `RECOVERY_STATUS` and the image index for the current stage. In the
+   image-push flow, wait for Recovery mode and Awaiting recovery image
+   (`DEVICE_STATUS.DEV_STATUS=0x03`, `RECOVERY_STATUS` low nibble `0x1`).
+   Compare the device status field in byte 0, not the complete `DEVICE_STATUS`
+   response.
+2. Use one EP0 control transfer per OCP command (OCP Recovery v1.1 Section
+   8.5.1). Set `bmRequestType` to `0x21` for a Class/Interface write or
+   `0xA1` for a read, `bRequest=0x00` (`OCP_RECOVERY_TRANSFER`),
+   `wValue[7:0]` to the command ID, and
+   `wIndex[7:0]` to the discovered interface number; the upper bytes of
+   `wValue` and `wIndex` are zero. For reads set `wLength` to the advertised
+   `wMaxRdTransferSize`; for writes use the command payload length no larger
+   than `wMaxWrTransferSize`.
+3. Use `RECOVERY_CTRL` (`0x26`) to select a supported recovery code CMS and
+   memory-window image mode (`REC_IMG_SEL=0x01`), with activation `0x00`.
+   Program `INDIRECT_FIFO_CTRL` (`0x2D`) with the CMS, FIFO reset, and
+   complete `IMAGE_SIZE` in DWORDs. Read `INDIRECT_FIFO_STATUS` (`0x2E`)
+   and confirm a supported write-only recovery code region; record FIFO size
+   and maximum transfer size in DWORDs. An unsupported CMS reports an
+   unsupported region; selecting it does not itself guarantee a STALL or
+   isolation of subsequent writes.
+4. Send the image in `INDIRECT_FIFO_DATA` (`0x2F`) writes of 1 to 64 bytes, bounded
+   also by the advertised write limit, FIFO maximum transfer size, and
+   remaining image size. Use 64-byte writes for each full 256-byte batch and
+   a shorter final write if necessary. Only the final partial DWORD may
+   contain padding; exact byte length comes from the image format or the
+   higher-level contract. The programmed image size is in DWORDs.
+5. Finish each nonfinal batch before waiting for it to drain. For example,
+   252 bytes of a longer image do not publish a batch; a PING cannot force
+   publication. The device publishes a batch when the FIFO is full or the
+   nonempty final batch is complete. After publication, wait for the FIFO
+   to become empty before the next batch; follow USB retries for a NAKed
+   transfer. A partial drain does not admit the next batch. NAK/NYET from
+   capacity pressure is flow control, not a Recovery protocol error. After
+   replacement or reset, reconcile uncertain acceptance and image progress
+   before reissuing data rather than blindly replaying it.
+6. Track status and errors. When the complete image is waiting for activation,
+   `DEVICE_STATUS.DEV_STATUS` reports Recovery Pending (`0x04`). Request
+   activation with a `RECOVERY_CTRL` write containing the selected CMS and
+   image mode and `ACTIVATE_REC_IMG=0x0F`. Poll `DEVICE_STATUS` and
+   `RECOVERY_STATUS` for progress, success, failure, or another image stage.
+   In `RECOVERY_STATUS`, low nibble `0x2` means booting, `0x3` success, and
+   `0xC`, `0xD`, or `0xF` indicates failure. Awaiting recovery image
+   (`0x1`) with a new image index requests another stage. Repeat the transfer
+   for each required stage; stop on boot or fatal failure.
+
+Use FIFO `FULL` and `EMPTY`, not equality of read and write indices, to
+distinguish full from empty. All 64 DWORD entries are usable; see
+[USB-OCP-FIFO-001](USB2_uArch_Description.md#usb-ocp-fifo-001). A PING ACK
+applies to the length declared in the current SETUP, not permission to send
+more bytes; see [USB-PING-001](USB2_uArch_Description.md#usb-ping-001).
+These implementation-specific behaviors qualify OCP Recovery v1.1 Section
+8.2.5 and USB 2.0 Section 8.5.1 respectively.
+
+<a name="caliptra-firmware-drain-and-process-the-image"></a>
+
+#### 4.3.4 Caliptra firmware: drain and process the image
+
+1. Publish the firmware-owned `DEVICE_STATUS.DEV_STATUS`, recovery reason,
+   `RECOVERY_STATUS`, and applicable hardware status. Firmware also owns
+   progression of `DEVICE_STATUS.HEARTBEAT`; the register does not increment
+   autonomously. Coordinate updates to the initial capabilities and identity
+   with the MCU and platform policy.
+2. Poll `CLP_AXI_DMA_REG_STATUS0.PAYLOAD_AVAILABLE`, read and retain the
+   programmed `INDIRECT_FIFO_CTRL.IMAGE_SIZE`, and inspect FIFO status. The
+   DMA status reflects the selected recovery transport; platform selection
+   and USB sideband wiring are covered by the integration specification.
+   Drain each entire published batch using the DMA to read
+   `INDIRECT_FIFO_DATA` in DWORDs. Each accepted read pops one DWORD, and
+   the availability indication stays asserted until the FIFO is empty.
+   Repeat for later batches while accounting for total image progress.
+3. Receiving and draining the complete image can happen before activation.
+   Protect the received image against modification as required by the
+   platform and publish the appropriate progress or failure status.
+   Draining a batch is not an activation request.
+4. Wait for the host's `ACTIVATE_REC_IMG=0x0F` request by polling the selected
+   `CLP_AXI_DMA_REG_STATUS0.IMAGE_ACTIVATED` indication. It reflects the
+   stored request; it does not itself authenticate or activate an image.
+   After the request, process the complete image and perform the integrity,
+   authentication, anti-rollback, and placement checks required by platform
+   policy before launching it. Perform the platform activation or restart
+   through the immutable trust anchor as required by OCP Recovery v1.1
+   Section 7.6. Publish the result and clear
+   `RECOVERY_CTRL.ACTIVATE_REC_IMG` to zero through a DMA register write,
+   preserving the other fields. This firmware interface is RW, not
+   write-one-to-clear. Coordinate with host writes to avoid overwriting a
+   new request.
+
+<a name="errors-aborts-and-reset"></a>
+
+#### 4.3.5 Errors, aborts, and reset
+
+The host must handle all OCP-defined protocol errors. Use the command
+definitions in OCP Recovery v1.1 Sections 9.1 and 9.2 and the
+[Recovery architecture](USB2_uArch_Description.md#dev0-ocp-recovery) for
+error meanings and hardware behavior. Fixed-size writes require their exact
+command length. Reads can return fewer bytes than requested. An unsupported
+scalar parameter can commit all three writable command bytes before STATUS
+STALL, so firmware must not assume that STALL rolled back the write. A final
+byte-count mismatch can ACK DATA, commit no FIFO data, and STALL STATUS.
+Scalar legality, including `DEVICE_RESET` support, depends on the advertised
+capabilities.
+
+`DEVICE_STATUS.PROT_ERROR` retains the first nonzero error, not a complete
+history or necessarily the most specific error. A completed host
+`DEVICE_STATUS` read returns and clears it; firmware AXI reads do not.
+Capture the value when polling. A successful replacement SETUP releases
+persistent protocol STALL but does not clear the latched error; a corrupt
+replacement does not release STALL. On STALL the host follows OCP Recovery
+v1.1 Section 8.5.5: attempt `CLEAR_FEATURE(ENDPOINT_HALT)`, then escalate
+to port or bus reset if necessary, and re-enumerate after reset.
+
+A replacement SETUP cancels an incomplete FIFO write, discards unaccepted
+packet staging, releases its reservation, and records
+`CALIPTRA_STATUS.BATCH_ABORTED`. Fully accepted DATA and its remaining drain
+into the FIFO survive replacement. Firmware may instead write one to
+`CALIPTRA_CTRL.OCP_CLAIM_ABORT` to release a retained claim and STALL; the
+request self-clears. This also discards pending staging or drain, including
+an accepted packet's unpublished remainder. DWORDs already committed to the
+FIFO survive claim abort. Reconcile retained data and image progress before
+deciding whether to resume or reset; do not assume an aborted batch is
+complete.
+
+Firmware may request GENERAL (`0xFF`) with a write-one to
+`CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL`, whether or not `BATCH_ABORTED`
+is set. An active FIFO DATA reservation blocks admission; the request
+self-clears even when blocked and is not replayed. A successful register
+write or self-clear is not confirmation. Read `DEVICE_STATUS.PROT_ERROR`
+through AXI to check publication and retry later if appropriate, accounting
+for an existing first error, a concurrent host clear, and concurrent USB
+error publication. A pre-existing `0xFF` does not prove that the new request
+was admitted. An accepted GENERAL request also causes persistent STALL if a
+Device 0 OCP claim is active. The
+[Recovery architecture](USB2_uArch_Description.md#dev0-ocp-recovery) describes
+error arbitration and publication timing.
+When writing either `CALIPTRA_CTRL` request, preserve `OCP_PATH_DISABLE` and
+do not inadvertently write one to the other request bit.
+
+An explicit `INDIRECT_FIFO_CTRL.RESET` flushes FIFO contents, indices, image
+progress, notification, and status snapshot; it clears `BATCH_ABORTED`, sets
+`CALIPTRA_STATUS.REGION_RESET`, and self-clears. Firmware clears
+`REGION_RESET` by writing one to that status bit; this acknowledgment does
+not reset the FIFO. A simultaneous new region reset wins the clear. USB bus
+reset, Device 0 port reset, or disconnect clears Recovery-local state and
+FIFO contents but preserves `BATCH_ABORTED` and `REGION_RESET` history.
+After reconnection, the host must perform USB bus reset before new endpoint
+traffic, then enumerate again. Core reset also clears the history.
+
+<a name="axi-access-and-diagnostics"></a>
+
+#### 4.3.6 AXI access and diagnostics
+
+Use the [generated register reference](https://chipsalliance.github.io/caliptra-ss/main/regs/?p=)
+and platform address map for field definitions and addresses. Firmware
+EXT/AXI accesses must be DWORD-aligned 32-bit transactions. Firmware must
+not rely on `WSTRB` or partial-byte writes to preserve other fields; supply
+the intended full DWORD. See the
+[Combo Control AXI Interface](USB2_uArch_Description.md#combo-control-axi-interface)
+for the address map and access restrictions.
+Some FIFO accesses wait while a USB command or reservation owns the FIFO;
+DATA reads also wait for a published batch. Use bounded timeouts and do not
+interpret a delayed access as an empty read.
+
+A host `INDIRECT_FIFO_STATUS` command uses a coherent response snapshot.
+Separate AXI reads of `INDIRECT_FIFO_STATUS_0` through `_4` are live,
+independent samples, not one atomic multiword snapshot. Interpret changes
+accordingly. Host and AXI `DEVICE_STATUS` reads have the different
+`PROT_ERROR` clear behavior described above.
+
+`CALIPTRA_STATUS` and `CALIPTRA_SETUP_DEBUG` are firmware-only diagnostics,
+not OCP host commands. Reads are non-destructive. `REGION_RESET` is the
+write-one-clear exception described above; the other status fields and
+SETUP debug fields are read-only. Sticky `OVERFLOW` records a genuine FIFO-full
+overflow drop during an incomplete image; sticky `IMAGE_DONE` records that the
+pushed DWORD count reached the programmed image size, not that firmware
+drained or authenticated it. `BATCH_ABORTED` is sticky cancellation history,
+not a GENERAL prerequisite or a complete record of committed data.
+
+`CALIPTRA_SETUP_DEBUG.GENERATION` advances modulo 4096 for each accepted
+complete, successful eight-byte Device 0 EP0 SETUP, including both owners,
+accepted retries, and commands that later STALL. Invalid or incomplete
+SETUPs and DATA/STATUS packets do not advance it. `OWNER_OCP` updates
+atomically with that generation and describes the newly accepted
+classification, not the previous retained owner. Both clear on core reset,
+USB bus reset, Device 0 port reset, or disconnect; claim abort, protocol error,
+path-disable writes, and unrelated Hub/Device 1 activity do not reset them.
+`CALIPTRA_STATUS.POST_SYNC_ARB_STATE` is the live registered arbiter state;
+its encoding is described in the
+[Recovery architecture](USB2_uArch_Description.md#dev0-ocp-recovery). It is
+not atomic with the SETUP debug word. Neither diagnostic certifies
+SETUP SRAM validity or coherency, firmware readiness, or permission to
+dispatch; the mirrored SRAM write can finish later. They do not replace the
+notification-qualified procedure above.
+
 ## 5. USB Bus Reset and SetConfiguration
 
 On USB bus reset, each device owner MUST:
@@ -725,6 +1042,9 @@ On USB bus reset, each device owner MUST:
 2. set `Disabled = 1` for all generic endpoints;
 3. reinitialize endpoint-zero state; and
 4. leave generic endpoints disabled until the host selects a configuration.
+
+For Device 0 Streaming Boot, also follow the reset, history, and reconnect rules in
+[OCP Recovery Programming](#ocp-recovery-programming).
 
 When a non-zero SetConfiguration value is accepted, firmware MUST:
 
@@ -739,6 +1059,10 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 3. A per-device error SHOULD be recovered by disconnecting and resetting only that device.
 4. A hub or PHY failure MAY require `HUB_DCON = 0` and complete re-enumeration.
 5. Firmware MUST leave the hub disconnected if  validation fails.
+
+Device 0 Streaming Boot protocol errors and firmware-originated error requests use
+the procedures in [OCP Recovery Programming](#ocp-recovery-programming);
+endpoint interrupt status is not a substitute for Recovery status.
 
 ## 7. Memory Safety and Security
 
@@ -781,3 +1105,5 @@ Verification SHALL include:
 3. *NXP USB2.0 HS/FS/LS USB Device and Host IP Integration Guide*.
 4. Caliptra Subsystem Hardware Specification.
 5. Caliptra Subsystem Integration Specification.
+6. *OCP Secure Firmware Recovery Specification, Version 1.1*, Sections 8.2.5,
+   8.5.1-8.5.5, 9.1, and 9.2.
