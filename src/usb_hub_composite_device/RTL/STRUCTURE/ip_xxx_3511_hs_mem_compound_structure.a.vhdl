@@ -2396,13 +2396,20 @@ usb_app_hw_hub_1 : usb_app_hw_hub
       usbreg_lpm_sup           <= '0';
       usbreg_remotewakeup      <= '0';
       usbreg_lpmremotewakeup   <= '0';
+      usb_phy_test_mode        <= (others => '0');
     elsif hclk'event and hclk = '1' then
       if hub_enable_q = '1' then
+        if sync_sieint_endtransfer = '1'    and sync_sieint_success      = '1' and
+           sync_sieint_epinfo_epnr = "0000" and sync_sieint_epinfo_epdir = '1' and
+           sync_pie_dev_selected = 0 then
+          usb_phy_test_mode    <= ep0_phy_test_mode;
+        end if;
         usb_dev_connect        <= hub_connect;        
         usbreg_lpm_sup         <= hub_lpm_sup;        
         usbreg_remotewakeup    <= hub_remotewakeup;   
         usbreg_lpmremotewakeup <= hub_lpmremotewakeup;
       else
+        usb_phy_test_mode      <= usbreg_phy_test_mode;
         usb_dev_connect        <= dev0_usbreg_dev_connect;
         usbreg_lpm_sup         <= dev0_lpm_sup;
         usbreg_remotewakeup    <= hub_port_remotewakeup(0);
