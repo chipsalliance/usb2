@@ -241,7 +241,10 @@ begin
                   hub_port_enable_int(var_port)     <= '0';
                 when 2 => --Port_Suspend
                   hub_port_suspend_int(var_port)    <= '0';
-                  hub_port_suspend_change(var_port) <= '1';
+                  -- USB 2.0 11.24.2.2: a functional no-op unless the port is suspended
+                  if hub_port_suspend_int(var_port) = '1' then
+                    hub_port_suspend_change(var_port) <= '1';
+                  end if;
                 when 10 => --Port_L1
                   hub_port_l1_int(var_port)         <= '0';
                   if hub_port_l1_int(var_port) = '1' then
