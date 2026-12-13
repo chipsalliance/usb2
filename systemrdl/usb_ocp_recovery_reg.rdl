@@ -365,8 +365,9 @@ addrmap usb_ocp_recovery_reg {
         desc = "DEVICE_RESET bytes 0-2 plus one pad byte. OCP Recovery v1.1 Sec 9.2 DEVICE_RESET. Firmware accesses the fields through cpuif; USB Recovery Agent writes use the hardware interface. Recovery FSM actions are qualified by the USB hardware write path, not by the firmware cpuif write.";
         field {
             name = "Device Reset Control";
-            desc = "Byte 0 requests device reset or management reset. USB Recovery Agent writes use the hardware interface; firmware can read or clear the request through cpuif.";
+            desc = "Byte 0 requests device reset or management reset. The USB Recovery Agent writes the request value. Firmware writes one to clear each asserted bit; writing zero leaves the bit unchanged.";
             sw = rw;
+            onwrite = woclr;
             hw = rw;
             we = true;
             reset = 8'h00;
@@ -398,7 +399,7 @@ addrmap usb_ocp_recovery_reg {
 
     reg {
         name = "Recovery configuration/control";
-        desc = "RECOVERY_CTRL bytes 0-2 plus one pad byte. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL. Firmware accesses the fields through cpuif; USB Recovery Agent writes use the hardware interface. Recovery FSM actions are qualified by the USB hardware write path, not by the firmware cpuif write.";
+        desc = "RECOVERY_CTRL bytes 0-2 plus one pad byte. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL. Firmware accesses the fields through cpuif; USB Recovery Agent writes use the hardware interface.";
         field {
             name = "Component Memory Space";
             desc = "Byte 0 selects the component memory space containing the recovery image. USB Recovery Agent writes use the hardware interface. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
@@ -417,8 +418,9 @@ addrmap usb_ocp_recovery_reg {
         } REC_IMG_SEL[15:8];
         field {
             name = "Activate Recovery Image";
-            desc = "Byte 2 requests activation of the selected recovery image. The USB Recovery Agent writes 0x0F through the hardware interface; firmware can clear the stored request through cpuif after device handling. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
+            desc = "Byte 2 requests activation of the selected recovery image. The USB Recovery Agent writes 0x0F to request activation. Firmware writes one to clear each asserted bit; writing zero leaves the bit unchanged. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
             sw = rw;
+            onwrite = woclr;
             hw = rw;
             we = true;
             swmod = true;

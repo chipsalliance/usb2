@@ -922,11 +922,12 @@ These implementation-specific behaviors qualify OCP Recovery v1.1 Section
    authentication, anti-rollback, and placement checks required by platform
    policy before launching it. Perform the platform activation or restart
    through the immutable trust anchor as required by OCP Recovery v1.1
-   Section 7.6. Publish the result and clear
-   `RECOVERY_CTRL.ACTIVATE_REC_IMG` to zero through a DMA register write,
-   preserving the other fields. This firmware interface is RW, not
-   write-one-to-clear. Coordinate with host writes to avoid overwriting a
-   new request.
+   Section 7.6. Publish the result, then acknowledge the request through
+   DMA: write `0x0F` to the `ACTIVATE_REC_IMG` byte of `RECOVERY_CTRL` while
+   preserving `CMS` and `REC_IMG_SEL`. The firmware EXT write is bitwise
+   write-one-to-clear (W1C); writing zero leaves the request asserted.
+   Coordinate with host writes so the acknowledgment cannot consume a new
+   request or overwrite a new selection.
 
 <a name="errors-aborts-and-reset"></a>
 
@@ -942,6 +943,15 @@ STALL, so firmware must not assume that STALL rolled back the write. A final
 byte-count mismatch can ACK DATA, commit no FIFO data, and STALL STATUS.
 Scalar legality, including `DEVICE_RESET` support, depends on the advertised
 capabilities.
+
+For `DEVICE_RESET.RESET_CTRL` and `RECOVERY_CTRL.ACTIVATE_REC_IMG` (OCP
+Recovery v1.1 Section 9.2), a USB host write replaces the request byte; an
+EXT write cannot set it. To acknowledge a handled `RESET_CTRL` request,
+write ones only for the bits to clear, keeping the desired `FORCED_RECOVERY`
+and `IF_CTRL` values in the same DWORD. To update ordinary RW fields without
+acknowledging a request, write zero in the W1C byte, not its readback value.
+`INDIRECT_FIFO_CTRL.RESET` is different: writing one through USB or EXT
+requests a FIFO reset and the field self-clears.
 
 `DEVICE_STATUS.PROT_ERROR` retains the first nonzero error, not a complete
 history or necessarily the most specific error. A completed host
