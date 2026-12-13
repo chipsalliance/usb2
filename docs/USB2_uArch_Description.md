@@ -1448,7 +1448,7 @@ and 7 are not produced.
 |---|---|---|
 | 0 | `T_IDLE` | No Recovery transfer in progress |
 | 1 | `T_MIRROR` | The physical SETUP is serviced by the shared DMA while the arbiter captures its bytes. Classification happens when it completes successfully |
-| 2 | `T_META_WAIT` | Waits for the command response metadata and FIFO admission before the DATA stage |
+| 2 | `T_META_WAIT` | Waits for the command response metadata before the DATA stage |
 | 3 | `T_DATA` | Owns claimed data transfer, complete-packet validation, and FIFO drain |
 | 4 | `T_STATUS` | Owns the claimed status stage |
 | 5 | `T_PROT_STALL` | Returns protocol STALL to every non-SETUP DEV0 EP0 request |
