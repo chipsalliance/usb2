@@ -750,7 +750,7 @@ not interrupts and are not routed through the DEV0 interrupt controller.
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
 | `payload_available` | Output | 1 | `usb_axi_aclk` | Active high | Asserts when the CMS image FIFO is full or when the final image data has been pushed, and stays asserted until the FIFO is empty. It is also the published-batch admission interlock. See [CMS Image FIFO](#cms-image-fifo). |
-| `ocp_firmware_activated` | Output | 1 | `usb_axi_aclk` | Active high | High while `RECOVERY_CTRL.ACTIVATE_REC_IMG` holds `0x0F`. Hardware does not clear the field. See [Firmware-Owned Recovery State](#firmware-owned-recovery-state). |
+| `ocp_firmware_activated` | Output | 1 | `usb_axi_aclk` | Active high | High while `RECOVERY_CTRL.ACTIVATE_REC_IMG` holds `0x0F`. The request does not self-clear. See [Firmware-Owned Recovery State](#firmware-owned-recovery-state). |
 
 `USB_FrameToggle` toggles once per USB frame in Full-Speed mode and once per
 microframe in High-Speed mode:
@@ -1814,10 +1814,23 @@ hardware status, and the identity and capability storage (`PROT_CAP`,
 `DEVICE_ID`). The Recovery Agent can read them but cannot write fields that
 are read-only to the host. `DEVICE_STATUS.PROT_ERROR` is owned by hardware.
 
-`RECOVERY_CTRL.ACTIVATE_REC_IMG` is a request field. The Recovery Agent writes
-`0x0F`, and the output `recovery_image_activated` (`ocp_firmware_activated` at
-the IP boundary) is high while the field holds that value. Hardware does not
-clear it; firmware does (see the Programmer's Guide).
+OCP Recovery v1.1 section 9.2 defines two request bytes that the device clears.
+A USB Recovery Agent write stores the supplied byte, including zero; it is
+not a clear mask. On the firmware EXT (CPUif) path, the request byte in each
+word is write-one-to-clear (W1C): each `1` clears its stored bit, each `0`
+leaves its bit unchanged, and an EXT write cannot set the request.
+
+| Register | W1C byte on EXT | Ordinary RW neighbors |
+|---|---|---|
+| `DEVICE_RESET` | `RESET_CTRL[7:0]` | `FORCED_RECOVERY[15:8]`, `IF_CTRL[23:16]` |
+| `RECOVERY_CTRL` | `ACTIVATE_REC_IMG[23:16]` | `CMS[7:0]`, `REC_IMG_SEL[15:8]` |
+
+`recovery_image_activated` (`ocp_firmware_activated` at the IP boundary) is
+high exactly while the stored activation byte equals `0x0F`. A host can
+replace `0x0F` with zero; firmware acknowledges `0x0F` by writing `0x0F`
+to that byte, preserving the neighboring RW fields in the DWORD. In contrast,
+`INDIRECT_FIFO_CTRL.RESET` is a self-clearing FIFO reset request from either
+source (see [CMS Image FIFO](#cms-image-fifo)), not a W1C request byte.
 
 The firmware controls in `CALIPTRA_CTRL` are reachable only through EXT. They
 are outside the OCP command aperture and cannot be written by a USB host:
