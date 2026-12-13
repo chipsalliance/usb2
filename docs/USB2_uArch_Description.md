@@ -1363,7 +1363,7 @@ claim or stall.
 [`usb_reg_if_1/2`](#usb_reg_if_12---dev0dev1-usb-register-controllers))
 reports EP0 inactive until software clears the flag. For DEV0, the arbiter
 masks the pending input to `usb_dma_1` while a new SETUP is requested and until
-the DMA response-valid interval of that SETUP has completed, so a pending flag
+that SETUP's matched DMA response-valid rises after being low, so a pending flag
 left by an earlier SETUP does not gate the new SETUP's context lookup. Claimed
 DEV0 EP0 DATA, STATUS, and PING requests never reach `usb_dma_1`, so the gate
 does not apply to them, and the Recovery stack answers them whether or not
