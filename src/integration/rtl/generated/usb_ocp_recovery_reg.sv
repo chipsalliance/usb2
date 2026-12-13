@@ -1164,8 +1164,8 @@ module usb_ocp_recovery_reg (
         automatic logic load_next_c;
         next_c = field_storage.DEVICE_RESET.RESET_CTRL.value;
         load_next_c = '0;
-        if(decoded_reg_strb.DEVICE_RESET && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.DEVICE_RESET.RESET_CTRL.value & ~decoded_wr_biten[7:0]) | (decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
+        if(decoded_reg_strb.DEVICE_RESET && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.DEVICE_RESET.RESET_CTRL.value & ~(decoded_wr_data[7:0] & decoded_wr_biten[7:0]);
             load_next_c = '1;
         end else if(hwif_in.DEVICE_RESET.RESET_CTRL.we) begin // HW Write - we
             next_c = hwif_in.DEVICE_RESET.RESET_CTRL.next;
@@ -1284,8 +1284,8 @@ module usb_ocp_recovery_reg (
         automatic logic load_next_c;
         next_c = field_storage.RECOVERY_CTRL.ACTIVATE_REC_IMG.value;
         load_next_c = '0;
-        if(decoded_reg_strb.RECOVERY_CTRL && decoded_req_is_wr) begin // SW write
-            next_c = (field_storage.RECOVERY_CTRL.ACTIVATE_REC_IMG.value & ~decoded_wr_biten[23:16]) | (decoded_wr_data[23:16] & decoded_wr_biten[23:16]);
+        if(decoded_reg_strb.RECOVERY_CTRL && decoded_req_is_wr) begin // SW write 1 clear
+            next_c = field_storage.RECOVERY_CTRL.ACTIVATE_REC_IMG.value & ~(decoded_wr_data[23:16] & decoded_wr_biten[23:16]);
             load_next_c = '1;
         end else if(hwif_in.RECOVERY_CTRL.ACTIVATE_REC_IMG.we) begin // HW Write - we
             next_c = hwif_in.RECOVERY_CTRL.ACTIVATE_REC_IMG.next;
