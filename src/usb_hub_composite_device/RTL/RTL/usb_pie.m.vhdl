@@ -2859,33 +2859,56 @@ begin
                      clear_sop_det               <= '1';
                      packet_handling_state_nxt   <= USB_PROT_WF_IDLE;
                   end if;
-                 -- end if;
+                  -- end if;
 
-               elsif  epinfo_active = '0' and crc16_valid_nxt = '1' then
-                 -- NAK handshake must be returned after the data packet (epinfo_active is always ='1' for setup)
-                 -- if rxactive = '0' then -- wait for EOP before starting inter-packet delay timer
+                elsif  epinfo_active = '0' and crc16_valid_nxt = '1' then
+                  -- NAK handshake must be returned after the data packet (epinfo_active is always ='1' for setup)
+                  -- if rxactive = '0' then -- wait for EOP before starting inter-packet delay timer
                   if iso_out_pending_r = '0' then -- non isochronous ep
-                      --SetError(ERROR_SENT_RECEIVED_NAK);
-                     --Removed procedure and moved code explicitly in design to fix lint error
-                     errortype                   <= "1001"; --ERROR_SENT_RECEIVED_NAK
-                     set_pie_error               <= '1';
-                     set_pie_endtransfer         <= '1';
-                     clear_pie_success           <= '1';
-                     clear_iso_in_pending        <= '1';
-                     clear_iso_out_pending       <= '1';
-                     clear_iso_transact_cnt_down <= '1';
-                     clear_iso_mdata_cnt_up      <= '1';
-                     clear_wf_ext_token_packet   <= '1';
-                     clear_sop_det               <= '1';
-                     set_pie_sentNAK             <= '1';
-                     packet_handling_state_nxt <= USB_PROT_IN_OUT_PING_WF_TX_NAK_HANDSHAKE;
-                     if dev_speed_r = USB_FULL_SPEED then
-                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_FS-1;
-                         reload_timer_packet_handling_nxt <= '1';
-                     else
+                    if ignore_data_r = '1' then --Bad DATA PID. ACK previously received data.
+                      packet_handling_state_nxt <= USB_PROT_OUT_SETUP_PING_WF_TX_ACK_HANDSHAKE;
+                      if dev_speed_r = USB_FULL_SPEED then
+                        timer_packet_handling_nxt <= INTER_PACKET_DELAY_FS-1;
+                        reload_timer_packet_handling_nxt <= '1';
+                      else
                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_HS-1;
                         reload_timer_packet_handling_nxt <= '1';
-                     end if;
+                      end if;
+                      --SetError(ERROR_DATA_IGNORED_WRONG_DATA01);
+                      --Removed procedure and moved code explicitly in design to fix lint error
+                      errortype                   <= "1111"; --ERROR_DATA_IGNORED_WRONG_DATA01
+                      set_pie_error               <= '1';
+                      set_pie_endtransfer         <= '1';
+                      clear_pie_success           <= '1';
+                      clear_iso_in_pending        <= '1';
+                      clear_iso_out_pending       <= '1';
+                      clear_iso_transact_cnt_down <= '1';
+                      clear_iso_mdata_cnt_up      <= '1';
+                      clear_wf_ext_token_packet   <= '1';
+                      clear_sop_det               <= '1';
+                    else
+                      --SetError(ERROR_SENT_RECEIVED_NAK);
+                      --Removed procedure and moved code explicitly in design to fix lint error
+                      errortype                   <= "1001"; --ERROR_SENT_RECEIVED_NAK
+                      set_pie_error               <= '1';
+                      set_pie_endtransfer         <= '1';
+                      clear_pie_success           <= '1';
+                      clear_iso_in_pending        <= '1';
+                      clear_iso_out_pending       <= '1';
+                      clear_iso_transact_cnt_down <= '1';
+                      clear_iso_mdata_cnt_up      <= '1';
+                      clear_wf_ext_token_packet   <= '1';
+                      clear_sop_det               <= '1';
+                      set_pie_sentNAK             <= '1';
+                      packet_handling_state_nxt <= USB_PROT_IN_OUT_PING_WF_TX_NAK_HANDSHAKE;
+                      if dev_speed_r = USB_FULL_SPEED then
+                          timer_packet_handling_nxt <= INTER_PACKET_DELAY_FS-1;
+                          reload_timer_packet_handling_nxt <= '1';
+                      else
+                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_HS-1;
+                         reload_timer_packet_handling_nxt <= '1';
+                      end if;
+                    end if;
                   else -- isochronous ep -- no handshake is returned. Data packet is not treated
                      --SetError(ERROR_PACKET_UNEXPECTED);
                      --Removed procedure and moved code explicitly in design to fix lint error
