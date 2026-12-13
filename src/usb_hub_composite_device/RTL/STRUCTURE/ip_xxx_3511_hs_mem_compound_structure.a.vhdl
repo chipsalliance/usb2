@@ -1253,7 +1253,6 @@ LPM_TM_suspend <= (pie_lpm_suspend = '1');
 LPM_RW         <= (pie_lpm_remotewake_enable = '1');
 RG_busreset    <= (pie_busreset = '1');
 
-usb_phy_test_mode <= usbreg_phy_test_mode when usb_hubenable_ss = '0' else ep0_phy_test_mode;
 
 sys_nbphysep( 4 downto  0) <= "00010"; --2 physical endpoints for the hub
 sys_nbphysep( 9 downto  5) <= std_logic_vector(to_unsigned(C_DEV0_NBPHYSEP, 5)); --Physical endpoints for device 0
