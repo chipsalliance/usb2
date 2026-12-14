@@ -4637,6 +4637,17 @@ does not change port power. CLEAR_FEATURE(PORT_ENABLE) stops traffic to a
 port, and SET_FEATURE(PORT_RESET) resets it. See
 <https://github.com/chipsalliance/usb2/issues/181>.
 
+SetAndTestPortFeature(PORT_L1) to an enabled port loads its Remote Wake
+Enable bit (`wIndex[15]`) and HIRD (`wIndex[7:4]`) into the device on that
+port. The device `LPM_REWP` and `HIRD_HW` fields show these values. The
+load occurs also when the Hub returns a STALL or NYET completion code, and
+the values stay until the next such request. In hub mode, an upstream LPM
+token that enables remote wake also sets `LPM_REWP`, but does not change
+`HIRD_HW`. In bypass mode, these fields change only
+when the device ACKs an LPM token. L1 is not supported; see
+[Architecture Overview](#architecture-overview). See
+<https://github.com/chipsalliance/usb2/issues/172>.
+
 ## Hub Class Read Requests
 
 For Hub or Port status reads, `usb_app_hw_hub_1` constructs:
