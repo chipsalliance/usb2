@@ -196,7 +196,7 @@ addrmap usbhsd #(
         desc = "Requests that selected physical endpoints stop using their assigned buffers.";
         field {
             sw = rw; hw = rw; precedence = hw;
-            desc = "Endpoint skip: Writing 1 to one of these bits, will indicate to HW that it must deactivate the buffer assigned to this endpoint and return control back to software.";
+            desc = "Endpoint skip: one bit per physical endpoint. A write loads all bits, so software must use read-modify-write to keep other pending skips. When the DMA is idle, hardware writes A = 0 in the endpoint word of the buffer in use and clears the bit. If A was 1, the endpoint interrupt status is set. If A is already 0, the skip makes no change.";
         } SKIP[NBPHYSEP+1:0] = 0;
     };
     epskip_t EPSKIP @ 0x14;
