@@ -336,7 +336,7 @@ begin
           -- USB 2.0 9.4.9/Table 9-6: only DEVICE_REMOTE_WAKEUP (1) and TEST_MODE (2) exist for a device; stall others
           if setup_bytes(device)(31 downto 16) = X"0001" then
             set_remote_wake_enabled <= '1';
-          elsif setup_bytes(device)(31 downto 16) /= X"0002" and device = 0 then
+          elsif setup_bytes(device)(31 downto 16) = X"0002" and device = 0 then
             -- stall if test selector is not valid..
             if unsigned(setup_bytes(device)(47 downto 40)) > 5 or unsigned(setup_bytes(device)(47 downto 40)) = 0 then 
               ep0_in_stall  <= '1';
