@@ -516,10 +516,15 @@ Each request-match entry contains 16 bytes:
 | GetEndpointStatus | `0x09` | Return hub endpoint-halt status. |
 | ClearDeviceFeature | `0x0A` | Clear Remote Wake. |
 | ClearEndpointFeature | `0x0B` | Clear endpoint halt. |
-| ClearPortFeature, class | `0x40` | Update downstream-port status for a class request. |
-| SetFeature, class | `0x41` | Update hub or downstream-port state for a class request. |
-| GetStatus, class | `0x42` | Return hub or downstream-port status. |
+| ClearHubFeature, class | `0x40` | Clear a hub feature. |
+| SetHubFeature, class | `0x41` | Set a hub feature. |
+| GetHubStatus, class | `0x42` | Return hub status. |
 | SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
+| ClearPortFeature, class | `0x44` | Clear a downstream-port feature. |
+| SetPortFeature, class | `0x45` | Set a downstream-port feature. |
+| GetPortStatus, class | `0x46` | Return downstream-port status. |
+
+Note: Program `0x40`-`0x42` only in hub-recipient entries and `0x44`-`0x46` only in port-recipient entries; any other combination returns unspecified status and does not update port state. Port requests to port `0`, to a port above `bNbrPorts`, or with an unsupported feature selector are STALLed. For ClearPortFeature(`PORT_L1`), `wIndex[7:4]` carries the HIRD (LPM ECN Table 4-8), so the entry's `wIndex_mask` MUST NOT mask those bits.
 
 Note: SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
 
