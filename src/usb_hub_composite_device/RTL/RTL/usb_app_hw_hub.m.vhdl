@@ -94,6 +94,7 @@ type t_hub_port_lpm_hird is array(C_HUB_NB_PORTS-1 downto 0) of std_logic_vector
 signal hub_port_lpm_hird_sw_array : t_hub_port_lpm_hird;
 signal hub_port_lpm_hird_hw_array : t_hub_port_lpm_hird;
 signal hub_epin_enable_buffer_lvl : std_logic;
+signal ep0_clear_port             : std_logic_vector(7 downto 0);
 
 begin
 
@@ -103,16 +104,20 @@ begin
     hub_port_lpm_hird_hw(4*i+3 downto 4*i) <= hub_port_lpm_hird_hw_array(i);
     
   end generate GEN_HIRD_ARRAY;
-  
-  PROC_CLASS_STALL : process(ep0_request, ep0_setupdone, ep0_windex, ep0_wvalue)
+
+  -- ClearPortFeature port number: wIndex[3:0] for PORT_L1, where wIndex[7:4] is the HIRD
+  -- (LPM ECN 4.10.1, Table 4-8); wIndex[7:0] for every other feature selector.
+  ep0_clear_port <= X"0" & ep0_windex(3 downto 0) when to_integer(unsigned(ep0_wvalue)) = 10 else ep0_windex(7 downto 0);  
+
+  PROC_CLASS_STALL : process(ep0_request, ep0_setupdone, ep0_windex, ep0_wvalue, ep0_clear_port)
   begin --CLASS STALL signal must be high together with ep0_setupdone to prevent active bit from being set.
       ep0_class_stall <= '0';
       if ep0_setupdone = '1' then
         case ep0_request is
           when C_CLASS_REQ_CLEAR_FEATURE =>
-            if to_integer(unsigned(ep0_windex(7 downto 0))) > C_HUB_NB_PORTS then --Port number is located in bits 7..0 of wIndex
+            if to_integer(unsigned(ep0_clear_port)) > C_HUB_NB_PORTS then
               ep0_class_stall <= '1';
-            elsif to_integer(unsigned(ep0_windex(7 downto 0))) /= 0 then  --ClearPortFeature
+            elsif to_integer(unsigned(ep0_clear_port)) /= 0 then  --ClearPortFeature
               case to_integer(unsigned(ep0_wvalue)) is
                 when 0  | --Port_Connect
                      1  | --Port_Enable
@@ -221,10 +226,10 @@ begin
       if ep0_setupdone = '1' then
         case ep0_request is
           when C_CLASS_REQ_CLEAR_FEATURE =>
-            if to_integer(unsigned(ep0_windex(7 downto 0))) > C_HUB_NB_PORTS then --Port number is located in bits 7..0 of wIndex
+            if to_integer(unsigned(ep0_clear_port)) > C_HUB_NB_PORTS then
               null; -- A stall will be returned upon this request
-            elsif to_integer(unsigned(ep0_windex(7 downto 0))) /= 0 then  --ClearPortFeature
-              var_port := to_integer(unsigned(ep0_windex(7 downto 0))) - 1;
+            elsif to_integer(unsigned(ep0_clear_port)) /= 0 then  --ClearPortFeature
+              var_port := to_integer(unsigned(ep0_clear_port)) - 1;
               case to_integer(unsigned(ep0_wvalue)) is
                 when 0  | --Port_Connect
                      3  | --Port_Overcurrent
