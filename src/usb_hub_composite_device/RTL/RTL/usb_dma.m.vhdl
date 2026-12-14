@@ -323,7 +323,8 @@ begin
                   epinfo_rf_tv          <= '0';
                 else
                   epinfo_periodic       <= dma_rdata(26);
-                  epinfo_rf_tv          <= dma_rdata(27);
+                  -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                  epinfo_rf_tv          <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
                 end if;
                 epinfo_nbytes           <= dma_rdata(25 downto 11);
                 epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
@@ -352,7 +353,8 @@ begin
                     epinfo_rf_tv            <= '0';
                   else
                     epinfo_periodic         <= dma_rdata(58);
-                    epinfo_rf_tv            <= dma_rdata(59);
+                    -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                    epinfo_rf_tv            <= dma_rdata(59) or (dma_rdata(58) and dma_rdata(60));
                   end if;
                   epinfo_nbytes           <= dma_rdata(57 downto 43);
                   epinfo_addr_offset      <= dma_rdata(C_DALB-7+32 downto 32);
@@ -381,7 +383,8 @@ begin
                     epinfo_rf_tv            <= '0';
                   else
                     epinfo_periodic         <= dma_rdata(26);
-                    epinfo_rf_tv            <= dma_rdata(27);
+                    -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                    epinfo_rf_tv            <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
                   end if;
                   epinfo_nbytes           <= dma_rdata(25 downto 11);
                   epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
