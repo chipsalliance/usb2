@@ -684,8 +684,8 @@ EP0 OUT Buffer Descriptor
 |10:0 | addr_offset | EP0 OUT Buffer Address Offset.|
 |25:11| length |EP0 OUT Buffer NBytes.|
 |26   | R | Reserved |
-|27   | TV | Toggle value. For the control endpoint 0 this bit is used as the toggle value. When the toggle reset bit is set, the data toggle is updated with the value programmed in this bit. |
-|28   | TR | Toggle reset When software sets this bit to one, the HW will set the toggle value equal to the value indicated in the “toggle value” (TV) bit. <br>For the control endpoint 0, this is not needed to be used because the hardware resets the endpoint toggle to one for both directions when a setup token is received. <br>For the other endpoints, the toggle can only be reset to 0 when the endpoint is reset.|
+|27   | R | Reserved |
+|28   | TR | Toggle reset When software sets this bit to one, the HW will reset the toggle value to 0b. <br>For the control endpoint 0, this is not needed to be used because the hardware resets the endpoint toggle to one for both directions when a setup token is received.|
 |29   | S | Stall. <br>0: The selected endpoint is not stalled. <br>1: The selected endpoint is stalled.<br>The active bit has always higher priority than the Stall bit. This means that a Stall handshake is only sent when the active bit is 0 and the stall bit is one. Software can only modify this bit when the active bit is 0. |
 |30   | R | Reserved |
 |31   | A | Active. The buffer is enabled. HW can use the buffer to store received OUT data or to transmit data on the IN endpoint. Software can only set this bit to 1. As long as this bit is set to one, software is not allowed to update any of the values in this 32-bit word. In case software wants to deactivate the buffer, it must write a one to the corresponding “skip” bit in the USB endpoint skip register. Hardware can only write this bit to 0. It will do this when it receives a short packet or when the NBytes field transitions to 0 or when software has written a one to the “skip” bit. If hardware receives a token for an endpoint that is not active, it will return the following handshake or data: <br>- Non-isochronous endpoint: NAK handshake is sent. <br>- Isochronous IN endpoint: empty data packet is sent. <br>- Isochronous OUT endpoint: received data is ignored and no handshake is sent. |
@@ -696,7 +696,7 @@ EP0 IN Buffer Descriptor
 |10:0 | addr_offset | EP0 IN Buffer Address Offset.|
 |25:11| length |EP0 IN Buffer NBytes.|
 |26   | R | Reserved |
-|27   | TV | Toggle value. Check above table.|
+|27   | R | Reserved |
 |28   | TR | Toggle reset. Check above table.|
 |29   | S | Stall. Check above table.|
 |30   | R | Reserved |
@@ -717,8 +717,8 @@ EP0 SETUP Buffer Descriptor
 |10:0 | addr_offset | IN/OUT Buffer Address Offset. Bits 16 through 6 of the buffer start address. Hardware updates the offset after successful packet reception or transmission.|
 |25:11| length | IN/OUT Buffer NBytes. For OUT endpoints, the maximum bytes that can be received. For IN endpoints, the bytes to transmit. Hardware decrements the value after each successful packet.|
 |26   | T | **Endpoint Type.** <br>`0`: generic endpoint. <br>`1`: periodic endpoint. |
-|27   | RF / TV | **Rate Feedback Mode / Toggle Value.** For non-control endpoints, it works with `T` to select endpoint behavior.|
-|28   | TR | **Toggle Reset.** When firmware sets this bit, hardware updates the toggle to the value in `TV`.|
+|27   | RF | **Rate Feedback Mode.** For non-control endpoints, it works with `T` to select endpoint behavior.|
+|28   | TR | **Toggle Reset.** When firmware sets this bit, hardware reset the toggle to the value 0b.|
 |29   | S | **Stall.** <br>`0`: endpoint not stalled. <br>`1`: endpoint stalled. Active has priority over Stall, so STALL is sent only when `A = 0`.|
 |30   | D | **Disabled.** <br>`0`: endpoint enabled. <br>`1`: endpoint disabled. Firmware can modify this bit only when `A = 0`. |
 |31   | A | **Active.** Enables the buffer. Hardware can use it to receive OUT data or transmit IN data. Firmware sets it to `1`; hardware clears it when a short packet is received, `NBytes` reaches zero, or the corresponding endpoint skip bit is set.|
