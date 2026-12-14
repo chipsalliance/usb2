@@ -4586,6 +4586,12 @@ the EP0 handler.
 The EP0 handler remains responsible for preparing the control-transfer
 context, including the subsequent status stage.
 
+SET_FEATURE(PORT_ENABLE) sets the selected port enable state without a port
+reset. The embedded device keeps its address, configuration, and data
+toggles. This request is for debug use. SET_FEATURE(PORT_RESET) resets the
+device and enables the port. See
+<https://github.com/chipsalliance/usb2/issues/186>.
+
 ## Hub Class Read Requests
 
 For Hub or Port status reads, `usb_app_hw_hub_1` constructs:
