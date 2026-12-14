@@ -4204,6 +4204,12 @@ USB_self_powered
 Original wValue and wIndex fields
 ```
 
+The handler does not use the Hub configuration state to decode standard
+requests. In the Address state, the Hub completes `GET_STATUS` for
+interface 0 and endpoint `81h`. It also completes `SET_FEATURE` and
+`CLEAR_FEATURE` (ENDPOINT_HALT) for endpoint `81h`. See
+<https://github.com/chipsalliance/usb2/issues/185>.
+
 ## State-Changing Standard Requests
 
 For state-changing standard requests, the handler generates the corresponding
