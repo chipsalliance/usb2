@@ -2104,6 +2104,7 @@ begin
                clear_pie_error <= '1';
                clear_pie_sentNAK          <= '1';
                if wf_ext_token_packet_r = '1' then
+                  clear_wf_ext_token_packet <= '1';
                   packet_handling_state_nxt <= USB_PROT_WF_EXT_TOKEN_PID;
                else
                   packet_handling_state_nxt <= USB_PROT_WF_TOKEN_PID;
@@ -3026,6 +3027,7 @@ begin
                   clear_iso_mdata_cnt_up      <= '1';
                   clear_wf_ext_token_packet   <= '1';
                   clear_sop_det               <= '1';
+                  packet_handling_state_nxt   <= USB_PROT_WF_IDLE;
                end if;
             end if;
 
@@ -3259,6 +3261,9 @@ begin
                   clear_wf_ext_token_packet   <= '1';
                   packet_handling_state_nxt <= USB_PROT_WF_IDLE;
                end if;
+            elsif rxactive = '0' then
+               clear_wf_ext_token_packet <= '1';
+               packet_handling_state_nxt <= USB_PROT_WF_IDLE;
             end if;
 
          when USB_PROT_WF_EXT_TOKEN_BYTE2 =>  -- waiting For 2nd Byte of the Extended Token Packet
@@ -3294,6 +3299,7 @@ begin
                   packet_handling_state_nxt <= USB_PROT_WF_IDLE;
                 end if;
             elsif rxactive = '0' then -- no 3rd byte
+              clear_wf_ext_token_packet <= '1';
               packet_handling_state_nxt <= USB_PROT_WF_IDLE;
             end if;
             
