@@ -1,0 +1,124 @@
+diff --git a/src/usb_hub_composite_device/RTL/RTL/usb_dma.m.vhdl b/src/usb_hub_composite_device/RTL/RTL/usb_dma.m.vhdl
+index 97875ce..df07266 100644
+--- a/src/usb_hub_composite_device/RTL/RTL/usb_dma.m.vhdl
++++ b/src/usb_hub_composite_device/RTL/RTL/usb_dma.m.vhdl
+@@ -43,6 +43,7 @@ port (
+       sync_sieint_epinfo_epnr:    in  std_logic_vector(3 downto 0);
+       sync_sieint_epinfo_epdir:   in  std_logic;
+       sync_sieint_epinfo_setup:   in  std_logic;
++      sync_dev1_selected:         in  std_logic;
+       epinfo_sync_valid:          out std_logic;                   
+  
+       epinfo_sync_active:         out std_logic;
+@@ -92,6 +93,9 @@ end usb_dma;
+       
+ architecture RTL of usb_dma is
+ 
++-- USB 2.0 Secs. 8.4.6.4 and 8.5.3: accept a new DEV1 EP0 SETUP even
++-- while the previous one is pending. Stage its eight bytes in the OUT
++-- FIFO until successful END so a bad CRC cannot overwrite unread data.
+ constant FIFO_NBYTES : integer := (USB_DATAWIDTH + RAM_DATAWIDTH) / 8;
+ type t_dma_state_enum is (IDLE,
+                           READ_EPINFO_SKIP,
+@@ -121,6 +125,8 @@ signal epinfo_addr              : std_logic_vector(31 downto 0);
+ signal epinfo_skip_addr         : std_logic_vector(31 downto 0);
+ signal databuffer_addr          : std_logic_vector(31 downto 0);
+ signal setup_not_cleared        : std_logic;
++signal dev1_setup_pending       : boolean;
++signal ep0_blocked              : boolean;
+ signal endpoint_nr_dir          : integer range 0 to C_NBPHYSEP+1; 
+ -- no range constraint violation possible because there is a check in sieint
+ 
+@@ -141,6 +147,12 @@ begin
+   epinfo_req <= sync_sieint_epinfo_req;
+   
+   usbreg_setup_int <= usbreg_setup;
++
++  dev1_setup_pending <= USB_DATAWIDTH = 64 and sync_dev1_selected = '1' and
++                        sync_sieint_epinfo_setup = '1' and
++                        sync_sieint_epinfo_epnr = "0000" and setup_not_cleared = '1';
++  ep0_blocked <= setup_not_cleared = '1' and sync_sieint_epinfo_epnr = "0000" and
++                 not dev1_setup_pending;
+   
+   dma_skipdev_selected <= skip_dev;
+ 
+@@ -434,9 +446,7 @@ begin
+           else
+             nbytes <= to_integer(unsigned(var_maxpacket(11 downto 0)));
+           end if;
+-          if epinfo_disabled = '1' or epinfo_active = '0'
+-                                   or (setup_not_cleared = '1' and 
+-                                       sync_sieint_epinfo_epnr = "0000") then
++          if epinfo_disabled = '1' or epinfo_active = '0' or ep0_blocked then
+             dma_state <= WAIT_ON_ENDTRANSFER_NO_UPDATE;     
+           elsif epinfo_active = '1' then 
+             if epinfo_addr(3) = '1' then -- IN endpoint
+@@ -785,11 +795,18 @@ begin
+             end loop;
+             var_pointer := var_pointer + USB_DATAWIDTH/8;
+           end if;       
+-          if var_pointer >= RAM_DATAWIDTH/8 then
++          -- Only drain a replacement after END. Before the first grant
++          -- require both the held byte count and the actual beat (USB 2.0 Sec 9.3).
++          if var_pointer >= RAM_DATAWIDTH/8 and not dev1_setup_pending then
+             dma_req   <= '1';
+             dma_write <= '1'; 
+           elsif endtransfer = '1' then
+-            if var_pointer /= 0 then
++            if dev1_setup_pending and
++               (sync_sieint_success /= '1' or unsigned(sync_sieint_rx_nbytes) /= 8 or
++                (word_number = 0 and dma_gnt = '0' and var_pointer /= 8)) then
++              var_pointer := 0;
++              dma_state <= IDLE;
++            elsif var_pointer /= 0 then
+               dma_req   <= '1';
+               dma_write <= '1';
+             elsif sync_sieint_success = '1' then
+@@ -1115,10 +1132,7 @@ begin
+   -----------------------------------------------
+   epinfo_sync_valid           <= epinfo_valid;
+    
+-  -- send NAK on control EP until usbreg_setup bit is cleared
+-  epinfo_sync_active          <= '0' when setup_not_cleared = '1' and 
+-                                          sync_sieint_epinfo_epnr = "0000" 
+-                                     else epinfo_active;
++  epinfo_sync_active          <= '0' when ep0_blocked else epinfo_active;
+   epinfo_sync_disabled        <= epinfo_disabled;
+   
+   epinfo_sync_toggle          <= usbreg_epinfo_toggle(endpoint_nr_dir);
+diff --git a/src/usb_hub_composite_device/RTL/STRUCTURE/ip_xxx_3511_hs_mem_compound_structure.a.vhdl b/src/usb_hub_composite_device/RTL/STRUCTURE/ip_xxx_3511_hs_mem_compound_structure.a.vhdl
+index 3dc8b51..3b4401f 100644
+--- a/src/usb_hub_composite_device/RTL/STRUCTURE/ip_xxx_3511_hs_mem_compound_structure.a.vhdl
++++ b/src/usb_hub_composite_device/RTL/STRUCTURE/ip_xxx_3511_hs_mem_compound_structure.a.vhdl
+@@ -549,6 +549,7 @@ component usb_dma
+         sync_sieint_epinfo_epnr      : in  std_logic_vector(3 downto 0);
+         sync_sieint_epinfo_epdir     : in  std_logic;
+         sync_sieint_epinfo_setup     : in  std_logic;
++        sync_dev1_selected           : in  std_logic;
+         epinfo_sync_valid            : out std_logic;
+         epinfo_sync_active           : out std_logic;
+         epinfo_sync_disabled         : out std_logic;
+@@ -1104,6 +1105,7 @@ signal usbreg_setup_to_decode   : std_logic_vector(C_NBDEV-1 downto 0);
+ signal pie_dev_selected         : integer range 0 to C_NBDEV+1;
+ signal sync_pie_dev_selected    : integer range 0 to C_NBDEV+1;
+ signal sync_pie_dev_selected_slv: std_logic_vector(1 downto 0);
++signal sync_dev1_selected       : std_logic;
+ 
+ 
+ signal dma_ep_list_start        : std_logic_vector(23 downto 0);
+@@ -1813,6 +1815,7 @@ usb_ocp_recovery_post_sync_arb_1 : usb_ocp_recovery_post_sync_arb
+ 
+ sync_pie_dev_selected_slv <=
+   std_logic_vector(to_unsigned(sync_pie_dev_selected, 2));
++sync_dev1_selected <= '1' when sync_pie_dev_selected = C_NBDEV + 1 else '0';
+ 
+ usb_dma_1 : usb_dma
+   generic map (USB_DATAWIDTH        => USBPIE_DATAWIDTH,
+@@ -1834,6 +1837,7 @@ usb_dma_1 : usb_dma
+       sync_sieint_epinfo_epnr       => sync_sieint_epinfo_epnr,
+       sync_sieint_epinfo_epdir      => sync_sieint_epinfo_epdir,
+       sync_sieint_epinfo_setup      => sync_sieint_epinfo_setup,
++      sync_dev1_selected            => sync_dev1_selected,
+        epinfo_sync_valid             => epinfo_sync_valid_d,
+        epinfo_sync_active            => epinfo_sync_active_d,
+        epinfo_sync_disabled          => epinfo_sync_disabled_d,
