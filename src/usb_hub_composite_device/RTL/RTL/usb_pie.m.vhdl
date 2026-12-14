@@ -3027,6 +3027,7 @@ begin
                   clear_iso_mdata_cnt_up      <= '1';
                   clear_wf_ext_token_packet   <= '1';
                   clear_sop_det               <= '1';
+                  packet_handling_state_nxt   <= USB_PROT_WF_IDLE;
                end if;
             end if;
 
