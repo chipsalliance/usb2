@@ -620,7 +620,7 @@ This section gives an overview of the register set used to control the hardware 
 | 0x08 | USB Endpoint List Start Address | RW | Contains the start address of the Endpoint List stored in memory. |
 | 0x0C | USB Data Buffer Start Address | RW | Contains the start address of the endpoint data buffers in memory. |
 | 0x10 | LPM | RW | Contains fields for Link Power Management support. L1 is not supported (section 1). |
-| 0x14 | USB EP Skip | RW | Used to indicate to hardware that the corresponding endpoint must be deactivated (Active bit cleared). |
+| 0x14 | USB EP Skip | RW | Used to indicate to hardware that the corresponding endpoint must be deactivated (Active bit cleared). Use read-modify-write (section 4.2). |
 | 0x18 | USB EP Buffer In Use | RW | Used for double buffering. Indicates which buffer is currently in use for each endpoint. |
 | 0x1C | USB EP Buffer Config | RW | Indicates whether each endpoint uses single buffering or double buffering. |
 | 0x20 | USB Interrupt Status Register | RWC | Contains interrupt status bits for the various USB interrupts. |
@@ -661,7 +661,7 @@ Firmware MUST obey the endpoint-entry ownership rules:
 - It may set `Active` to `1`; hardware clears it when the buffer completes, a short packet is received, `NBytes` reaches zero, or a skip operation completes.
 - Firmware MUST NOT modify a command/status word while its `Active` bit is `1`.
 - Firmware may modify `Disabled` or `Stall` only while `Active = 0`.
-- To deactivate an active buffer, firmware MUST use the corresponding endpoint-skip control rather than directly clearing `Active`.
+- To deactivate an active buffer, firmware MUST set the endpoint bit in `EPSKIP` with a read-modify-write. This keeps other pending skip bits set. Firmware must not modify the endpoint word until hardware clears the bit. See [`usb_reg_if_1/2`](USB2_uArch_Description.md#usb_reg_if_12---dev0dev1-usb-register-controllers).
 - Buffer address and `NBytes` fields MUST remain within the device instance's assigned RAM region.
 
 The Endpoint Command/Status List start register points to the start of the list containing all endpoint information in memory. Endpoint ordering is fixed.
@@ -704,7 +704,7 @@ EP0 OUT Buffer Descriptor
 |28   | TR | Toggle reset When software sets this bit to one, the HW will set the toggle value equal to the value indicated in the “toggle value” (TV) bit. <br>For the control endpoint 0, this is not needed to be used because the hardware resets the endpoint toggle to one for both directions when a setup token is received. <br>For the other endpoints, the toggle can only be reset to 0 when the endpoint is reset.|
 |29   | S | Stall. <br>0: The selected endpoint is not stalled. <br>1: The selected endpoint is stalled.<br>The active bit has always higher priority than the Stall bit. This means that a Stall handshake is only sent when the active bit is 0 and the stall bit is one. Software can only modify this bit when the active bit is 0. |
 |30   | R | Reserved |
-|31   | A | Active. The buffer is enabled. HW can use the buffer to store received OUT data or to transmit data on the IN endpoint. Software can only set this bit to 1. As long as this bit is set to one, software is not allowed to update any of the values in this 32-bit word. In case software wants to deactivate the buffer, it must write a one to the corresponding “skip” bit in the USB endpoint skip register. Hardware can only write this bit to 0. It will do this when it receives a short packet or when the NBytes field transitions to 0 or when software has written a one to the “skip” bit. If hardware receives a token for an endpoint that is not active, it will return the following handshake or data: <br>- Non-isochronous endpoint: NAK handshake is sent. <br>- Isochronous IN endpoint: empty data packet is sent. <br>- Isochronous OUT endpoint: received data is ignored and no handshake is sent. |
+|31   | A | Active. The buffer is enabled. HW can use the buffer to store received OUT data or to transmit data on the IN endpoint. Software can only set this bit to 1. As long as this bit is set to one, software is not allowed to update any of the values in this 32-bit word. In case software wants to deactivate the buffer, it must set the corresponding “skip” bit in the USB endpoint skip register (section 4.2). Hardware can only write this bit to 0. It will do this when it receives a short packet or when the NBytes field transitions to 0 or when software has written a one to the “skip” bit. If hardware receives a token for an endpoint that is not active, it will return the following handshake or data: <br>- Non-isochronous endpoint: NAK handshake is sent. <br>- Isochronous IN endpoint: empty data packet is sent. <br>- Isochronous OUT endpoint: received data is ignored and no handshake is sent. |
 
 EP0 IN Buffer Descriptor
 | Bits | Field | Description      |

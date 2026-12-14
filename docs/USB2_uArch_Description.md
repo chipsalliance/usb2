@@ -2256,6 +2256,13 @@ Each instance maintains:
 - interrupt status, enable, and routing;
 - independent IRQ and FIQ outputs.
 
+`EPSKIP` (offset `0x14`) has one skip bit per physical endpoint. A write
+loads all bits. When the DMA is idle, it skips each endpoint whose bit is
+set. It writes `A = 0` in the endpoint word of the buffer in use, then
+clears the bit. If `A` was 1, the endpoint interrupt status is set. If `A`
+is already 0, the skip makes no change. USB endpoint accesses have priority
+over skips. See <https://github.com/chipsalliance/usb2/issues/173>.
+
 When a SETUP packet is received for the selected software device, the
 corresponding register controller:
 
