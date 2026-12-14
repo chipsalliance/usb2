@@ -306,13 +306,8 @@ begin
                   epinfo_disabled       <= dma_rdata(30);
                 end if;
                 epinfo_stall            <= dma_rdata(29);
-                if dma_rdata(28) = '1' then
-                  -- toggle reset
-                  if dma_rdata(27) = '1' then
-                    dma_set_toggle   <= '1';
-                  else
-                    dma_clear_toggle <= '1';
-                  end if;
+                if dma_rdata(28) = '1' then -- toggle reset
+                  dma_clear_toggle        <= '1';
                   epinfo_ratefeedbackmode <= '0';
                 elsif (not (dma_rdata(26) = '0' and dma_rdata(27) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
                   -- no toggle reset and (ratefeedbackmode not set or ignored).
@@ -328,7 +323,8 @@ begin
                   epinfo_rf_tv          <= '0';
                 else
                   epinfo_periodic       <= dma_rdata(26);
-                  epinfo_rf_tv          <= dma_rdata(27);
+                  -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                  epinfo_rf_tv          <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
                 end if;
                 epinfo_nbytes           <= dma_rdata(25 downto 11);
                 epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
@@ -342,12 +338,7 @@ begin
                   end if;
                   epinfo_stall            <= dma_rdata(61);
                   if dma_rdata(60) = '1' then --toggle reset
-                    --epinfo_toggle(endpoint_nr_dir)   <= dma_rdata(59);
-                    if dma_rdata(59) = '1' then
-                      dma_set_toggle   <= '1';
-                    else
-                      dma_clear_toggle <= '1';
-                    end if;
+                    dma_clear_toggle        <= '1';
                     epinfo_ratefeedbackmode <= '0';
                   elsif (not (dma_rdata(58) = '0' and dma_rdata(59) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
                     -- no toggle reset and (ratefeedbackmode not set or ignored).
@@ -362,7 +353,8 @@ begin
                     epinfo_rf_tv            <= '0';
                   else
                     epinfo_periodic         <= dma_rdata(58);
-                    epinfo_rf_tv            <= dma_rdata(59);
+                    -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                    epinfo_rf_tv            <= dma_rdata(59) or (dma_rdata(58) and dma_rdata(60));
                   end if;
                   epinfo_nbytes           <= dma_rdata(57 downto 43);
                   epinfo_addr_offset      <= dma_rdata(C_DALB-7+32 downto 32);
@@ -376,13 +368,8 @@ begin
                   end if;
                   epinfo_stall            <= dma_rdata(29);
                   if dma_rdata(28) = '1' then --toggle Reset
-                    --epinfo_toggle(endpoint_nr_dir) <= dma_rdata(27);
-                    if dma_rdata(27) = '1' then
-                      dma_set_toggle   <= '1';
-                    else
-                      dma_clear_toggle <= '1';
-                    end if;
-                    epinfo_ratefeedbackmode        <= '0';
+                    dma_clear_toggle        <= '1';
+                    epinfo_ratefeedbackmode <= '0';
                   elsif (not (dma_rdata(26) = '0' and dma_rdata(27) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
                     -- no toggle reset and (ratefeedbackmode not set or ignored).
                     epinfo_ratefeedbackmode        <= '0';
@@ -396,7 +383,8 @@ begin
                     epinfo_rf_tv            <= '0';
                   else
                     epinfo_periodic         <= dma_rdata(26);
-                    epinfo_rf_tv            <= dma_rdata(27);
+                    -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                    epinfo_rf_tv            <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
                   end if;
                   epinfo_nbytes           <= dma_rdata(25 downto 11);
                   epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
