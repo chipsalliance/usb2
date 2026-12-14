@@ -723,10 +723,12 @@ EP0 SETUP Buffer Descriptor
 |25:11| length | IN/OUT Buffer NBytes. For OUT endpoints, the maximum bytes that can be received. For IN endpoints, the bytes to transmit. Hardware decrements the value after each successful packet.|
 |26   | T | **Endpoint Type.** <br>`0`: generic endpoint. <br>`1`: periodic endpoint. |
 |27   | RF / TV | **Rate Feedback Mode / Toggle Value.** For non-control endpoints, it works with `T` to select endpoint behavior.|
-|28   | TR | **Toggle Reset.** When firmware sets this bit, hardware updates the toggle to the value in `TV`.|
+|28   | TR | **Toggle Reset.** When firmware sets this bit, hardware updates the toggle to the value in `TV`. For `T = 0`, see the note below.|
 |29   | S | **Stall.** <br>`0`: endpoint not stalled. <br>`1`: endpoint stalled. Active has priority over Stall, so STALL is sent only when `A = 0`.|
 |30   | D | **Disabled.** <br>`0`: endpoint enabled. <br>`1`: endpoint disabled. Firmware can modify this bit only when `A = 0`. |
 |31   | A | **Active.** Enables the buffer. Hardware can use it to receive OUT data or transmit IN data. Firmware sets it to `1`; hardware clears it when a short packet is received, `NBytes` reaches zero, or the corresponding endpoint skip bit is set.|
+
+Note: For a generic endpoint (`T = 0`), firmware MUST use `TV = 0` when `TR = 1`, for example after ClearFeature(ENDPOINT_HALT) or SetConfiguration. See [`usb_dma_1` - Endpoint Data Manager](USB2_uArch_Description.md#usb_dma_1---endpoint-data-manager).
 
 > **Isochronous OUT buffer length.** For an isochronous OUT endpoint, firmware MUST program the Generic EP Buffer descriptor `length` field to the maximum number of payload bytes the endpoint can receive in one frame (full speed) or microframe (high speed). This is the decoded byte count, not the raw `wMaxPacketSize` value: bits 12..11 of `wMaxPacketSize` encode additional transactions, not bytes (USB 2.0 Table 9-13).
 >

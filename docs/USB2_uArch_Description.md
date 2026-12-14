@@ -1052,6 +1052,11 @@ The endpoint data manager also updates endpoint state after a transfer,
 including active state, byte count, toggle-related state, interrupt state,
 buffer selection, and skip state.
 
+For a generic endpoint (`T = 0`), a buffer descriptor with `TR = 1` and
+`TV = 0` sets the toggle to DATA0. With `TR = 1` and `TV = 1`, a generic IN
+endpoint sends DATA1, but the toggle does not advance after the ACK. EP0 is
+not affected. See <https://github.com/chipsalliance/usb2/issues/168>.
+
 ---
 
 ### `usb_mux_1` - USB DMA Path Mux
