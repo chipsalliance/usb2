@@ -481,6 +481,7 @@ signal epinfo_setup_r    :  std_logic;
 signal epinfo_setup_ok_r :  std_logic;
 signal usbaddress_r      :  std_logic_vector(6 downto 0);
 signal ignore_data_r     :  std_logic;
+signal toggle_mismatch_r :  std_logic;
 signal crc16_result_r    :  std_logic_vector(15 downto 0);
 
 signal crc16_result_rx   :  std_logic_vector(15 downto 0);
@@ -499,9 +500,11 @@ signal new_inoutsetup_vld : std_logic;
 
 signal clear_epinfo_req : std_logic;
 
-signal set_ignore_data : std_logic;
+signal set_ignore_data   : std_logic;
 signal clear_ignore_data : std_logic;
 
+signal set_toggle_mismatch   : std_logic;
+signal clear_toggle_mismatch : std_logic;
 
 signal crc5_valid_nxt : std_logic;
 signal txdata_pkt_nxt               :  std_logic_vector(7 downto 0);
@@ -1901,7 +1904,7 @@ crc5_valid_nxt,pid_r,epinfo_iso,epinfo_stall,epinfo_active,ep_r,txready,epinfo_n
 txdata_req_r,dev_speed_r,epinfo_req_r,packetsize,epinfo_setup_r,iso_in_pending_r,iso_out_pending_r,iso_transact_cnt_down,
 iso_mdata_cnt_up,bus_event_state_r,rxdata_16,usbreg_deviceenabled,usbreg_usbaddress,usbreg_usbaddress_tmp,wf_ext_token_packet_r,
 usbreg_lpm_hird_sw,lpm_hird_hw_r,usbreg_lpm_nyet,usbreg_lpm_sup,usbreg_phy_test_mode,linkstate_r,lpm_init_valid_r,epinfo_maxpacket,
-eop_rx,eop_tx,sop_start,sop_det_r)
+eop_rx,eop_tx,sop_start,sop_det_r,toggle_mismatch_r)
 
 -- Removed procedure and instantiated code directly in process to fix lint error.
 -- DOC_BEGIN: Procedure SetError
@@ -1962,9 +1965,11 @@ begin
    new_sof_vld         <= '0';
    new_inoutsetup_vld  <= '0';
 
-   set_ignore_data <= '0';
-   clear_ignore_data <= '0';
-   clear_epinfo_req    <= '0';
+   set_ignore_data       <= '0';
+   clear_ignore_data     <= '0';
+   set_toggle_mismatch   <= '0';
+   clear_toggle_mismatch <= '0';
+   clear_epinfo_req      <= '0';
 
    set_pie_sentNAK <= '0';
    clear_pie_sentNAK <= '0';
@@ -2026,23 +2031,24 @@ begin
 --   elsif rxerror = '1' then
    elsif rxerror = '1' and rxactive = '1' and rxvalid = '1' then
       packet_handling_state_nxt <= USB_PROT_WF_IDLE;
-      clear_pie_success        <= '1';
-      set_pie_endtransfer      <= '1';
-      clear_epinfo_req    <= '1';
-      clear_ignore_data  <= '1';
-      clear_data_fifo    <= '1';
-      clear_sop_det <= '1';
-      data_byte_cnt_clear <= '1';
+      clear_pie_success         <= '1';
+      set_pie_endtransfer       <= '1';
+      clear_epinfo_req          <= '1';
+      clear_ignore_data         <= '1';
+      clear_data_fifo           <= '1';
+      clear_sop_det             <= '1';
+      data_byte_cnt_clear       <= '1';
    else
       case packet_handling_state_r is
          when USB_PROT_WF_IDLE => -- waiting for the EOP
             if rxactive ='0' then
-               clear_epinfo_req    <= '1';
+               clear_epinfo_req          <= '1';
                packet_handling_state_nxt <= USB_PROT_IDLE;
-               clear_ignore_data  <= '1';
-               clear_data_fifo    <= '1';
-               clear_sop_det <= '1';
-               data_byte_cnt_clear <= '1';
+               clear_ignore_data         <= '1';
+               clear_toggle_mismatch     <= '1';
+               clear_data_fifo           <= '1';
+               clear_sop_det             <= '1';
+               data_byte_cnt_clear       <= '1';
             end if;
 
          when USB_PROT_IDLE =>
@@ -2754,7 +2760,8 @@ begin
                            if epinfo_toggle='0' then
                            -- data packet will be ignored but packet will be ACKed
                            --(sequence bits of both host and device will be again synchro)
-                              set_ignore_data <= '1';
+                             set_ignore_data     <= '1';
+                             set_toggle_mismatch <= '1';
                            end if;
                            packet_handling_state_nxt <= USB_PROT_OUT_SETUP_RCV_DATA_PACKET;
                            data_byte_cnt_clear <= '1';
@@ -2763,7 +2770,8 @@ begin
                            -- Setup is always received with DATA0
                            -- data packet will be ignored but packet will be ACKed
                            --(sequence bits of both host and device will be again synchro)
-                              set_ignore_data <= '1';
+                             set_ignore_data     <= '1';
+                             set_toggle_mismatch <= '1';
                            end if;
                            packet_handling_state_nxt <= USB_PROT_OUT_SETUP_RCV_DATA_PACKET;
                            data_byte_cnt_clear <= '1';
@@ -2859,33 +2867,56 @@ begin
                      clear_sop_det               <= '1';
                      packet_handling_state_nxt   <= USB_PROT_WF_IDLE;
                   end if;
-                 -- end if;
+                  -- end if;
 
-               elsif  epinfo_active = '0' and crc16_valid_nxt = '1' then
-                 -- NAK handshake must be returned after the data packet (epinfo_active is always ='1' for setup)
-                 -- if rxactive = '0' then -- wait for EOP before starting inter-packet delay timer
+                elsif  epinfo_active = '0' and crc16_valid_nxt = '1' then
+                  -- NAK handshake must be returned after the data packet (epinfo_active is always ='1' for setup)
+                  -- if rxactive = '0' then -- wait for EOP before starting inter-packet delay timer
                   if iso_out_pending_r = '0' then -- non isochronous ep
-                      --SetError(ERROR_SENT_RECEIVED_NAK);
-                     --Removed procedure and moved code explicitly in design to fix lint error
-                     errortype                   <= "1001"; --ERROR_SENT_RECEIVED_NAK
-                     set_pie_error               <= '1';
-                     set_pie_endtransfer         <= '1';
-                     clear_pie_success           <= '1';
-                     clear_iso_in_pending        <= '1';
-                     clear_iso_out_pending       <= '1';
-                     clear_iso_transact_cnt_down <= '1';
-                     clear_iso_mdata_cnt_up      <= '1';
-                     clear_wf_ext_token_packet   <= '1';
-                     clear_sop_det               <= '1';
-                     set_pie_sentNAK             <= '1';
-                     packet_handling_state_nxt <= USB_PROT_IN_OUT_PING_WF_TX_NAK_HANDSHAKE;
-                     if dev_speed_r = USB_FULL_SPEED then
-                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_FS-1;
-                         reload_timer_packet_handling_nxt <= '1';
-                     else
+                    if toggle_mismatch_r = '1' then --Bad DATA PID. ACK previously received data.
+                      packet_handling_state_nxt <= USB_PROT_OUT_SETUP_PING_WF_TX_ACK_HANDSHAKE;
+                      if dev_speed_r = USB_FULL_SPEED then
+                        timer_packet_handling_nxt <= INTER_PACKET_DELAY_FS-1;
+                        reload_timer_packet_handling_nxt <= '1';
+                      else
                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_HS-1;
                         reload_timer_packet_handling_nxt <= '1';
-                     end if;
+                      end if;
+                      --SetError(ERROR_DATA_IGNORED_WRONG_DATA01);
+                      --Removed procedure and moved code explicitly in design to fix lint error
+                      errortype                   <= "1111"; --ERROR_DATA_IGNORED_WRONG_DATA01
+                      set_pie_error               <= '1';
+                      set_pie_endtransfer         <= '1';
+                      clear_pie_success           <= '1';
+                      clear_iso_in_pending        <= '1';
+                      clear_iso_out_pending       <= '1';
+                      clear_iso_transact_cnt_down <= '1';
+                      clear_iso_mdata_cnt_up      <= '1';
+                      clear_wf_ext_token_packet   <= '1';
+                      clear_sop_det               <= '1';
+                    else
+                      --SetError(ERROR_SENT_RECEIVED_NAK);
+                      --Removed procedure and moved code explicitly in design to fix lint error
+                      errortype                   <= "1001"; --ERROR_SENT_RECEIVED_NAK
+                      set_pie_error               <= '1';
+                      set_pie_endtransfer         <= '1';
+                      clear_pie_success           <= '1';
+                      clear_iso_in_pending        <= '1';
+                      clear_iso_out_pending       <= '1';
+                      clear_iso_transact_cnt_down <= '1';
+                      clear_iso_mdata_cnt_up      <= '1';
+                      clear_wf_ext_token_packet   <= '1';
+                      clear_sop_det               <= '1';
+                      set_pie_sentNAK             <= '1';
+                      packet_handling_state_nxt <= USB_PROT_IN_OUT_PING_WF_TX_NAK_HANDSHAKE;
+                      if dev_speed_r = USB_FULL_SPEED then
+                          timer_packet_handling_nxt <= INTER_PACKET_DELAY_FS-1;
+                          reload_timer_packet_handling_nxt <= '1';
+                      else
+                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_HS-1;
+                         reload_timer_packet_handling_nxt <= '1';
+                      end if;
+                    end if;
                   else -- isochronous ep -- no handshake is returned. Data packet is not treated
                      --SetError(ERROR_PACKET_UNEXPECTED);
                      --Removed procedure and moved code explicitly in design to fix lint error
@@ -2911,7 +2942,9 @@ begin
                      else
                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_HS-1;
                         reload_timer_packet_handling_nxt <= '1';
-                        if unsigned(epinfo_nbytes) <= packetsize and epinfo_setup_r ='0' and epinfo_maxpacket(1) ='0' then
+                        if unsigned(epinfo_nbytes) <= packetsize and epinfo_setup_r      = '0'
+                                                                 and epinfo_maxpacket(1) = '0'
+                                                                 and toggle_mismatch_r   = '0' then
                         -- if unsigned(epinfo_nbytes) = packetsize is equivalent to < or = max packet size,
                         -- epinfo_maxpacket(1) ='0' means neither iso neither HS Interrupt
                            packet_handling_state_nxt <= USB_PROT_OUT_WF_TX_NYET_HANDSHAKE;
@@ -3466,6 +3499,7 @@ begin
       var_epinfo_setup        := '0';
       usbaddress_r            <= (others => '0');
       ignore_data_r           <= '0';
+      toggle_mismatch_r       <= '0';
       crc16_result_r          <= (others => '1'); -- crc intermediate result must be registered
       -- initial crc16_result_r = PRELOAD CRC
       req_handshake_r  <= '0';
@@ -3633,6 +3667,11 @@ begin
          ignore_data_r <= '1';
       elsif clear_ignore_data = '1'then
          ignore_data_r <= '0';
+      end if;
+      if set_toggle_mismatch = '1' then
+         toggle_mismatch_r <= '1';
+      elsif clear_toggle_mismatch = '1'then
+         toggle_mismatch_r <= '0';
       end if;
       if crc16_eval_rx = '1' then
          crc16_result_r <= crc16_result_rx;
