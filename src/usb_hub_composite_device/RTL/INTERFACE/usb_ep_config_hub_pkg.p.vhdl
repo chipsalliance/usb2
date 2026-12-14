@@ -41,10 +41,13 @@ constant C_STD_REQ_GET_STATUS_EP     : std_logic_vector(6 downto 0) := "0001001"
 constant C_STD_REQ_CLEAR_FEATURE_DEV : std_logic_vector(6 downto 0) := "0001010";
 constant C_STD_REQ_CLEAR_FEATURE_EP  : std_logic_vector(6 downto 0) := "0001011";
 --constant C_STD_REQ_SET_INTERFACE     : std_logic_vector(6 downto 0) := "0000011";
-constant C_CLASS_REQ_CLEAR_FEATURE   : std_logic_vector(6 downto 0) := "1000000";
-constant C_CLASS_REQ_SET_FEATURE     : std_logic_vector(6 downto 0) := "1000001";
-constant C_CLASS_REQ_GET_STATUS      : std_logic_vector(6 downto 0) := "1000010";
-constant C_CLASS_REQ_SET_AND_TEST    : std_logic_vector(6 downto 0) := "1000011";
+constant C_CLASS_REQ_CLEAR_FEATURE_HUB  : std_logic_vector(6 downto 0) := "1000000";
+constant C_CLASS_REQ_SET_FEATURE_HUB    : std_logic_vector(6 downto 0) := "1000001";
+constant C_CLASS_REQ_GET_STATUS_HUB     : std_logic_vector(6 downto 0) := "1000010";
+constant C_CLASS_REQ_SET_AND_TEST       : std_logic_vector(6 downto 0) := "1000011";
+constant C_CLASS_REQ_CLEAR_FEATURE_PORT : std_logic_vector(6 downto 0) := "1000100";
+constant C_CLASS_REQ_SET_FEATURE_PORT   : std_logic_vector(6 downto 0) := "1000101";
+constant C_CLASS_REQ_GET_STATUS_PORT    : std_logic_vector(6 downto 0) := "1000110";
 
 constant EP_OUT : std_logic := '0';
 constant EP_IN  : std_logic := '1';
