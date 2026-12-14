@@ -11,7 +11,7 @@
 
 This document defines the software programming requirements for a USB 2.0 compound device containing:
 
-- one embedded USB 2.0 hub controller with hub register interface and one dedicated HUB RAM;
+- one USB 2.0 hub controller with hub register interface and one dedicated HUB FF;
 - USBD0, a USB device-controller instance owned by the Caliptra Subsystem MCU, featuring a dedicated register interface and dedicated RAM for the Endpoint Control List (ECL) and associated endpoint data buffers;
 - USBD1, a USB device-controller instance owned by the SoC-uC controller, featuring a dedicated register interface and dedicated RAM for the Endpoint Control List (ECL) and associated endpoint data buffers;
 
@@ -22,6 +22,7 @@ The requirements cover cold boot, hub and device enumeration, endpoint-list init
 
 | Date            |   Document Version | Description       |
 |-----------------|--------------------|-------------------|
+| Oct 23th, 2026  |   v0p2             | Register update   |
 | Aug 4th, 2026   |   v0p1             | Work in progress  |
 
 
@@ -52,7 +53,7 @@ The terms **MUST**, **MUST NOT**, **SHALL**, **SHOULD**, **SHOULD NOT**, and **M
 
 The SoC with caliptra-ss containing USB module exposes one physical USB connection to the BMC host through a single USB PHY. Behind this physical connection, the device enumerates as a USB compound device containing:
 
-1. Embedded Virtual USB Hub with two downstream ports.
+1. Virtual USB Hub with two embedded downstream ports.
 2. Downstream Port 0 connected to USBDC0 managed by MCU.
 3. Downstream Port 1 connected to USBDC1 managed by SoC-uC.
 
@@ -87,18 +88,18 @@ The external USB host observes a topology equivalent to:
 ### 2.2 Programmer View
 
 ![](module_view.png)
-TODO: This diagram will be updated with more accurate AXI interfaces (Will show 4 independent AXI interfaces for SOC side of integration)
 
 #### 2.2.1. Software-visible resources
 
 | Resource | Function | Primary owner |
 |---|---|---|
 | Hub control registers | Selects hub bypass/enable mode and controls upstream hub connection | MCU ROM / MCU firmware |
-| HUB RAM | Stores hub descriptors, SETUP-request match entries, and response metadata | MCU ROM / MCU firmware |
+| HUB FF | Stores hub descriptors, SETUP-request match entries, and response metadata | MCU ROM / MCU firmware |
 | Device 0 register bank | Controls MCU owned USB device instance, including DCON | MCU ROM / MCU firmware |
 | Device 0 EP-list RAM | Stores USBDC0 endpoint command/status entries | MCU ROM / MCU firmware |
 | Device 0 data-buffer RAM | Stores USBDC0 SETUP, control, interrupt, and bulk-transfer data | MCU ROM / MCU firmware |
 | Device 0 IRQ | IRQ associated with USBDC0 instance. | MCU ROM / MCU firmware |
+| Device 0 OCP Recovery registers and FIFO | Holds Recovery configuration, status, and image batches | Caliptra firmware; MCU initializes platform-owned fields |
 | Device 1 register bank | Controls SoC-uC owned USBDC1 instance, including DCON | SoC-uC firmware |
 | Device 1 EP-list RAM | Stores USBDC1 endpoint command/status entries | SoC-uC firmware |
 | Device 1 data-buffer RAM | Stores USBDC1 SETUP, control, interrupt, and bulk-transfer data | SoC-uC firmware |
@@ -110,7 +111,7 @@ The SoC integration MUST prevent unintended cross-access between the MCU-owned a
 
 The USB module ooperate in two modes.
 - **Single device mode**: When `HUB_EN = 0`, the hub is bypassed and USBDC0 connects directly to the upstream USB interface.
-- **Embedded Virtual HUB mode**: When `HUB_EN = 1`, the embedded hub is present in the USB tree and USBDC0 and USBDC1 appear as its two embedded downstream devices.
+- **Virtual HUB mode**: When `HUB_EN = 1`, the hub is present in the USB tree and USBDC0 and USBDC1 appear as its two embedded downstream devices.
     - USBDC0 and USBDC1 connection states are independently controlled by the `DCON` field in the corresponding device-controller register bank.
 
 *Figure: USB Subsystem Block Diagram*
@@ -124,8 +125,8 @@ The compound device shall enumerate in the following conceptual order:
 
 1. Firmware running on MCU does:
      1. Initializes USB PHY and clocks.
-     2. Initializes HUB_RAM.
-     3. Sets HUB_EN and HUB_CONNECT control bits. 
+     2. Initializes HUB_FF.
+     3. Sets HUB_EN and HUB_DCON control bits. 
 2. EVH presents device attach to the USB host.
 3. Host enumerates the EVH as a virtual hub.
 5. EVH reports downstream Port 0 connection.
@@ -146,13 +147,15 @@ sequenceDiagram
     participant CM55U as SOC-uC USBDC1
     participant SOC as SoC HW
     participant MCU_FW as MCU ROM
+    participant DMA as Caliptra DMA
+    participant CP_FW as Caliptra FW
     participant CM55_FW as SOC-uC FW
 
     
     Note over EVH,MCU_FW: Hub Enumeration
 
     MCU_FW->>SOC: Initialize USB clock & PHY
-    MCU_FW->>EVH: Initialize HUB_RAM and set HUB_EN & HUB_CONNECT control bits.
+    MCU_FW->>EVH: Initialize HUB_FF and set HUB_EN & HUB_DCON control bits.
     EVH-->>Host: Enable DP+ pull-up
     Host->>EVH: Detect USB attach
     Host->>EVH: Chirp sequence
@@ -163,7 +166,7 @@ sequenceDiagram
     Note over EVH: No downstream devices<br/>are currently exposed
     
 
-    Note over MCUU,MCU_FW: MCU USBDC Activation
+    Note over MCUU,MCU_FW: MCU brings up Device 0
 
     MCU_FW->>MCUU: USBDC initialize
     MCUU->>EVH: USBDC0 connected
@@ -177,7 +180,13 @@ sequenceDiagram
 
     Note over MCUU: USBDC0 now operational<br/>and visible on USB
 
-    Host<<->>MCU_FW: OCP streaming boot
+    Host->>MCUU: OCP Recovery commands on EP0
+    MCUU-->>Host: Hardware Recovery responses
+    MCUU-->>DMA: Published batch available
+    CP_FW->>DMA: Check selected payload status and drain batch
+    DMA->>MCUU: Read FIFO data
+    CP_FW->>DMA: Use DMA to publish Recovery status
+    DMA->>MCUU: Write Recovery status
 
     Note over CM55U,CM55_FW: SoC-uC boots to runtime FW
 
@@ -206,46 +215,46 @@ sequenceDiagram
 
     actor Host as BMC USB Host
     participant EVH as EVH Hub FSM
-    participant HUB_RAM as HUB RAM
+    participant HUB_FF as HUB memory
     participant MCU_FW as MCU ROM
       
-    MCU_FW->>HUB_RAM: Initialize HUB descriptors & setup-match region
-    MCU_FW->>EVH: Set HUB_EN and HUB_CONNECT
+    MCU_FW->>HUB_FF: Initialize HUB descriptors & setup-match region
+    MCU_FW->>EVH: Set HUB_EN and HUB_DCON
 
     Note over Host,EVH: Hub Enumeration
     Host->>EVH: SOF tokens to initialize
     Host->>EVH: Addr 0 GET_DESC DEVICE_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Chirp sequence
     Host->>EVH: SOF tokens to initialize
     Host->>EVH: Addr 0 SET_ADDR hub_addr
-    EVH<<->>HUB_RAM: Find SETUP-match record
+    EVH<<->>HUB_FF: Find SETUP-match record
     EVH->>EVH: Return Standard response
     EVH-->>Host: ACK
     Host->>EVH: Addr 0 GET_DESC DEVICE_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_DESC DEVICE_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_DESC config_type
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_DESC config_type full
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr GET_STR_DESC
-    EVH<<->>HUB_RAM: Find SETUP-match record
-    EVH<<->>HUB_RAM: Read descriptor
+    EVH<<->>HUB_FF: Find SETUP-match record
+    EVH<<->>HUB_FF: Read descriptor
     EVH-->>Host: Return descriptor & ACK
     Host->>EVH: Addr hub_addr SET_CONFIG cfg_id
-    EVH<<->>HUB_RAM: Find SETUP-match record
+    EVH<<->>HUB_FF: Find SETUP-match record
     EVH->>EVH: Return Standard response
     EVH-->>Host: ACK
 
@@ -278,7 +287,8 @@ sequenceDiagram
 
 
     Note over Host,CM55_FW: Hitless update of SoC-uC
-    Host <<->> MCU_FW : OCP hitless update of SoC-uC
+    Host ->> MCU_FW : Request SoC-uC hitless update through platform coordination
+    Note over Host,MCU_FW: DEV0 OCP Recovery commands are serviced by hardware
     MCU_FW ->> CM55_FW : Reset_Req
     CM55_FW ->> CM55U : Clear DCON
     CM55U ->> EVH : Device disconnected
@@ -309,14 +319,14 @@ sequenceDiagram
 #### 2.4.3 Common Cold-Boot Sequence
 
 ```text
-Keep HUB_CONNECT, USBDC0.DCON, and USBDC1.DCON cleared
+Keep HUB_DCON, USBDC0.DCON, and USBDC1.DCON cleared
     -> enable clocks and release resets in integration-defined order
-    -> initialize and validate HUB RAM
+    -> initialize and validate HUB FF
     -> set HUB_EN
-    -> initialize USBDC0 registers, EP list, and buffers
+    -> initialize USBDC0 registers, EP list, buffers, and Recovery descriptors
     -> initialize USBDC1 only if its owner and memory are ready
-    -> set HUB_CONNECT after VBUS is valid
-    -> set USBDC0.DCON
+    -> set HUB_DCON after VBUS is valid
+    -> set USBDC0.DCON and USBDC0.DEV_EN together
     -> set USBDC1.DCON only when SoC firmware is ready
     -> allow host enumeration
 ```
@@ -324,94 +334,133 @@ Keep HUB_CONNECT, USBDC0.DCON, and USBDC1.DCON cleared
 ## 3. Hub Control 
 ### 3.1 HUB Registers
 
-The hub has a dedicated AHB slave interface containing one 32-bit control & status register at offset `0x000`.
+Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are relative to the start of the Hub aperture. See the Combo Control AXI Interface section of [USB2_uArch_Description.md](USB2_uArch_Description.md#combo-control-axi-interface).
 | Offset | Register Name | Access | Description |
 |--------|---------------|--------|-------------|
-| 0x00 | HUB Control Register | RW | Contains bitfields which control HUB behavior. |
-| 0x04 | HUB status Register | RO | Contains status flags of HUB state. |
+| 0x30 | HUB Control Register | RW | Contains bitfields which control HUB behavior. |
+| 0x34 | HUB LPM Register | RW | Contains status flags for controlling LPM L1 state of the hub. |
+| 0x3C | UTMI+/ULPI PHY debug Register | RW | Contains control flag to select the PHY mode and access PHY registers. |
 
 #### 3.1.1 HUB Control register bitfields
 | Bit | Field | Access | Reset | Description |
 |---:|---|---|---|---|
-| 7 | `HUB_EN` | RW | 0 | `0`: hub disabled and bypassed; Device 0 interfaces directly to the upstream UTMI path. `1`: hub enabled in the USB tree. |
-| 16 | `HUB_CONNECT` | RW | 0 | `0`: disconnect the hub; when `HUB_EN = 1`, both embedded devices are also disconnected from the host-visible topology. `1`: connect the hub when VBUS is detected. |
-| Other | Reserved | RO | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
+| 0 | `HUB_EN` | RW | 0 | `0`: hub disabled and bypassed; Device 0 interfaces directly to the upstream UTMI path. <br>`1`: hub enabled in the USB tree. |
+| 9 | `PLL_ON` | RW | 0 | `0`: USB PHY clock can be turned off if hub is in suspend or disconnect mode. <br>`1`: USB PHY clock remains on. |
+| 10 | `FORCE_VBUS` | RW | 0 | `0`: hub will enable pull-up resistor to connect when VBUS is detected and HUB_DCON is set. <br>`1`: hub will enable pull-up resistor to connect when HUB_DCON is set. |
+| 11 | `LPM_SUP` | RW | 1 | `0`: LPM L1 not supported. For a valid addressed LPM transaction, hardware returns STALL unless the preceding NYET condition applies (`BESL_SW` exceeds the received BESL/HIRD value, or the internal LPM NYET request is asserted). <br>`1`: LPM L1 support enabled; the response still depends on the remaining NYET and link-state acceptance conditions. |
+| 16 | `HUB_DCON` | RW | 0 | `0`: disconnect the hub; when `HUB_EN = 1`, both embedded devices are also disconnected from the host-visible topology. <br>`1`: connect the hub when VBUS is detected. |
+| 18 | `SELF_POWERED` | RW | 0 | `0`: hub reports bus powered only if the `USB_self_powered` input is also low. <br>`1`: hub reports self powered. <br>The effective power status is this bit OR the synchronized `USB_self_powered` input. |
+| 21 | `PFSC` | RW | 0 | `0`: Port supports HS and FS. Speed will be negotiated during USB Reset sequence. <br>`1`: Port Force Full-speed. The hub will indicate that it can support only FS mode during USB bus reset |
+| 23 - 22 | `Speed` | RO | 0 | `01`: Hub operates in full-speed mode <br>`10`: Hub operates in high-speed mode. |
+| 28 | `VbusDebounced` | RO | 0 | `0`: VBUS is not detected. <br>`1`: VBUS is detected. |
+| Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
-#### 3.1.1 HUB status register bitfields <TBD>
+#### 3.1.2 HUB Link Power Management bitfields
 | Bit | Field | Access | Reset | Description |
 |---:|---|---|---|---|
-| 31 - 0 | Reserved | RO | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
+| 3 - 0 | `BESL_HW` | RO | 0 | BESL value from the last LPM token accepted with ACK (L1 entry). Tokens answered with NYET or STALL do not update this field. |
+| 7 - 4 | `BESL_SW` | RW | 0 | Time required by the USB hub subsystem to come out of LPM initiated suspend after receiving the host initiated LPM resume. |
+| Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
-#### 3.1.2 Hub register programming rules
+Note: The hub does not NYET an LPM token because hub or port status-change data is pending. It ACKs and enters L1 with the change unread. This is intentional: implementing that NYET would make the hub fail the USBCV Chapter 9 hub compliance test. See <https://github.com/chipsalliance/usb2/issues/163>.
 
-1. Firmware MUST clear `HUB_CONNECT` before changing `HUB_EN`.
-2. Firmware MUST program and validate the complete HUB RAM image before setting `HUB_EN`.
-3. Firmware MUST NOT modify HUB RAM while `HUB_EN = 1`.
-4. In hub mode, firmware MUST set `HUB_CONNECT` only after the hub register state and HUB RAM contents are valid.
+#### 3.1.3 UTMI+/ULPI PHY debug register bitfields
+| Bit | Field | Access | Reset | Description |
+|---:|---|---|---|---|
+| 7 - 0 | `PHY_ADDR` | RW | 0 | UTMI+ mode : Bits 3:0 are used to control VControl signal on Vendor Interface of UTMI+; ULPI mode : Bits 7:0 are used as the address when doing a register access over the ULPI interface. |
+| 15 - 8 | `PHY_WDATA` | RW | 0 | UTMI+ mode : Reserved. This field is not used. ULPI mode : This field is used for the write data when writing a value to a ULPI PHY register |
+| 23 - 16 | `PHY_RDATA` | RW | 0 | UTMI+ mode : Bits 7:0 contains the value returned by the VStatus signal on Vendor Interface of UTMI+. ULPI mode : Bits 7:0 are used for the read data when reading a value to a ULPI PHY register. |
+| 24 | `PHY_RW` | RW | 0 | UTMI+ mode : Reserved. This field is not used. ULPI mode : This bit indicates if a read or write operation must be done. `0` : Read operation; `1` : Write operation.  |
+| 25 | `PHY_ACCESS` | RW | 0 | Software writes this bit to one to start a read or write operation. HW clears the bit when the operation is finished. SW is not allowed to clear the bit.  |
+| 31 | `PHY_MODE` | RW | 0 | This bit indicates if the interface between the controller is UTMI+ or ULPI. `0` : UTMI+; `1` : ULPI. Static configuration; see 3.1.4. |
+| Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
+
+#### 3.1.4 Hub register programming rules
+
+1. Firmware MUST clear `HUB_DCON` before changing `HUB_EN`.
+2. Firmware MUST program and validate the complete HUB memory image before setting `HUB_EN`.
+3. Firmware MUST NOT modify hub descriptor/SETUP-match storage or `ptrSetupTable` while `HUB_EN = 1`; the HUB Control, HUB LPM, and PHY debug registers remain available for their documented control operations.
+4. In hub mode, firmware MUST set `HUB_DCON` only after the hub register state and HUB memory contents are valid.
 5. Firmware MUST configure each device-controller instance and its EP-list RAM before setting that instance's `DCON` bit.
-6. Clearing `HUB_CONNECT` disconnects the complete compound device. It MUST NOT be used for a Device 1-only reset or hitless update when Device 0 must remain available.
+6. Clearing `HUB_DCON` disconnects the complete compound device. It MUST NOT be used for a Device 1-only reset or hitless update when Device 0 must remain available.
+7. `PHY_MODE` is a static configuration. Firmware MUST program it once after reset, before it sets `HUB_DCON`, and MUST NOT change it after that.
 
-### 3.2 HUB RAM Programming Model
+### 3.2 HUB Descriptor Programming Model
 
-HUB_RAM is a dedicated memory region used to store USB hub configuration and descriptor data used by the RTL lookup logic. While the hub configuration is largely static in nature, storing it in RAM rather than implementing it as fixed hardware registers provides flexibility for firmware to program or update the configuration prior to USB enumeration. This design choice enables late binding of hub attributes and descriptors without requiring RTL changes, while maintaining a fixed operational configuration during normal runtime.
+HUB FF is a dedicated memory region used to store USB hub configuration and descriptor data used by the RTL lookup logic. While the hub configuration is largely static in nature, storing it in FF rather than implementing it as fixed hardware registers provides flexibility for firmware to program or update the configuration prior to USB enumeration. This design choice enables late binding of hub attributes and descriptors without requiring RTL changes, while maintaining a fixed operational configuration during normal runtime.
 
 #### 3.2.1 Capacity and access window
 
-The dedicated HUB RAM is 512 bytes and is mapped at hub RAM byte offsets `0x200` through `0x3FF`.
+The HUB FF size is set by the `C_HUB_FIFO_SIZE` parameter in 32-bit words; the default is 196 words (784 bytes). See [Combo Control AXI Interface](USB2_uArch_Description.md#combo-control-axi-interface) for the supported range. The HUB FF is mapped starting from hub register offset `0x000`. The reset values are pre-defined and guaranteed that the USB hub can pass USB compliance tests with these values.
 
 Firmware MUST observe the following rules:
 
-1. HUB RAM MUST be programmed before `HUB_EN` is set to `1`.
-2. HUB RAM MUST be treated as immutable while `HUB_EN = 1`; modifying it in that state has undefined behavior.
-3. The complete RAM image SHOULD be built in ordinary memory, validated, and then copied into HUB RAM while the hub is disabled.
+1. HUB FF MUST be programmed before `HUB_EN` is set to `1`.
+2. Hub descriptor and SETUP-match words MUST be treated as immutable while `HUB_EN = 1`; the HUB Control, HUB LPM, and PHY debug registers remain available for their documented control operations.
+3. The complete HUB FF image SHOULD be built in ordinary memory, validated, and then copied into HUB FF while the hub is disabled.
 4. Firmware SHOULD read back the programmed words before enabling the hub.
 5. The hub controller supports descriptors with a maximum length of 64 bytes.
-6. The first descriptor stored in HUB RAM is limited to 60 bytes. Storing the hub Device Descriptor first is recommended.
-7. The number of descriptors and request-match entries is configurable within the available 512-byte RAM. Note, software can include multiple 64-byte descriptor data structures in RAM. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
+6. The first descriptor stored in HUB FF is limited to 48 bytes. Storing the hub Device Descriptor first is recommended.
+7. The number of descriptors and request-match entries is configurable within the HUB FF size. Note, software can include multiple 64-byte descriptor data structures in memory. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
 
-> The offsets in the remainder of this section are HUB RAM-local offsets. If software accesses the RAM through the hub address window, it must add the HUB RAM aperture base offset of `0x200`.
+> The offsets in the remainder of this section are HUB FF-local offsets.
 
 #### 3.2.2 Logical organization
 
-HUB RAM contains three logical regions:
+HUB FF contains three logical regions:
 
 1. **Descriptor/response data region**: This region is divided in to 64 byte records. Each record can contain a descriptor or response data byte sequences returned during control-read transfers.
-    - Last four bytes of the first descriptor record shall be set to addres offset of the first SETUP-match entry.
 2. **SETUP-match region**: This region is divided in to 16 byte entries. HUB FSM uses these fixed-format entries to match requests and select a response or internal hub operation.
 
-Below table shows the recommended HUB_RAM layout:
+Below table shows the recommended HUB FF layout:
 | Byte Offset  | Length in bytes | Fieldname    | Description                                            |
 |---------|--------|--------------|--------------------------------------------------------|
-| 0x0000  | 60     | `Descriptor0`  | Contains first descriptor padded to 60 bytes. Recommended to place **Device descriptor** of the HUB. |
-| 0x003C  |  4     | `ptrSetupTable`| Pointer to the first SETUP-match entry. |
-| 0x0040  | 64     | `Descriptor1`  | Contains second descriptor padded to 64 bytes. Recommended to place **Configuration descriptor** containing *interface* and *endpoint* descriptors. |
-| 0x0080  | 64     | `Descriptor2`  | Contains second descriptor padded to 64 bytes. Recommended to place **HUB class descriptor**.|
-| 0x00C0  | 64     | `Descriptor3`  | Contains second descriptor padded to 64 bytes. Recommended to place **Device Qualifier descriptor**.|
-| 0x0100  | 64     | `Descriptor4`  | Contains second descriptor padded to 64 bytes. Recommended to place **Other Speed Configuration descriptor**.|
-| 0x0140  | 16     | SETUP-match 0| Contains first SETUP-match record. |
-| 0x0150  | 16     | SETUP-match 1| Contains SETUP-match record. |
-| 0x0160  | 16     | SETUP-match 2| Contains SETUP-match record. |
-| 0x0170  | 16     | SETUP-match 3| Contains SETUP-match record. |
-| 0x0180  | 16     | SETUP-match 4| Contains SETUP-match record. |
-| 0x0190  | 16     | SETUP-match 5| Contains SETUP-match record. |
-| 0x01A0  | 16     | SETUP-match 6| Contains SETUP-match record. |
-| 0x01B0  | 16     | SETUP-match 7| Contains SETUP-match record. |
-| 0x01C0  | 16     | SETUP-match 8| Contains SETUP-match record. |
-| 0x01D0  | 16     | SETUP-match 9| Contains SETUP-match record. |
-| 0x01E0  | 16     | SETUP-match 10| Contains SETUP-match record. |
-| 0x01F0  | 16     | SETUP-match 11| Contains SETUP-match record. |
-
+| 0x0000  | 48     | `Descriptor0`  | Contains first descriptor padded to 48 bytes. Recommended to place **Device descriptor** of the HUB. |
+| 0x0030  |  4     | `HUB Control register`| This contains the Hub Control register values. Must not be used for anything else |
+| 0x0034  |  4     | `HUB LPM Register`| This contains the Hub LPM register values. Must not be used for anything else |
+| 0x0038  |  4     | `ptrSetupTable`| Pointer to the first SETUP-match entry. |
+| 0x003C  |  4     | `UTMI+/ULPI PHY debug Register`| This contains the Hub UTMI+/ULPI PHY debug register. Must not be used for anything else |
+| 0x0040  | 64     | `Descriptor1`  | Contains second descriptor padded to 64 bytes. <br>Recommended to place **Configuration descriptor** containing *interface* and *endpoint* descriptors. |
+| 0x0080  | 64     | `Descriptor2`  | Contains third descriptor padded to 64 bytes. <br>Recommended to place **HUB class descriptor**.|
+| 0x00C0  | 64     | `Descriptor3`  | Contains fourth descriptor padded to 64 bytes. <br>Recommended to place **Device Qualifier descriptor**.|
+| 0x0100  | 64     | `Descriptor4`  | Contains fifth descriptor padded to 64 bytes. <br>Recommended to place **Other Speed Configuration descriptor**.|
+| 0x0140  | 64     | `Descriptor5`  | Contains sixt descriptor padded to 64 bytes. <br>Recommended to place **BOS descriptor**.|
+| 0x0180  | 16     | SETUP-match 0| Contains first SETUP-match record. <br>Recommended to place **GetDeviceDescriptor**.|
+| 0x0190  | 16     | SETUP-match 1| Contains second SETUP-match record. <br>Recommended to place **GetConfigurationDescriptor**.|
+| 0x01A0  | 16     | SETUP-match 2| Contains third SETUP-match record. <br>Recommended to place **SetAddress**.|
+| 0x01B0  | 16     | SETUP-match 3| Contains fourth SETUP-match record. <br>Recommended to place **SetConfiguration**.|
+| 0x01C0  | 16     | SETUP-match 4| Contains fifth SETUP-match record. <br>Recommended to place **SetDeviceFeature**.|
+| 0x01D0  | 16     | SETUP-match 5| Contains sixth SETUP-match record. <br>Recommended to place **SetEndpointFeature**.|
+| 0x01E0  | 16     | SETUP-match 6| Contains seventh SETUP-match record. <br>Recommended to place **SetInterface**.|
+| 0x01F0  | 16     | SETUP-match 7| Contains eight SETUP-match record. <br>Recommended to place **GetConfiguration**.|
+| 0x0200  | 16     | SETUP-match 8| Contains nineth SETUP-match record. <br>Recommended to place **GetInterface**.|
+| 0x0210  | 16     | SETUP-match 9| Contains tenth SETUP-match record. <br>Recommended to place **GetDeviceStatus**.|
+| 0x0220  | 16     | SETUP-match 10| Contains eleventh SETUP-match record. <br>Recommended to place **GetInterfaceStatus**.|
+| 0x0230  | 16     | SETUP-match 11| Contains twelfth SETUP-match record. <br>Recommended to place **GetEndpointStatus**.|
+| 0x0240  | 16     | SETUP-match 12| Contains tenth SETUP-match record. <br>Recommended to place **ClearDeviceFeature**.|
+| 0x0250  | 16     | SETUP-match 13| Contains eleventh SETUP-match record. <br>Recommended to place **ClearEndpointFeature**.|
+| 0x0260  | 16     | SETUP-match 14| Contains twelfth SETUP-match record. <br>Recommended to place **GetHubDescriptor**.|
+| 0x0270  | 16     | SETUP-match 15| Contains eleventh SETUP-match record. <br>Recommended to place **GetHubStatus**.|
+| 0x0280  | 16     | SETUP-match 16| Contains twelfth SETUP-match record. <br>Recommended to place **GetHubPortStatus**.|
+| 0x0290  | 16     | SETUP-match 17| Contains tenth SETUP-match record. <br>Recommended to place **ClearHubFeature**.|
+| 0x02A0  | 16     | SETUP-match 18| Contains eleventh SETUP-match record. <br>Recommended to place **ClearHubPortFeature**.|
+| 0x02B0  | 16     | SETUP-match 19| Contains twelfth SETUP-match record. <br>Recommended to place **SetHubFeature**.|
+| 0x02C0  | 16     | SETUP-match 20| Contains eleventh SETUP-match record. <br>Recommended to place **SetHubPortFeature**.|
+| 0x02D0  | 16     | SETUP-match 21| Contains twelfth SETUP-match record. <br>Recommended to place **GetDeviceQualifierDescriptor**.|
+| 0x02E0  | 16     | SETUP-match 22| Contains tenth SETUP-match record. <br>Recommended to place **GetOtherSpeedConfigurationDescriptor**.|
+| 0x02F0  | 16     | SETUP-match 23| Contains eleventh SETUP-match record. <br>Recommended to place **GetBOSDescriptor**.|
+| 0x0300  | 16     | SETUP-match 24| Contains twelfth SETUP-match record. <br>Recommended to place **SetandTestHubPortFeature**.|
 
 #### 3.2.3 Descriptor region 
 
 1. Descriptor and fixed response data MUST be stored before their associated request-match entries are activated. 
-    - The design supports HUB descriptors with a maximum length of 64 bytes. The maximum size of the first descriptor stored in the USB HUB RAM is limited to be 60 bytes. 
+    - The design supports HUB descriptors with a maximum length of 64 bytes. The maximum size of the first descriptor stored in the USB HUB FF is limited to be 48 bytes. 
     - It is recommended (but not required) that the descriptor stored in the first location is the DeviceDescriptor of the hub.
-    - The number of descriptors and requests that can be stored in the USB HUB RAM is configurable.
+    - The number of descriptors and requests that can be stored in the USB HUB FF is configurable.
 
-2. HUB RAM local offset `0x003C` MUST contain an address pointer to the first location immediately after all descriptor data.
-3. At the pointed-to location, firmware MUST store the link to the first SETUP-match entry.
-4. Every descriptor selected by a SETUP-match entry MUST fit completely within HUB RAM.
+2. HUB FF local byte offset `0x0038` MUST contain the 12-bit DWORD address of the first SETUP-match entry (`0x60` for the recommended byte offset `0x0180`).
+3. The first SETUP-match entry MUST begin directly at that address; no additional link word is stored there.
+4. Every descriptor selected by a SETUP-match entry MUST fit completely within HUB FF.
 5. Firmware MUST ensure that descriptor-response lengths do not exceed the stored object or the 64-byte descriptor limit.
 
 #### 3.2.4 SETUP-match region
@@ -430,7 +479,7 @@ If an entry does not match, the FSM advances to the next entry. The final entry 
 Firmware MUST:
 
 - provide an explicit final entry with `L = 1`;
-- prevent the search chain from pointing outside HUB RAM;
+- prevent the search chain from pointing outside HUB FF;
 - ensure masks do not accidentally match unsupported requests; and
 - order more-specific entries before broader masked entries when overlap is possible.
 
@@ -467,9 +516,12 @@ Each request-match entry contains 16 bytes:
 | GetEndpointStatus | `0x09` | Return hub endpoint-halt status. |
 | ClearDeviceFeature | `0x0A` | Clear Remote Wake. |
 | ClearEndpointFeature | `0x0B` | Clear endpoint halt. |
-| ClearPortFeature, class | `0x80` | Update downstream-port status for a class request. |
-| SetFeature, class | `0x81` | Update hub or downstream-port state for a class request. |
-| GetStatus, class | `0x82` | Return hub or downstream-port status. |
+| ClearPortFeature, class | `0x40` | Update downstream-port status for a class request. |
+| SetFeature, class | `0x41` | Update hub or downstream-port state for a class request. |
+| GetStatus, class | `0x42` | Return hub or downstream-port status. |
+| SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
+
+Note: SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
 
 Firmware MUST program only operations supported by the implemented hub FSM and the advertised hub descriptors.
 
@@ -479,7 +531,7 @@ Firmware MUST program only operations supported by the implemented hub FSM and t
 
 |Servicer | Encoding | Meaning |
 |---------|----------|---------|
-| HUB_RAM descriptor region | Bit 7 = `1` | Return descriptor/response data from HUB_RAM. |
+| HUB_FF descriptor region | Bit 7 = `1` | Return descriptor/response data from HUB_FF. |
 |                           | Bits `[6:0]`| Selects the descriptor data buffer: <br>`0` selects `Descriptor0`,<br>`2` selects `Descriptor2`, and so on. |
 | HUB_FSM Standard resp buffer| Bits `[7:6]` = `00` | Return dynamic response data generated by the RTL EP0 standard request handler. |
 |                             | Bits `[5:0]` | MUST be zero. |
@@ -490,7 +542,7 @@ Firmware MUST program only operations supported by the implemented hub FSM and t
 
 #### 3.2.6 Required hub descriptors
 
-The HUB RAM image for the two-port compound device SHOULD provide the descriptors required by the selected operating speed and advertised capability, including:
+The HUB FF image for the two-port compound device SHOULD provide the descriptors required by the selected operating speed and advertised capability, including:
 
 - Device Descriptor;
 - Configuration Descriptor, including the hub interface and interrupt IN endpoint;
@@ -500,40 +552,39 @@ The HUB RAM image for the two-port compound device SHOULD provide the descriptor
 
 The Hub Descriptor MUST remain consistent with the hardware topology. In particular, it must advertise two downstream ports and mark the embedded devices as non-removable when that is the implemented configuration.
 
-#### 3.2.7 HUB RAM construction and enable sequence
+#### 3.2.7 HUB FF construction and enable sequence
 
 Firmware SHALL use the following sequence:
 
 ```text
-1. Clear HUB_CONNECT.
+1. Clear HUB_DCON.
 2. Clear HUB_EN.
 3. Build the descriptor and fixed-response byte arrays.
-4. Place descriptor data in HUB RAM within size and boundary limits.
-5. Program HUB RAM[0x003C] with the pointer to the location after descriptor data.
-6. At that location, program the link to the first SETUP-match entry.
-7. Program all SETUP-match entries, masks, operation codes, response selectors, and lengths.
-8. Set L = 1 in the final entry.
-9. Validate that all pointers, selected buffers, lengths, and entries are within the 512-byte RAM.
-10. Read back and compare the HUB RAM image.
-11. Set HUB_EN = 1.
-12. Set HUB_CONNECT = 1 after VBUS and the remaining integration prerequisites are valid.
+4. Place descriptor data in HUB FF within size and boundary limits.
+5. Program HUB FF[0x0038] with the pointer to the location after descriptor data.
+6. Program all SETUP-match entries, masks, operation codes, response selectors, and lengths.
+7. Set L = 1 in the final entry.
+8. Validate that all pointers, selected buffers, lengths, and entries are within the size of HUB FF (i.e. 784 bytes using the default configuration).
+9. Read back and compare the descriptor/SETUP-match words and writable control fields, masking out hardware-updated fields such as Speed, VbusDebounced, BESL_HW, and PHY completion/read-data fields.
+10. Set HUB_EN = 1.
+11. Set HUB_DCON = 1 after VBUS and the remaining integration prerequisites are valid.
 ```
 
-If validation or readback fails, firmware MUST leave `HUB_EN = 0` and `HUB_CONNECT = 0` and report a boot error.
+If validation or readback fails, firmware MUST leave `HUB_EN = 0` and `HUB_DCON = 0` and report a boot error.
 
-#### 3.2.8 Updating HUB RAM after enable
+#### 3.2.8 Updating HUB FF after enable
 
 To update descriptors or request patterns after the hub has been enabled, firmware MUST:
 
 ```text
 1. Disconnect Device 0 and Device 1, or otherwise quiesce them as required by system policy.
-2. Clear HUB_CONNECT.
+2. Clear HUB_DCON.
 3. Clear HUB_EN.
 4. Confirm that the hub is inactive.
-5. Program and validate the replacement HUB RAM image.
+5. Program and validate the replacement  image.
 6. Set HUB_EN.
-7. Set HUB_CONNECT.
-8. Reconnect each ready downstream device by setting its DCON bit.
+7. Set HUB_DCON.
+8. Reconnect each ready downstream device by setting its DCON bit (for Device 0, together with DEV_EN; see 4.1).
 ```
 
 This operation causes host-visible disconnection and re-enumeration of the hub topology and SHOULD therefore be restricted to boot, explicit recovery, or controlled update flows.
@@ -563,13 +614,13 @@ This section gives an overview of the register set used to control the hardware 
 | 0x30 | USB Configuration | RO | Contains configuration values defined in Section 5. |
 | 0x34 | USB EP Toggle | RO | Debug register indicating the current data toggle value for each endpoint. |
 | 0x38 | Reserved | RO | Reserved. |
-| 0x3C | UTMI+/ULPI Debug | RW | Allows reading and writing registers in the attached USB PHY. |
+| 0x3C | Reserved | RO | Reserved. |
 
 ### 4.1 Per-device initialization
 
 For each device instance, the owning firmware MUST:
 
-1. Clear `DCON` and keep the device disconnected.
+1. Clear `DCON` and `DEV_EN` and keep the device disconnected.
 2. Mask interrupts and clear pending status.
 3. Program the Endpoint Command/Status List Start register to the instance's dedicated EP-list RAM.
 4. Initialize endpoint-zero OUT, SETUP storage, and endpoint-zero IN entries.
@@ -577,7 +628,13 @@ For each device instance, the owning firmware MUST:
 6. Set unused endpoints to Disabled.
 7. Initialize buffer ownership, byte counts, active state, stall state, and toggle state.
 8. Enable the required interrupts.
-9. Set `DCON` only after the complete register, EP-list, and buffer state is valid.
+9. Set `DCON` and `DEV_EN` only after the complete register, EP-list, and buffer state is valid.
+
+For USBD0, firmware MUST set `DCON` and `DEV_EN` together and clear them together, in the same write to the USB Device Command/Status Register. Firmware MUST NOT have `DCON = 1` while `DEV_EN = 0`.
+
+For Device 0 Streaming Boot, the MCU MUST also complete the descriptor and Recovery
+initialization in [OCP Recovery Programming](#ocp-recovery-programming) before
+connection.
 
 ### 4.2 Endpoint Control List (ECL)
 
@@ -666,6 +723,326 @@ EP0 SETUP Buffer Descriptor
 |30   | D | **Disabled.** <br>`0`: endpoint enabled. <br>`1`: endpoint disabled. Firmware can modify this bit only when `A = 0`. |
 |31   | A | **Active.** Enables the buffer. Hardware can use it to receive OUT data or transmit IN data. Firmware sets it to `1`; hardware clears it when a short packet is received, `NBytes` reaches zero, or the corresponding endpoint skip bit is set.|
 
+> **Isochronous OUT buffer length.** For an isochronous OUT endpoint, firmware MUST program the Generic EP Buffer descriptor `length` field to the maximum number of payload bytes the endpoint can receive in one frame (full speed) or microframe (high speed). This is the decoded byte count, not the raw `wMaxPacketSize` value: bits 12..11 of `wMaxPacketSize` encode additional transactions, not bytes (USB 2.0 Table 9-13).
+>
+> - Full speed, or high speed with `wMaxPacketSize[12:11] = 0`: program `length = wMaxPacketSize[10:0]`.
+> - High-speed high-bandwidth (`wMaxPacketSize[12:11] != 0`): program `length = (wMaxPacketSize[12:11] + 1) x 1024`, independent of `wMaxPacketSize[10:0]`. Hardware derives the transaction count from `length` and assumes each non-final transaction carries 1024 bytes, so this value can never be smaller than the bytes received in a packet.
+>
+> If `length` is smaller than a received packet, hardware reports `ERROR_OVERRUN` and returns a handshake on the isochronous transaction, which USB 2.0 section 8.5.5 forbids.
+
+<a name="ocp-recovery-programming"></a>
+
+### 4.3 OCP Recovery Programming
+
+This procedure applies to Device 0 EP0 in both hub and single-device mode.
+The Recovery Agent is the USB host. The MCU initializes the device and
+services notified legacy requests; Device 0 Recovery hardware services
+claimed OCP commands without an MCU handler for each command. Caliptra
+firmware consumes image batches and owns Recovery progress and activation.
+Hub, Device 1, non-EP0 traffic, and non-Recovery Device 0 requests retain
+their normal paths. For the hardware mechanism, see
+[DEV0 OCP Recovery](USB2_uArch_Description.md#dev0-ocp-recovery). For
+platform prerequisites, ownership, capability policy, and error handling, see
+the [Caliptra Subsystem Integration Specification](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSIntegrationSpecification.md#usb-recovery-bring-up-and-error-handling).
+The [command-level flow](https://github.com/chipsalliance/caliptra-ss/blob/main/docs/CaliptraSSUSBRecoveryDiagram.md)
+is a companion, not a replacement for the access and batching rules below.
+
+<a name="mcu-prepare-and-enumerate-device-0"></a>
+
+#### 4.3.1 MCU: prepare and enumerate Device 0
+
+1. Keep Device 0 disconnected while applying the controller initialization
+   in Section 4.1. Install the device and configuration descriptors and
+   exactly one Recovery interface and functional descriptor before connection.
+   The device descriptor uses zero device class, subclass, and protocol. The
+   Recovery interface has alternate setting zero, no endpoints other than
+   EP0, `bInterfaceClass=0xEF`, `bInterfaceSubClass=0x08`, and
+   `bInterfaceProtocol=0x01`. Firmware MUST set `bInterfaceNumber=0` for
+   this implementation; the host still discovers the interface number from
+   the descriptor. OCP Recovery v1.1 Sections 8.5.2 and 8.5.4 specify the
+   interface descriptor, including `iInterface` as the index of the string
+   "OCP Secure Firmware Recovery".
+2. Provide the 10-byte OCP Recovery functional descriptor in this order:
+   length `0x0A`, type `0x24`, subtype `0x01`, reserved byte `0x00`,
+   `wMaxWrTransferSize`, `wMaxRdTransferSize`, and `bcdOCPRecVersion`.
+   The last three fields are two-byte little-endian values. This
+   implementation advertises 64 bytes for each maximum and `0x0110` for
+   version 1.1 (OCP Recovery v1.1 Section 8.5.3).
+   The [validation `usb_get_config_descriptor()` example](https://github.com/chipsalliance/caliptra-ss/blob/main/src/integration/test_suites/libs/usb/usb_ocp_recovery.c)
+   provides these descriptors. It uses `iInterface=0` (no string), so it
+   does not demonstrate the string entry specified in Section 8.5.2.
+3. Apply the platform's capability and identity policy before connection.
+   Coordinate initial `PROT_CAP`, `DEVICE_ID`, and `DEVICE_STATUS` with
+   Caliptra firmware. If Caliptra is not ready, publish status pending until
+   it can supply the actual state. Advertise only actions the platform can
+   carry out and validate dependencies between capabilities. The host must
+   discover the live values rather than assume defaults.
+4. Initialize EP0 OUT, SETUP storage, EP0 IN, buffers, and interrupts as in
+   Sections 4.1 and 4.2. Connect Device 0 and service standard enumeration
+   through the legacy path. After reset, clear the device address and selected
+   configuration, reinitialize EP0, and let the host enumerate and select
+   the configuration.
+
+The Recovery path needs no per-command firmware enable when
+`CALIPTRA_CTRL.OCP_PATH_DISABLE` is clear. Setting this firmware-only
+fallback prevents new Recovery claims but is not a claim-abort request;
+OCP-shaped requests then reach the legacy path and a notified unsupported
+request must receive the normal STALL response. An OCP class request is
+serviceable after Device 0 is configured.
+
+<a name="mcu-service-only-notified-legacy-setup-requests"></a>
+
+#### 4.3.2 MCU: service only notified legacy SETUP requests
+
+Every real Device 0 EP0 SETUP can update the legacy SETUP buffer and
+`DEVCMDSTAT.SETUP`, including a SETUP claimed by Recovery hardware. Hardware
+suppresses the matching successful legacy interrupt for a claimed request.
+Therefore:
+
+1. Dispatch a legacy SETUP only from the corresponding EP0 OUT new-transfer
+   interrupt or preserved ISR-mailbox notification. Distinguish it from
+   DATA/STATUS completion and stale interrupt status. Do not treat the
+   `DEVCMDSTAT.SETUP` level alone as new work. If it is set without the
+   corresponding notification, do not dispatch, clear it, or rearm EP0
+   solely for that level; wait for a later notified legacy SETUP.
+2. For the current notified request, prepare its response payload and both
+   EP0 OUT and IN descriptors, including addresses, byte counts, ACTIVE and
+   STALL. Set an unused direction intentionally inactive or stalled as
+   appropriate. Preserve the SETUP descriptor and its buffer pointer at ECL
+   offset `0x04`; EP0 OUT and IN are at `0x00` and `0x08`. Follow the
+   ownership and skip rules in Section 4.2.
+3. Complete and order all preparation before the first write to
+   `DEVCMDSTAT` that clears its write-one-to-clear SETUP bit. A helper
+   read-modify-write can echo a set bit and release it before the validation
+   firmware's explicit `usb_clear_setup_bit()` call. Preserve the owning
+   controller's staged device-address shadow on every `DEVCMDSTAT` write or
+   read-modify-write: address reads return the
+   live address, not the staged address. Keep logging, sleeps, and other slow
+   work outside this time-critical preparation and release.
+
+A new SETUP supersedes the previous control transfer (USB 2.0 Section
+5.5.5); obsolete work is not a queue of requests to execute later. Discard
+obsolete work when replacement is detected and prepare the current response.
+The sticky SETUP bit is not a generation counter: another SETUP can overwrite
+the buffer while it remains set. Notification forwarding does not make two
+SRAM word reads atomic, detect every replacement, or cancel a handler already
+running. Firmware must not assume those guarantees. While SETUP is pending,
+the legacy DATA/STATUS path NAKs; a claimed Recovery response does not use
+legacy descriptors. Each later notified legacy request needs fresh preparation
+of both directions before release.
+
+<a name="recovery-agent-discover-and-transfer"></a>
+
+#### 4.3.3 Recovery Agent: discover and transfer
+
+1. Reset and enumerate Device 0, select its configuration, and discover the
+   Recovery interface number and transfer limits from its descriptors. Poll
+   `DEVICE_STATUS`, read `PROT_CAP` and `DEVICE_ID`, and proceed only when
+   the advertised capabilities and device state permit the intended action.
+   Check `RECOVERY_STATUS` and the image index for the current stage. In the
+   image-push flow, wait for Recovery mode and Awaiting recovery image
+   (`DEVICE_STATUS.DEV_STATUS=0x03`, `RECOVERY_STATUS` low nibble `0x1`).
+   Compare the device status field in byte 0, not the complete `DEVICE_STATUS`
+   response.
+2. Use one EP0 control transfer per OCP command (OCP Recovery v1.1 Section
+   8.5.1). Set `bmRequestType` to `0x21` for a Class/Interface write or
+   `0xA1` for a read, `bRequest=0x00` (`OCP_RECOVERY_TRANSFER`),
+   `wValue[7:0]` to the command ID, and
+   `wIndex[7:0]` to the discovered interface number; the upper bytes of
+   `wValue` and `wIndex` are zero. For reads set `wLength` to the advertised
+   `wMaxRdTransferSize`; for writes use the command payload length no larger
+   than `wMaxWrTransferSize`.
+3. Use `RECOVERY_CTRL` (`0x26`) to select a supported recovery code CMS and
+   memory-window image mode (`REC_IMG_SEL=0x01`), with activation `0x00`.
+   Program `INDIRECT_FIFO_CTRL` (`0x2D`) with the CMS, FIFO reset, and
+   complete `IMAGE_SIZE` in DWORDs. Read `INDIRECT_FIFO_STATUS` (`0x2E`)
+   and confirm a supported write-only recovery code region; record FIFO size
+   and maximum transfer size in DWORDs. An unsupported CMS reports an
+   unsupported region; selecting it does not itself guarantee a STALL or
+   isolation of subsequent writes.
+4. Send the image in `INDIRECT_FIFO_DATA` (`0x2F`) writes of 1 to 64 bytes, bounded
+   also by the advertised write limit, FIFO maximum transfer size, and
+   remaining image size. Use 64-byte writes for each full 256-byte batch and
+   a shorter final write if necessary. Only the final partial DWORD may
+   contain padding; exact byte length comes from the image format or the
+   higher-level contract. The programmed image size is in DWORDs.
+5. Finish each nonfinal batch before waiting for it to drain. For example,
+   252 bytes of a longer image do not publish a batch; a PING cannot force
+   publication. The device publishes a batch when the FIFO is full or the
+   nonempty final batch is complete. After publication, wait for the FIFO
+   to become empty before the next batch; follow USB retries for a NAKed
+   transfer. A partial drain does not admit the next batch. NAK/NYET from
+   capacity pressure is flow control, not a Recovery protocol error. After
+   replacement or reset, reconcile uncertain acceptance and image progress
+   before reissuing data rather than blindly replaying it.
+6. Track status and errors. When the complete image is waiting for activation,
+   `DEVICE_STATUS.DEV_STATUS` reports Recovery Pending (`0x04`). Request
+   activation with a `RECOVERY_CTRL` write containing the selected CMS and
+   image mode and `ACTIVATE_REC_IMG=0x0F`. Poll `DEVICE_STATUS` and
+   `RECOVERY_STATUS` for progress, success, failure, or another image stage.
+   In `RECOVERY_STATUS`, low nibble `0x2` means booting, `0x3` success, and
+   `0xC`, `0xD`, or `0xF` indicates failure. Awaiting recovery image
+   (`0x1`) with a new image index requests another stage. Repeat the transfer
+   for each required stage; stop on boot or fatal failure.
+
+Use FIFO `FULL` and `EMPTY`, not equality of read and write indices, to
+distinguish full from empty. All 64 DWORD entries are usable; see
+[USB-OCP-FIFO-001](USB2_uArch_Description.md#usb-ocp-fifo-001). A PING ACK
+applies to the length declared in the current SETUP, not permission to send
+more bytes; see [USB-PING-001](USB2_uArch_Description.md#usb-ping-001).
+These implementation-specific behaviors qualify OCP Recovery v1.1 Section
+8.2.5 and USB 2.0 Section 8.5.1 respectively.
+
+<a name="caliptra-firmware-drain-and-process-the-image"></a>
+
+#### 4.3.4 Caliptra firmware: drain and process the image
+
+1. Publish the firmware-owned `DEVICE_STATUS.DEV_STATUS`, recovery reason,
+   `RECOVERY_STATUS`, and applicable hardware status. Firmware also owns
+   progression of `DEVICE_STATUS.HEARTBEAT`; the register does not increment
+   autonomously. Coordinate updates to the initial capabilities and identity
+   with the MCU and platform policy.
+2. Poll `CLP_AXI_DMA_REG_STATUS0.PAYLOAD_AVAILABLE`, read and retain the
+   programmed `INDIRECT_FIFO_CTRL.IMAGE_SIZE`, and inspect FIFO status. The
+   DMA status reflects the selected recovery transport; platform selection
+   and USB sideband wiring are covered by the integration specification.
+   Drain each entire published batch using the DMA to read
+   `INDIRECT_FIFO_DATA` in DWORDs. Each accepted read pops one DWORD, and
+   the availability indication stays asserted until the FIFO is empty.
+   Repeat for later batches while accounting for total image progress.
+3. Receiving and draining the complete image can happen before activation.
+   Protect the received image against modification as required by the
+   platform and publish the appropriate progress or failure status.
+   Draining a batch is not an activation request.
+4. Wait for the host's `ACTIVATE_REC_IMG=0x0F` request by polling the selected
+   `CLP_AXI_DMA_REG_STATUS0.IMAGE_ACTIVATED` indication. It reflects the
+   stored request; it does not itself authenticate or activate an image.
+   After the request, process the complete image and perform the integrity,
+   authentication, anti-rollback, and placement checks required by platform
+   policy before launching it. Perform the platform activation or restart
+   through the immutable trust anchor as required by OCP Recovery v1.1
+   Section 7.6. Publish the result, then acknowledge the request through
+   DMA: write `0x0F` to the `ACTIVATE_REC_IMG` byte of `RECOVERY_CTRL` while
+   preserving `CMS` and `REC_IMG_SEL`. The firmware EXT write is bitwise
+   write-one-to-clear (W1C); writing zero leaves the request asserted.
+   Coordinate with host writes so the acknowledgment cannot consume a new
+   request or overwrite a new selection.
+
+<a name="errors-aborts-and-reset"></a>
+
+#### 4.3.5 Errors, aborts, and reset
+
+The host must handle all OCP-defined protocol errors. Use the command
+definitions in OCP Recovery v1.1 Sections 9.1 and 9.2 and the
+[Recovery architecture](USB2_uArch_Description.md#dev0-ocp-recovery) for
+error meanings and hardware behavior. Fixed-size writes require their exact
+command length. Reads can return fewer bytes than requested. An unsupported
+scalar parameter can commit all three writable command bytes before STATUS
+STALL, so firmware must not assume that STALL rolled back the write. A final
+byte-count mismatch can ACK DATA, commit no FIFO data, and STALL STATUS.
+Scalar legality, including `DEVICE_RESET` support, depends on the advertised
+capabilities.
+
+For `DEVICE_RESET.RESET_CTRL` and `RECOVERY_CTRL.ACTIVATE_REC_IMG` (OCP
+Recovery v1.1 Section 9.2), a USB host write replaces the request byte; an
+EXT write cannot set it. To acknowledge a handled `RESET_CTRL` request,
+write ones only for the bits to clear, keeping the desired `FORCED_RECOVERY`
+and `IF_CTRL` values in the same DWORD. To update ordinary RW fields without
+acknowledging a request, write zero in the W1C byte, not its readback value.
+`INDIRECT_FIFO_CTRL.RESET` is different: writing one through USB or EXT
+requests a FIFO reset and the field self-clears.
+
+`DEVICE_STATUS.PROT_ERROR` retains the first nonzero error, not a complete
+history or necessarily the most specific error. A completed host
+`DEVICE_STATUS` read returns and clears it; firmware AXI reads do not.
+Capture the value when polling. A successful replacement SETUP releases
+persistent protocol STALL but does not clear the latched error; a corrupt
+replacement does not release STALL. On STALL the host follows OCP Recovery
+v1.1 Section 8.5.5: attempt `CLEAR_FEATURE(ENDPOINT_HALT)`, then escalate
+to port or bus reset if necessary, and re-enumerate after reset.
+
+A replacement SETUP cancels an incomplete FIFO write, discards unaccepted
+packet staging, releases its reservation, and records
+`CALIPTRA_STATUS.BATCH_ABORTED`. Fully accepted DATA and its remaining drain
+into the FIFO survive replacement. Firmware may instead write one to
+`CALIPTRA_CTRL.OCP_CLAIM_ABORT` to release a retained claim and STALL; the
+request self-clears. This also discards pending staging or drain, including
+an accepted packet's unpublished remainder. DWORDs already committed to the
+FIFO survive claim abort. Reconcile retained data and image progress before
+deciding whether to resume or reset; do not assume an aborted batch is
+complete.
+
+Firmware may request GENERAL (`0xFF`) with a write-one to
+`CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL`, whether or not `BATCH_ABORTED`
+is set. An active FIFO DATA reservation blocks admission; the request
+self-clears even when blocked and is not replayed. A successful register
+write or self-clear is not confirmation. Read `DEVICE_STATUS.PROT_ERROR`
+through AXI to check publication and retry later if appropriate, accounting
+for an existing first error, a concurrent host clear, and concurrent USB
+error publication. A pre-existing `0xFF` does not prove that the new request
+was admitted. An accepted GENERAL request also causes persistent STALL if a
+Device 0 OCP claim is active. The
+[Recovery architecture](USB2_uArch_Description.md#dev0-ocp-recovery) describes
+error arbitration and publication timing.
+When writing either `CALIPTRA_CTRL` request, preserve `OCP_PATH_DISABLE` and
+do not inadvertently write one to the other request bit.
+
+An explicit `INDIRECT_FIFO_CTRL.RESET` flushes FIFO contents, indices, image
+progress, notification, and status snapshot; it clears `BATCH_ABORTED`, sets
+`CALIPTRA_STATUS.REGION_RESET`, and self-clears. Firmware clears
+`REGION_RESET` by writing one to that status bit; this acknowledgment does
+not reset the FIFO. A simultaneous new region reset wins the clear. USB bus
+reset, Device 0 port reset, or disconnect clears Recovery-local state and
+FIFO contents but preserves `BATCH_ABORTED` and `REGION_RESET` history.
+After reconnection, the host must perform USB bus reset before new endpoint
+traffic, then enumerate again. Core reset also clears the history.
+
+<a name="axi-access-and-diagnostics"></a>
+
+#### 4.3.6 AXI access and diagnostics
+
+Use the [generated register reference](https://chipsalliance.github.io/caliptra-ss/main/regs/?p=)
+and platform address map for field definitions and addresses. Firmware
+EXT/AXI accesses must be DWORD-aligned 32-bit transactions. Firmware must
+not rely on `WSTRB` or partial-byte writes to preserve other fields; supply
+the intended full DWORD. See the
+[Combo Control AXI Interface](USB2_uArch_Description.md#combo-control-axi-interface)
+for the address map and access restrictions.
+Some FIFO accesses wait while a USB command or reservation owns the FIFO;
+DATA reads also wait for a published batch. Use bounded timeouts and do not
+interpret a delayed access as an empty read.
+
+A host `INDIRECT_FIFO_STATUS` command uses a coherent response snapshot.
+Separate AXI reads of `INDIRECT_FIFO_STATUS_0` through `_4` are live,
+independent samples, not one atomic multiword snapshot. Interpret changes
+accordingly. Host and AXI `DEVICE_STATUS` reads have the different
+`PROT_ERROR` clear behavior described above.
+
+`CALIPTRA_STATUS` and `CALIPTRA_SETUP_DEBUG` are firmware-only diagnostics,
+not OCP host commands. Reads are non-destructive. `REGION_RESET` is the
+write-one-clear exception described above; the other status fields and
+SETUP debug fields are read-only. Sticky `OVERFLOW` records a genuine FIFO-full
+overflow drop during an incomplete image; sticky `IMAGE_DONE` records that the
+pushed DWORD count reached the programmed image size, not that firmware
+drained or authenticated it. `BATCH_ABORTED` is sticky cancellation history,
+not a GENERAL prerequisite or a complete record of committed data.
+
+`CALIPTRA_SETUP_DEBUG.GENERATION` advances modulo 4096 for each accepted
+complete, successful eight-byte Device 0 EP0 SETUP, including both owners,
+accepted retries, and commands that later STALL. Invalid or incomplete
+SETUPs and DATA/STATUS packets do not advance it. `OWNER_OCP` updates
+atomically with that generation and describes the newly accepted
+classification, not the previous retained owner. Both clear on core reset,
+USB bus reset, Device 0 port reset, or disconnect; claim abort, protocol error,
+path-disable writes, and unrelated Hub/Device 1 activity do not reset them.
+`CALIPTRA_STATUS.POST_SYNC_ARB_STATE` is the live registered arbiter state;
+its encoding is described in the
+[Recovery architecture](USB2_uArch_Description.md#dev0-ocp-recovery). It is
+not atomic with the SETUP debug word. Neither diagnostic certifies
+SETUP SRAM validity or coherency, firmware readiness, or permission to
+dispatch; the mirrored SRAM write can finish later. They do not replace the
+notification-qualified procedure above.
+
 ## 5. USB Bus Reset and SetConfiguration
 
 On USB bus reset, each device owner MUST:
@@ -674,6 +1051,9 @@ On USB bus reset, each device owner MUST:
 2. set `Disabled = 1` for all generic endpoints;
 3. reinitialize endpoint-zero state; and
 4. leave generic endpoints disabled until the host selects a configuration.
+
+For Device 0 Streaming Boot, also follow the reset, history, and reconnect rules in
+[OCP Recovery Programming](#ocp-recovery-programming).
 
 When a non-zero SetConfiguration value is accepted, firmware MUST:
 
@@ -686,13 +1066,17 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 1. Hub and device interrupt status MUST be cleared using the access semantics defined by their register specifications.
 2. All polling loops MUST have bounded timeouts.
 3. A per-device error SHOULD be recovered by disconnecting and resetting only that device.
-4. A hub or PHY failure MAY require `HUB_CONNECT = 0` and complete re-enumeration.
-5. Firmware MUST leave the hub disconnected if HUB RAM validation fails.
+4. A hub or PHY failure MAY require `HUB_DCON = 0` and complete re-enumeration.
+5. Firmware MUST leave the hub disconnected if  validation fails.
+
+Device 0 Streaming Boot protocol errors and firmware-originated error requests use
+the procedures in [OCP Recovery Programming](#ocp-recovery-programming);
+endpoint interrupt status is not a substitute for Recovery status.
 
 ## 7. Memory Safety and Security
 
-1. Only authorized masters may write the hub register, HUB RAM, device register banks, EP lists, and data buffers.
-2. HUB RAM MUST be immutable while `HUB_EN = 1`.
+1. Only authorized masters may write the hub registers, hub descriptor/SETUP-match storage, device register banks, EP lists, and data buffers.
+2. Hub descriptor and SETUP-match contents MUST be immutable while `HUB_EN = 1`.
 3. Device 0 and Device 1 EP lists and data buffers MUST occupy non-overlapping protected regions.
 4. Reset or disconnect of a device MUST prevent further DMA or endpoint-engine access to memory whose ownership has been revoked.
 6. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
@@ -705,14 +1089,14 @@ Verification SHALL include:
 
 1. hub-bypass mode with USBDC0 directly connected;
 2. hub mode with both embedded devices enumerated;
-3. HUB RAM readback before enable;
-4. attempted HUB RAM write while `HUB_EN = 1`;
+3. HUB FF descriptor and SETUP-match readback before enable;
+4. attempted descriptor or SETUP-match write while `HUB_EN = 1` and `HUB_DCON = 1`, which hardware must ignore;
 5. exact and masked SETUP-match cases;
 6. no-match traversal ending at `L = 1`;
 7. malformed pointer, response-buffer, and length cases;
 8. each supported Request encoding;
 9. USBDC1 reset and reconnect while USBDC0 remains operational;
-10. clearing `HUB_CONNECT` and re-enumerating the whole topology;
+10. clearing `HUB_DCON` and re-enumerating the whole topology;
 11. USB bus reset followed by endpoint disable and EP0 recovery;
 12. SetConfiguration enabling only the selected endpoints; and
 13. attempted cross-access between USBDC0 and USBDC1 RAM regions.
@@ -721,18 +1105,14 @@ Verification SHALL include:
 
 | ID | Open item |
 |---|---|
-| USB2-PRG-001 | Confirm final SoC address map for the hub register, USBDC0 registers, USBDC1 registers, HUB RAM, and both EP-list/data-buffer RAM regions. |
-| USB2-PRG-002 | Confirm the exact pointer width and units used by HUB RAM offset `0x000F` or `0x003C`and the SETUP-match link. |
-| USB2-PRG-003 | Confirm the final binary layout and alignment of each SETUP-match entry. Add |
-| USB2-PRG-004 | Confirm whether hardware blocks or ignores writes to HUB RAM while `HUB_EN = 1`; software must treat such writes as prohibited regardless. |
-| USB2-PRG-005 | Confirm the final descriptor set, VID/PID, strings, power attributes, interrupt endpoint interval, and speed-dependent values. |
-| USB2-PRG-006 | Confirm the mechanism available to MCU firmware or reset control to force Device 1 `DCON = 0` during unexpected SoC failure. |
-| USB2-PRG-007 | Confirm USB 2.0 LPM L1 support and the associated hub/device descriptor and programming requirements. |
+| USB2-PRG-001 | Confirm the mechanism available to MCU firmware or reset control to force Device 1 `DCON = 0` during unexpected SoC failure. |
 
 ## 14. References
 
 1. *Universal Serial Bus Specification, Revision 2.0*.
-2. *USB 2.0 Link Power Management Addendum*, if LPM L1 is implemented.
+2. *USB 2.0 Link Power Management Addendum*.
 3. *NXP USB2.0 HS/FS/LS USB Device and Host IP Integration Guide*.
 4. Caliptra Subsystem Hardware Specification.
 5. Caliptra Subsystem Integration Specification.
+6. *OCP Secure Firmware Recovery Specification, Version 1.1*, Sections 8.2.5,
+   8.5.1-8.5.5, 9.1, and 9.2.

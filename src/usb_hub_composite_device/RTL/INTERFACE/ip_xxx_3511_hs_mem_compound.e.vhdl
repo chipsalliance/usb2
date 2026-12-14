@@ -215,8 +215,8 @@ entity ip_xxx_3511_hs_mem_compound is
 
       
        -- core testability
-       async_disable       : in  std_logic;
-       testmode            : in    std_logic; -- To be connected by integrator to a tcb test mode pin.
+       scan_mode           : in  std_logic; -- Scan mode: selects the unsynchronized system reset for the PIE and disables selected asynchronous clock-control paths.
+       scan_pie_clk_sel    : in  std_logic; -- PIE clock select in scan mode (0: UTMI clock, 1: ULPI clock).
        usb_dma_dword_selection : out std_logic_vector(1 downto 0);
        usb_dma_write_access : out std_logic
       );

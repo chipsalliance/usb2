@@ -627,6 +627,7 @@ signal ulpi_txready: std_logic;
 signal ulpi_rxerror_r : std_logic;
 signal ulpi_linestate_r : std_logic_vector(1 downto 0);
 signal ulpi_linestate_cmd : std_logic_vector(1 downto 0);
+signal ulpi_linestate_lpm : std_logic_vector(1 downto 0);
 signal ulpi_opmode_r : std_logic_vector(1 downto 0);
 signal ulpi_xcvrselect_r : std_logic;
 signal ulpi_termselect_r : std_logic;
@@ -1077,6 +1078,13 @@ ulpi_nxt_int <= ulpi_nxt when  ULPI_SUPPORT and phy_mode = '1'
 ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
             ulpi_stp_async;
 
+-- Low-power STP leg from registered state only: no combinational path from NXT, the packet
+-- FSM or hclk inputs to the pin. In EXIT_LOW_POWER STP holds until the first clock edge that
+-- samples DIR low (same cycle the next-state decode dropped it).
+ulpi_stp_async <= ulpi_pwrctrl_wakeup or ulpi_wakeup_sync when ulpi_oper_state_r = ULPI_OPER_LOW_POWER else
+                  not ((not ulpi_dir_r) and ulpi_dir_r_s) when ulpi_oper_state_r = ULPI_OPER_EXIT_LOW_POWER else
+                  '0';
+
 -- UTMI/ULPI signals that are driven combinatorially
 utmi_ulpi_out_comb_proc: process (suspendm_nxt,ulpi_oper_state_r,reset_n,phy_mode,ulpi_dir_r)
 
@@ -1308,23 +1316,22 @@ begin
             end if;
 
          when BUS_EVENT_WF_SUSPEND_OR_RST => -- TO BE CHECKED: what if a K is detected or linestate is not stable ?
-            if timer_bus_event = T_TWTRSTHS and ls_dbc = LINESTATE_SE0 then -- RESET detected > 2.5 us
+            if timer_bus_event >= T_TWTRSTHS and ls_dbc = LINESTATE_SE0 then -- RESET detected > 2.5 us
                bus_event_state_nxt <= BUS_EVENT_RESET;
                clear_timer_bus_event <= '1';
                set_dev_fs <= '1'; -- back to FS mode
                init_linestate_dbc <= '1';
-            elsif timer_bus_event = T_TWTRSTHS and ls_dbc = LINESTATE_J then -- SUSPEND detected > 2.5 us
+            elsif timer_bus_event >= T_TWTRSTHS and ls_dbc = LINESTATE_J then -- SUSPEND detected > 2.5 us
                bus_event_state_nxt <= BUS_EVENT_WF_SUSPEND;
                clear_timer_bus_event <= '1';
                init_linestate_dbc <= '1';
-            elsif timer_bus_event = T_TWTRSTHS and ls_dbc = LINESTATE_K then -- Host is already driving USB resume signal
+            elsif timer_bus_event >= T_TWTRSTHS and ls_dbc = LINESTATE_K then -- Host is already driving USB resume signal
 -- BVE : the line below was part of the IP used in LPC55s69
 --       This was creating a bug when the host does not wait 3.072 milliseconds before sending resume
 --       USB2 spec states that host can generate USB resume at any moment.
 --               bus_event_state_nxt <= BUS_EVENT_FS_IDLE;
                bus_event_state_nxt <= BUS_EVENT_HOST_RESUME;
                clear_timer_bus_event <= '1';
-               set_dev_fs <= '1'; -- back to FS mode
                init_linestate_dbc <= '1';
             end if;
 
@@ -4519,6 +4526,7 @@ ulpi_rxerror_cmd <= '1' when ulpi_rxdata_r(5 downto 4)= "11"  else '0';
 ulpi_linestate_cmd  <= ulpi_rxdata_r(1 downto 0);
 ulpi_vbusvalid_cmd  <= '1' when ulpi_rxdata_r(3) = '1' else '0';
 
+ulpi_linestate_lpm  <= ulpi_rxdata_r(1 downto 0); -- ULPI 1.1 Table 15: LineState on data(1:0) in Low Power Mode
 
 set_ulpi_tx_nopid_req <= '1' when (bus_event_state_r = BUS_EVENT_RESET and      -- NOPID TX CMD
                           bus_event_state_nxt = BUS_EVENT_HS_DET_HSK_1) -- HS detection handshake: -- peripheral will drive chirp K
@@ -4873,12 +4881,11 @@ begin
 end process ulpi_oper_fsm_clk_proc;
 
 -- main FSM
-ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt,ulpi_pwrctrl_wakeup)
+ulpi_oper_decod_nxt_comb_proc: process (ulpi_oper_state_nxt,ulpi_reg_tx_addr,ulpi_tx_data_wr,txdata_nxt)
 
 begin
 -- default values
    ulpi_txdata_nxt_i <= (others => '0');
-   ulpi_stp_async <= '0';
    case ulpi_oper_state_nxt is
    when ULPI_OPER_RESET_PWR_INIT =>
 
@@ -4931,10 +4938,8 @@ begin
    when ULPI_OPER_PKT_TX_END =>
 
    when ULPI_OPER_LOW_POWER =>
-     ulpi_stp_async <= ulpi_pwrctrl_wakeup;
 
    when ULPI_OPER_EXIT_LOW_POWER =>
-      ulpi_stp_async <= '1'; --Keep ulpi_stp asserted until ulpi_dir is deasserted
 
    when others =>
       ulpi_txdata_nxt_i <= (others => '0') ;
@@ -4985,6 +4990,12 @@ begin
          ulpi_rxactive_r <= '1';
       elsif ulpi_dir_r = '0' and ulpi_dir_r_s = '1' then   -- falling edge of ulpi_dir_r
          ulpi_rxactive_r <= '0';
+      end if;
+      -- ULPI 1.1 3.9.1: in Low Power Mode the PHY drives LineState on data(1:0).
+      -- Track it so a bus state that started in Low Power Mode (Resume K or reset SE0)
+      -- carries into Synchronous Mode; the PHY sends no RX CMD for it (ULPI 1.1 Figure 38).
+      if ulpi_async_mode_r = '1' and ulpi_dir_r = '1' and ulpi_turnaround = '0' then
+         ulpi_linestate_r <= ulpi_linestate_lpm;
       end if;
       if set_ulpi_req_txcmd_fct_ctrl_reset = '1' then
          ulpi_req_txcmd_fct_ctrl_reset_r <= '1';
