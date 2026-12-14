@@ -332,24 +332,24 @@ begin
           ep_clear_stall(C_EPCONFIG_LINK(device)(var_offset)) <= '1';
           
         when C_STD_REQ_SET_FEATURE_DEV =>
-          if setup_bytes(device)(16) = '1' then
-            set_remote_wake_enabled <= '1';
-          end if;
           -- test mode is only valid for Hub command (reason : compound device with non removal nor accessible ports)
-          if setup_bytes(device)(17 downto 16) = "11" then
-            -- not allowed should stall
-            ep0_in_stall  <= '1';
-          elsif setup_bytes(device)(17 downto 16) = "10" and device = 0 then
+          -- USB 2.0 9.4.9/Table 9-6: only DEVICE_REMOTE_WAKEUP (1) and TEST_MODE (2) exist for a device; stall others
+          if setup_bytes(device)(31 downto 16) = X"0001" then
+            set_remote_wake_enabled <= '1';
+          elsif setup_bytes(device)(31 downto 16) /= X"0002" and device = 0 then
             -- stall if test selector is not valid..
-            if unsigned(setup_bytes(device)(47 downto 40)) > 5 then 
+            if unsigned(setup_bytes(device)(47 downto 40)) > 5 or unsigned(setup_bytes(device)(47 downto 40)) = 0 then 
               ep0_in_stall  <= '1';
             else
               set_usb_phy_test_mode <= '1';
-            end if; 
+            end if;
+          else
+            -- not allowed should stall
+            ep0_in_stall  <= '1';
           end if;
 
         when C_STD_REQ_SET_FEATURE_EP =>
-          -- TODO : how to generate a stall on an endpoint that is disabled and which cannot be masked by SETUP_MASK bits ???
+          -- How to generate a stall on an endpoint that is disabled and which cannot be masked by SETUP_MASK bits ???
           ep_set_stall(C_EPCONFIG_LINK(device)(var_offset)) <= '1';
         
 --        when C_STD_REQ_SET_INTERFACE =>
