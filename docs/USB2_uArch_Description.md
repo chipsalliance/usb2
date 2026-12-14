@@ -4598,6 +4598,12 @@ toggles. This request is for debug use. SET_FEATURE(PORT_RESET) resets the
 device and enables the port. See
 <https://github.com/chipsalliance/usb2/issues/186>.
 
+SET_FEATURE(PORT_SUSPEND) sets the selected port suspend state and the
+`DSUS` status of the device on that port. The Hub does not block
+downstream traffic to a suspended port. The device continues to receive
+and answer packets addressed to it. See
+<https://github.com/chipsalliance/usb2/issues/182>.
+
 ## Hub Class Read Requests
 
 For Hub or Port status reads, `usb_app_hw_hub_1` constructs:
