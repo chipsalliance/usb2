@@ -4440,6 +4440,13 @@ For a descriptor larger than one maximum-size packet, the endpoint remains
 active and the same context and payload-read sequence repeats for each
 subsequent IN token.
 
+If a Hub descriptor response is exactly 64 bytes and `wLength` is more than
+64, the Hub sends one 64-byte packet. The Hub then STALLs the next IN. It
+does not send a zero-length packet. A response of 63 bytes or fewer ends with a
+short packet. A 64-byte Hub descriptor needs a hardware change that sends
+the zero-length packet. See
+<https://github.com/chipsalliance/usb2/issues/176>.
+
 The operational ownership during the descriptor data stage is:
 
 ```text

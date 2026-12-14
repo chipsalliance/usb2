@@ -399,7 +399,7 @@ Firmware MUST observe the following rules:
 2. Hub descriptor and SETUP-match words MUST be treated as immutable while `HUB_EN = 1`; the HUB Control, HUB LPM, and PHY debug registers remain available for their documented control operations.
 3. The complete HUB FF image SHOULD be built in ordinary memory, validated, and then copied into HUB FF while the hub is disabled.
 4. Firmware SHOULD read back the programmed words before enabling the hub.
-5. The hub controller supports descriptors with a maximum length of 64 bytes.
+5. The hub controller supports descriptors with a maximum length of 64 bytes. Each hub descriptor response (`DataPhase_Length`) MUST be 63 bytes or shorter; see [Descriptor Data Read](USB2_uArch_Description.md#descriptor-data-read).
 6. The first descriptor stored in HUB FF is limited to 48 bytes. Storing the hub Device Descriptor first is recommended.
 7. The number of descriptors and request-match entries is configurable within the HUB FF size. Note, software can include multiple 64-byte descriptor data structures in memory. The value programmed into the `ptrSetupTable` field determines the boundary between the descriptor array and the SETUP-match entry array. Descriptors are located before this address, while the SETUP-match entries begin at this address.
 
