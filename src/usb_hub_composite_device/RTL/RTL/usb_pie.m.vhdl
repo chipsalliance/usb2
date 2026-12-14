@@ -2942,7 +2942,9 @@ begin
                      else
                         timer_packet_handling_nxt <= INTER_PACKET_DELAY_HS-1;
                         reload_timer_packet_handling_nxt <= '1';
-                        if unsigned(epinfo_nbytes) <= packetsize and epinfo_setup_r ='0' and epinfo_maxpacket(1) ='0' then
+                        if unsigned(epinfo_nbytes) <= packetsize and epinfo_setup_r      = '0'
+                                                                 and epinfo_maxpacket(1) = '0'
+                                                                 and toggle_mismatch_r   = '0' then
                         -- if unsigned(epinfo_nbytes) = packetsize is equivalent to < or = max packet size,
                         -- epinfo_maxpacket(1) ='0' means neither iso neither HS Interrupt
                            packet_handling_state_nxt <= USB_PROT_OUT_WF_TX_NYET_HANDSHAKE;
