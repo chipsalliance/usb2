@@ -114,7 +114,10 @@ begin
       ep0_class_stall <= '0';
       if ep0_setupdone = '1' then
         case ep0_request is
-          when C_CLASS_REQ_CLEAR_FEATURE =>
+          when C_CLASS_REQ_CLEAR_FEATURE_HUB =>
+            null;
+            
+          when C_CLASS_REQ_CLEAR_FEATURE_PORT =>
             if to_integer(unsigned(ep0_clear_port)) > C_HUB_NB_PORTS then
               ep0_class_stall <= '1';
             elsif to_integer(unsigned(ep0_clear_port)) /= 0 then  --ClearPortFeature
@@ -140,16 +143,23 @@ begin
                 when others =>
                   ep0_class_stall <= '1'; --Set STALL as request is not supported
               end case;
-            else --ClearHubFeature
-              null;
+            else
+              ep0_class_stall <= '1';
             end if;
     
-          when C_CLASS_REQ_GET_STATUS =>
-            if to_integer(unsigned(ep0_windex(15 downto 0))) > C_HUB_NB_PORTS then
+          when C_CLASS_REQ_GET_STATUS_HUB =>
+            null;
+            
+          when C_CLASS_REQ_GET_STATUS_PORT =>
+            if (to_integer(unsigned(ep0_windex(15 downto 0))) > C_HUB_NB_PORTS) or
+               (to_integer(unsigned(ep0_windex(15 downto 0))) = 0) then
               ep0_class_stall <= '1';
              end if;
     
-          when C_CLASS_REQ_SET_FEATURE =>
+          when C_CLASS_REQ_SET_FEATURE_HUB =>
+            null;
+             
+          when C_CLASS_REQ_SET_FEATURE_PORT =>
             if to_integer(unsigned(ep0_windex(7 downto 0))) > C_HUB_NB_PORTS then --Port number is located in bits 7..0 of wIndex
               ep0_class_stall <= '1';
             elsif to_integer(unsigned(ep0_windex(7 downto 0))) /= 0 then --SetPortFeature
@@ -173,9 +183,9 @@ begin
                 when others =>
                   ep0_class_stall <= '1'; --Set STALL as request is not supported
               end case;
-            else --SetHubFeature
-              null;
-          end if;
+            else
+              ep0_class_stall <= '1';
+            end if;
           
           when C_CLASS_REQ_SET_AND_TEST =>
             if (to_integer(unsigned(ep0_windex(3 downto 0))) = 0)              or
@@ -225,7 +235,10 @@ begin
     
       if ep0_setupdone = '1' then
         case ep0_request is
-          when C_CLASS_REQ_CLEAR_FEATURE =>
+          when C_CLASS_REQ_CLEAR_FEATURE_HUB =>
+            null; --C_HUB_LOCAL_POWER and C_HUB_OVER_CURRENT
+            
+          when C_CLASS_REQ_CLEAR_FEATURE_PORT =>
             if to_integer(unsigned(ep0_clear_port)) > C_HUB_NB_PORTS then
               null; -- A stall will be returned upon this request
             elsif to_integer(unsigned(ep0_clear_port)) /= 0 then  --ClearPortFeature
@@ -268,12 +281,20 @@ begin
               end case;
             end if;
     
-          when C_CLASS_REQ_GET_STATUS =>
-            if to_integer(unsigned(ep0_windex(15 downto 0))) <= C_HUB_NB_PORTS then --GetHubStatus / GetPortStatus
+          when C_CLASS_REQ_GET_STATUS_HUB =>
+            if to_integer(unsigned(ep0_windex(15 downto 0))) = 0 then --GetHubStatus
+              data_index <= to_integer(unsigned(ep0_windex));
+            end if;
+
+          when C_CLASS_REQ_GET_STATUS_PORT =>
+            if to_integer(unsigned(ep0_windex(15 downto 0))) <= C_HUB_NB_PORTS then --GetPortStatus
               data_index <= to_integer(unsigned(ep0_windex));
             end if;
     
-          when C_CLASS_REQ_SET_FEATURE =>
+          when C_CLASS_REQ_SET_FEATURE_HUB =>
+            null; --C_HUB_LOCAL_POWER and C_HUB_OVER_CURRENT
+            
+          when C_CLASS_REQ_SET_FEATURE_PORT =>
             if to_integer(unsigned(ep0_windex(7 downto 0))) > C_HUB_NB_PORTS then --Port number is located in bits 7..0 of wIndex
               null; -- A stall will be returned upon this request
             elsif to_integer(unsigned(ep0_windex(7 downto 0))) /= 0 then --SetPortFeature
