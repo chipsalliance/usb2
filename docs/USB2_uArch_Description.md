@@ -166,6 +166,12 @@ Within the Compound core, usb_axi_aclk is connected to hclk. A dedicated
 clock-domain bridge transfers control, status, event, context, and payload 
 information between the system-side and USB protocol domains.
 
+The Hub, DEV0, and DEV1 do not support LPM L1 (Sleep) or remote wakeup from
+L2 (USB Suspend). Host-initiated resume from L2 is supported. The LPM and
+remote-wake controls in this document show hardware behavior only. For the
+firmware settings, see
+[Programmers Guide scope](USB2_Programmers_Guide.md#1-scope).
+
 ### Functional Architecture
 
 The following diagram provides a simplified functional view of the USB
@@ -1051,6 +1057,11 @@ resources through the Hub function path.
 The endpoint data manager also updates endpoint state after a transfer,
 including active state, byte count, toggle-related state, interrupt state,
 buffer selection, and skip state.
+
+For a generic endpoint (`T = 0`), a buffer descriptor with `TR = 1` and
+`TV = 0` sets the toggle to DATA0. With `TR = 1` and `TV = 1`, a generic IN
+endpoint sends DATA1, but the toggle does not advance after the ACK. EP0 is
+not affected. See <https://github.com/chipsalliance/usb2/issues/168>.
 
 ---
 
@@ -2426,7 +2437,7 @@ The Hub contains 3 register to control the operation of the hub and the UTMI/ULP
 It can control the following functions :
 - Enable or bypass the hub function
 - Control connect/disconnect of the hub
-- Program the LPM L1 support on the hub
+- Program the LPM L1 support on the hub (L1 is not supported; keep it disabled)
 - Control the PHY mode and access the registers inside the ULPI or UTMI PHY
 
 The register is accessed through `usb_ahb_slave_0` and the internal
@@ -4199,6 +4210,12 @@ USB_self_powered
 Original wValue and wIndex fields
 ```
 
+The handler does not use the Hub configuration state to decode standard
+requests. In the Address state, the Hub completes `GET_STATUS` for
+interface 0 and endpoint `81h`. It also completes `SET_FEATURE` and
+`CLEAR_FEATURE` (ENDPOINT_HALT) for endpoint `81h`. See
+<https://github.com/chipsalliance/usb2/issues/185>.
+
 ## State-Changing Standard Requests
 
 For state-changing standard requests, the handler generates the corresponding
@@ -4429,6 +4446,13 @@ For a descriptor larger than one maximum-size packet, the endpoint remains
 active and the same context and payload-read sequence repeats for each
 subsequent IN token.
 
+If a Hub descriptor response is exactly 64 bytes and `wLength` is more than
+64, the Hub sends one 64-byte packet. The Hub then STALLs the next IN. It
+does not send a zero-length packet. A response of 63 bytes or fewer ends with a
+short packet. A 64-byte Hub descriptor needs a hardware change that sends
+the zero-length packet. See
+<https://github.com/chipsalliance/usb2/issues/176>.
+
 The operational ownership during the descriptor data stage is:
 
 ```text
@@ -4581,6 +4605,31 @@ the EP0 handler.
 The EP0 handler remains responsible for preparing the control-transfer
 context, including the subsequent status stage.
 
+SET_FEATURE(PORT_ENABLE) sets the selected port enable state without a port
+reset. The embedded device keeps its address, configuration, and data
+toggles. This request is for debug use. SET_FEATURE(PORT_RESET) resets the
+device and enables the port. See
+<https://github.com/chipsalliance/usb2/issues/186>.
+
+SET_FEATURE(PORT_SUSPEND) sets the selected port suspend state and the
+`DSUS` status of the device on that port. The Hub does not block
+downstream traffic to a suspended port. The device continues to receive
+and answer packets addressed to it. See
+<https://github.com/chipsalliance/usb2/issues/182>.
+
+The Hub has no downstream port test modes. For a valid port in any port
+state, it completes SET_FEATURE(PORT_TEST) and makes no change.
+`wPortStatus.PORT_TEST` always reads 0. Upstream PHY test mode uses the
+standard `SET_FEATURE(TEST_MODE)` request and is separate. See
+<https://github.com/chipsalliance/usb2/issues/179>.
+
+The ports are always powered and have no Powered-off state. The Hub
+completes SET_FEATURE(PORT_POWER) and CLEAR_FEATURE(PORT_POWER) and makes
+no change. `wPortStatus.PORT_POWER` always reads 1. `SET_CONFIGURATION`
+does not change port power. CLEAR_FEATURE(PORT_ENABLE) stops traffic to a
+port, and SET_FEATURE(PORT_RESET) resets it. See
+<https://github.com/chipsalliance/usb2/issues/181>.
+
 ## Hub Class Read Requests
 
 For Hub or Port status reads, `usb_app_hw_hub_1` constructs:
@@ -4715,6 +4764,14 @@ ep_buffer_size[6:0]
 
 `usb_ep_config_handler_1` consequently records Hub EP1 IN as active when a
 status-change report is available.
+
+The Hub controller arms EP1 IN at each (micro)frame start while a change bit
+is set. An armed report stays armed until the host reads it. The report
+contains the change bits at the time of the read. If the host clears the
+last change bit before the read, EP1 IN returns a one-byte `00h` bitmap. A
+`00h` bitmap has the same meaning as a NAK: no hub or port change. After
+this report, EP1 IN returns NAK until the next change. See
+<https://github.com/chipsalliance/usb2/issues/187>.
 
 ## Host Poll of Hub EP1 IN
 
