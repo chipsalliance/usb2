@@ -4604,6 +4604,12 @@ downstream traffic to a suspended port. The device continues to receive
 and answer packets addressed to it. See
 <https://github.com/chipsalliance/usb2/issues/182>.
 
+The Hub has no downstream port test modes. For a valid port in any port
+state, it completes SET_FEATURE(PORT_TEST) and makes no change.
+`wPortStatus.PORT_TEST` always reads 0. Upstream PHY test mode uses the
+standard `SET_FEATURE(TEST_MODE)` request and is separate. See
+<https://github.com/chipsalliance/usb2/issues/179>.
+
 ## Hub Class Read Requests
 
 For Hub or Port status reads, `usb_app_hw_hub_1` constructs:
