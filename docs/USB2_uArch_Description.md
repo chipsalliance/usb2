@@ -166,6 +166,12 @@ Within the Compound core, usb_axi_aclk is connected to hclk. A dedicated
 clock-domain bridge transfers control, status, event, context, and payload 
 information between the system-side and USB protocol domains.
 
+The Hub, DEV0, and DEV1 do not support LPM L1 (Sleep) or remote wakeup from
+L2 (USB Suspend). Host-initiated resume from L2 is supported. The LPM and
+remote-wake controls in this document show hardware behavior only. For the
+firmware settings, see
+[Programmers Guide scope](USB2_Programmers_Guide.md#1-scope).
+
 ### Functional Architecture
 
 The following diagram provides a simplified functional view of the USB
@@ -2431,7 +2437,7 @@ The Hub contains 3 register to control the operation of the hub and the UTMI/ULP
 It can control the following functions :
 - Enable or bypass the hub function
 - Control connect/disconnect of the hub
-- Program the LPM L1 support on the hub
+- Program the LPM L1 support on the hub (L1 is not supported; keep it disabled)
 - Control the PHY mode and access the registers inside the ULPI or UTMI PHY
 
 The register is accessed through `usb_ahb_slave_0` and the internal

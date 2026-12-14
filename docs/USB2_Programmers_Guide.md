@@ -17,6 +17,12 @@ This document defines the software programming requirements for a USB 2.0 compou
 
 The requirements cover cold boot, hub and device enumeration, endpoint-list initialization, controlled disconnect and reconnect, SoC reset, hitless firmware update, USB bus reset, and recovery.
 
+The hub, USBD0, and USBD1 do not support LPM L1 (Sleep). This also applies in hub-bypass mode. Firmware MUST NOT advertise or enable L1. In every BOS USB 2.0 Extension descriptor, `bmAttributes` bits 4:1 (LPM and BESL) MUST be `0`.
+
+The hub, USBD0, and USBD1 do not support remote wakeup from L2 (USB Suspend). Host-initiated resume from L2 is supported. Configuration and Other Speed Configuration descriptors MUST set `bmAttributes` bit 5 (Remote Wakeup) to `0`. While `DSUS = 1`, firmware MUST NOT write `0` to `DSUS`, because this write requests remote wakeup.
+
+The LPM and remote-wakeup registers and requests in this document show hardware behavior only, not supported use.
+
 ### 1.1 Document Version
 
 
@@ -338,7 +344,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 | Offset | Register Name | Access | Description |
 |--------|---------------|--------|-------------|
 | 0x30 | HUB Control Register | RW | Contains bitfields which control HUB behavior. |
-| 0x34 | HUB LPM Register | RW | Contains status flags for controlling LPM L1 state of the hub. |
+| 0x34 | HUB LPM Register | RW | Contains status flags for controlling LPM L1 state of the hub. L1 is not supported (section 1). |
 | 0x3C | UTMI+/ULPI PHY debug Register | RW | Contains control flag to select the PHY mode and access PHY registers. |
 
 #### 3.1.1 HUB Control register bitfields
@@ -347,7 +353,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 | 0 | `HUB_EN` | RW | 0 | `0`: hub disabled and bypassed; Device 0 interfaces directly to the upstream UTMI path. <br>`1`: hub enabled in the USB tree. |
 | 9 | `PLL_ON` | RW | 0 | `0`: USB PHY clock can be turned off if hub is in suspend or disconnect mode. <br>`1`: USB PHY clock remains on. |
 | 10 | `FORCE_VBUS` | RW | 0 | `0`: hub will enable pull-up resistor to connect when VBUS is detected and HUB_DCON is set. <br>`1`: hub will enable pull-up resistor to connect when HUB_DCON is set. |
-| 11 | `LPM_SUP` | RW | 1 | `0`: LPM L1 not supported. For a valid addressed LPM transaction, hardware returns STALL unless the preceding NYET condition applies (`BESL_SW` exceeds the received BESL/HIRD value, or the internal LPM NYET request is asserted). <br>`1`: LPM L1 support enabled; the response still depends on the remaining NYET and link-state acceptance conditions. |
+| 11 | `LPM_SUP` | RW | 1 | Firmware MUST clear this bit (3.1.4, rule 8). <br>`0`: LPM L1 not supported. For a valid addressed LPM transaction, hardware returns STALL unless the preceding NYET condition applies (`BESL_SW` exceeds the received BESL/HIRD value, or the internal LPM NYET request is asserted). <br>`1`: LPM L1 support enabled; the response still depends on the remaining NYET and link-state acceptance conditions. |
 | 16 | `HUB_DCON` | RW | 0 | `0`: disconnect the hub; when `HUB_EN = 1`, both embedded devices are also disconnected from the host-visible topology. <br>`1`: connect the hub when VBUS is detected. |
 | 18 | `SELF_POWERED` | RW | 0 | `0`: hub reports bus powered only if the `USB_self_powered` input is also low. <br>`1`: hub reports self powered. <br>The effective power status is this bit OR the synchronized `USB_self_powered` input. |
 | 21 | `PFSC` | RW | 0 | `0`: Port supports HS and FS. Speed will be negotiated during USB Reset sequence. <br>`1`: Port Force Full-speed. The hub will indicate that it can support only FS mode during USB bus reset |
@@ -362,7 +368,7 @@ Hub registers are in the Hub aperture of the Combo AXI interface. Offsets are re
 | 7 - 4 | `BESL_SW` | RW | 0 | Time required by the USB hub subsystem to come out of LPM initiated suspend after receiving the host initiated LPM resume. |
 | Other | Reserved | RW | 0 | Reads as zero. Firmware MUST preserve reserved bits as zero. |
 
-Note: The hub does not NYET an LPM token because hub or port status-change data is pending. It ACKs and enters L1 with the change unread. This is intentional: implementing that NYET would make the hub fail the USBCV Chapter 9 hub compliance test. See <https://github.com/chipsalliance/usb2/issues/163>.
+Note: L1 is not supported (section 1). If `LPM_SUP = 1`, the hub does not NYET an LPM token because hub or port status-change data is pending. It ACKs and enters L1 with the change unread. This is intentional: implementing that NYET would make the hub fail the USBCV Chapter 9 hub compliance test. See <https://github.com/chipsalliance/usb2/issues/163>.
 
 #### 3.1.3 UTMI+/ULPI PHY debug register bitfields
 | Bit | Field | Access | Reset | Description |
@@ -384,6 +390,7 @@ Note: The hub does not NYET an LPM token because hub or port status-change data 
 5. Firmware MUST configure each device-controller instance and its EP-list RAM before setting that instance's `DCON` bit.
 6. Clearing `HUB_DCON` disconnects the complete compound device. It MUST NOT be used for a Device 1-only reset or hitless update when Device 0 must remain available.
 7. `PHY_MODE` is a static configuration. Firmware MUST program it once after reset, before it sets `HUB_DCON`, and MUST NOT change it after that.
+8. Firmware MUST clear `LPM_SUP` before it sets `HUB_DCON`. The reset value of `LPM_SUP` is `1`. If `USB_EnableHub` is high, firmware cannot change the HUB FF descriptors, and the hub advertises L1. To advertise no L1, `USB_EnableHub` MUST be low; see [Hub and Device Configuration Interface](USB2_uArch_Description.md#hub-and-device-configuration-interface).
 
 ### 3.2 HUB Descriptor Programming Model
 
@@ -519,14 +526,14 @@ Each request-match entry contains 16 bytes:
 | ClearHubFeature, class | `0x40` | Clear a hub feature. |
 | SetHubFeature, class | `0x41` | Set a hub feature. |
 | GetHubStatus, class | `0x42` | Return hub status. |
-| SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
+| SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. L1 is not supported (section 1). |
 | ClearPortFeature, class | `0x44` | Clear a downstream-port feature. |
 | SetPortFeature, class | `0x45` | Set a downstream-port feature. |
 | GetPortStatus, class | `0x46` | Return downstream-port status. |
 
 Note: Program `0x40`-`0x42` only in hub-recipient entries and `0x44`-`0x46` only in port-recipient entries; any other combination returns unspecified status and does not update port state. Port requests to port `0`, to a port above `bNbrPorts`, or with an unsupported feature selector are STALLed. For ClearPortFeature(`PORT_L1`), `wIndex[7:4]` carries the HIRD (LPM ECN Table 4-8), so the entry's `wIndex_mask` MUST NOT mask those bits.
 
-Note: SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
+Note: L1 is not supported (section 1). SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
 
 Firmware MUST program only operations supported by the implemented hub FSM and the advertised hub descriptors.
 
@@ -559,6 +566,8 @@ The Hub Descriptor MUST remain consistent with the hardware topology. In particu
 
 The hub image SHOULD NOT advertise per-port power switching (`wHubCharacteristics[1:0] = 01b`). See [Hub Class State-Changing Requests](USB2_uArch_Description.md#hub-class-state-changing-requests).
 
+The default HUB FF BOS descriptor sets USB 2.0 Extension `bmAttributes` to `00000006h`. Firmware MUST change it to `00000000h` (section 1).
+
 #### 3.2.7 HUB FF construction and enable sequence
 
 Firmware SHALL use the following sequence:
@@ -573,7 +582,7 @@ Firmware SHALL use the following sequence:
 7. Set L = 1 in the final entry.
 8. Validate that all pointers, selected buffers, lengths, and entries are within the size of HUB FF (i.e. 784 bytes using the default configuration).
 9. Read back and compare the descriptor/SETUP-match words and writable control fields, masking out hardware-updated fields such as Speed, VbusDebounced, BESL_HW, and PHY completion/read-data fields.
-10. Set HUB_EN = 1.
+10. Set HUB_EN = 1 with LPM_SUP = 0.
 11. Set HUB_DCON = 1 after VBUS and the remaining integration prerequisites are valid.
 ```
 
@@ -589,7 +598,7 @@ To update descriptors or request patterns after the hub has been enabled, firmwa
 3. Clear HUB_EN.
 4. Confirm that the hub is inactive.
 5. Program and validate the replacement  image.
-6. Set HUB_EN.
+6. Set HUB_EN with LPM_SUP = 0.
 7. Set HUB_DCON.
 8. Reconnect each ready downstream device by setting its DCON bit (for Device 0, together with DEV_EN; see 4.1).
 ```
@@ -610,7 +619,7 @@ This section gives an overview of the register set used to control the hardware 
 | 0x04 | USB Info Register | RO | Contains the frame number of the last received SOF, Chip ID, and error code. |
 | 0x08 | USB Endpoint List Start Address | RW | Contains the start address of the Endpoint List stored in memory. |
 | 0x0C | USB Data Buffer Start Address | RW | Contains the start address of the endpoint data buffers in memory. |
-| 0x10 | LPM | RW | Contains fields for Link Power Management support. |
+| 0x10 | LPM | RW | Contains fields for Link Power Management support. L1 is not supported (section 1). |
 | 0x14 | USB EP Skip | RW | Used to indicate to hardware that the corresponding endpoint must be deactivated (Active bit cleared). |
 | 0x18 | USB EP Buffer In Use | RW | Used for double buffering. Indicates which buffer is currently in use for each endpoint. |
 | 0x1C | USB EP Buffer Config | RW | Indicates whether each endpoint uses single buffering or double buffering. |
@@ -627,7 +636,7 @@ This section gives an overview of the register set used to control the hardware 
 
 For each device instance, the owning firmware MUST:
 
-1. Clear `DCON` and `DEV_EN` and keep the device disconnected.
+1. Clear `DCON`, `DEV_EN`, and `LPM_SUP` (bit 11 of the USB Device Command/Status Register), and keep the device disconnected.
 2. Mask interrupts and clear pending status.
 3. Program the Endpoint Command/Status List Start register to the instance's dedicated EP-list RAM.
 4. Initialize endpoint-zero OUT, SETUP storage, and endpoint-zero IN entries.
