@@ -516,10 +516,17 @@ Each request-match entry contains 16 bytes:
 | GetEndpointStatus | `0x09` | Return hub endpoint-halt status. |
 | ClearDeviceFeature | `0x0A` | Clear Remote Wake. |
 | ClearEndpointFeature | `0x0B` | Clear endpoint halt. |
-| ClearPortFeature, class | `0x40` | Update downstream-port status for a class request. |
-| SetFeature, class | `0x41` | Update hub or downstream-port state for a class request. |
-| GetStatus, class | `0x42` | Return hub or downstream-port status. |
+| ClearHubFeature, class | `0x40` | Accept ClearHubFeature (`bmRequestType` `0x20`); no hub state changes. |
+| SetHubFeature, class | `0x41` | Accept SetHubFeature (`bmRequestType` `0x20`); no hub state changes. |
+| GetHubStatus, class | `0x42` | Return `wHubStatus` and `wHubChange` (`bmRequestType` `0xA0`, `wIndex` = `0`). |
 | SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
+| ClearPortFeature, class | `0x44` | Update downstream-port state (`bmRequestType` `0x23`). The port number is `wIndex[3:0]` for `PORT_L1`, where `wIndex[7:4]` carries the HIRD (LPM ECN Table 4-8), and `wIndex[7:0]` for every other feature selector. STALL for port `0`, a port above `bNbrPorts`, or an unsupported feature selector. |
+| SetPortFeature, class | `0x45` | Update downstream-port state (`bmRequestType` `0x23`, port number in `wIndex[7:0]`). STALL for port `0`, a port above `bNbrPorts`, or an unsupported feature selector. |
+| GetPortStatus, class | `0x46` | Return `wPortStatus` and `wPortChange` (`bmRequestType` `0xA3`). STALL when `wIndex` is `0` or above `bNbrPorts`. |
+
+Note: Hub-recipient requests (`bmRequestType` `0x20`/`0xA0`) use `0x40`-`0x42`, and port-recipient requests (`0x23`/`0xA3`) use `0x44`-`0x46`. An image that programs `0x40`-`0x42` in port-recipient entries is decoded as the hub request: GetPortStatus returns the hub status and port features are not updated.
+
+Note: The ClearPortFeature entry's `wIndex_mask` MUST NOT include `wIndex[7:4]`. Otherwise ClearPortFeature(`PORT_L1`) with a nonzero HIRD does not match the entry and is STALLed. A `wIndex_mask` of `0x0000` matches any `wIndex` and leaves port and selector checks to the hub FSM.
 
 Note: SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
 
