@@ -557,6 +557,8 @@ The HUB FF image for the two-port compound device SHOULD provide the descriptors
 
 The Hub Descriptor MUST remain consistent with the hardware topology. In particular, it must advertise two downstream ports and mark the embedded devices as non-removable when that is the implemented configuration.
 
+The hub image SHOULD NOT advertise per-port power switching (`wHubCharacteristics[1:0] = 01b`). See [Hub Class State-Changing Requests](USB2_uArch_Description.md#hub-class-state-changing-requests).
+
 #### 3.2.7 HUB FF construction and enable sequence
 
 Firmware SHALL use the following sequence:

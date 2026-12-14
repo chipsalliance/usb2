@@ -4610,6 +4610,13 @@ state, it completes SET_FEATURE(PORT_TEST) and makes no change.
 standard `SET_FEATURE(TEST_MODE)` request and is separate. See
 <https://github.com/chipsalliance/usb2/issues/179>.
 
+The ports are always powered and have no Powered-off state. The Hub
+completes SET_FEATURE(PORT_POWER) and CLEAR_FEATURE(PORT_POWER) and makes
+no change. `wPortStatus.PORT_POWER` always reads 1. `SET_CONFIGURATION`
+does not change port power. CLEAR_FEATURE(PORT_ENABLE) stops traffic to a
+port, and SET_FEATURE(PORT_RESET) resets it. See
+<https://github.com/chipsalliance/usb2/issues/181>.
+
 ## Hub Class Read Requests
 
 For Hub or Port status reads, `usb_app_hw_hub_1` constructs:
