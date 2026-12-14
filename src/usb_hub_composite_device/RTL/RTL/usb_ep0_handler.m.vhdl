@@ -117,6 +117,7 @@ signal ep0_out_active_int : std_logic;
 signal ep0_in_active_int  : std_logic;
 signal ep0_in_stall       : std_logic;
 
+signal dataphase_length   : std_logic_vector(15 downto 0);
 
 begin
 
@@ -138,6 +139,7 @@ begin
       ep0_out_active_int <= '0';
       ep0_setupdone_int  <= (others => '0');
       setup_bytes        <= (others => (others => '0'));
+      dataphase_length   <= (others => '0');
 
       var_setup_masked   := (others => '0');
       var_device         := 0;
@@ -214,10 +216,8 @@ begin
           
         when READ_SETUP_MSB      =>
           if ep0_mem_gnt = '1' then
-            setup_check <= ep0_mem_rdata_int(15 downto 0);
-            if ep0_mem_rdata_int(31 downto 16) < setup_bytes(device)(63 downto 48) then
-              setup_bytes(device)(63 downto 48) <= ep0_mem_rdata_int(31 downto 16);
-            end if;
+            setup_check        <= ep0_mem_rdata_int(15 downto 0);
+            dataphase_length   <= ep0_mem_rdata_int(31 downto 16);
             setup_decode_state <= READ_SETUP_MASK_MSB;
             setup_mem_req      <= '1';
             setup_mem_addr     <= setup_mem_addr + X"001";
@@ -232,8 +232,11 @@ begin
               ep0_setupdone_int(device) <= '1';
               ep0_in_active_int         <= '1';
               -- Enable OUT buffer when transfer is from device to host or when NBytes is greater than zero.
-              if (setup_bytes(device)(7) = '1') or (setup_bytes(device)(63 downto 48) /= X"0000") then
+              if (setup_bytes(device)(7) = '1') or ((setup_bytes(device)(63 downto 48) /= X"0000") and (dataphase_length /= X"0000")) then
                 ep0_out_active_int      <= '1';
+              end if;
+              if dataphase_length < setup_bytes(device)(63 downto 48) then
+                setup_bytes(device)(63 downto 48) <= dataphase_length;
               end if;
             elsif setup_last = '1' then -- LAST bit is set
               setup_decode_state        <= SETUP_DONE;
