@@ -88,7 +88,6 @@ The external USB host observes a topology equivalent to:
 ### 2.2 Programmer View
 
 ![](module_view.png)
-TODO: This diagram will be updated with more accurate AXI interfaces (Will show 4 independent AXI interfaces for SOC side of integration)
 
 #### 2.2.1. Software-visible resources
 
@@ -517,10 +516,15 @@ Each request-match entry contains 16 bytes:
 | GetEndpointStatus | `0x09` | Return hub endpoint-halt status. |
 | ClearDeviceFeature | `0x0A` | Clear Remote Wake. |
 | ClearEndpointFeature | `0x0B` | Clear endpoint halt. |
-| ClearPortFeature, class | `0x40` | Update downstream-port status for a class request. |
-| SetFeature, class | `0x41` | Update hub or downstream-port state for a class request. |
-| GetStatus, class | `0x42` | Return hub or downstream-port status. |
+| ClearHubFeature, class | `0x40` | Clear a hub feature. |
+| SetHubFeature, class | `0x41` | Set a hub feature. |
+| GetHubStatus, class | `0x42` | Return hub status. |
 | SetandTestHubPortFeature, class | `0x43` | Return LPM L1 status. |
+| ClearPortFeature, class | `0x44` | Clear a downstream-port feature. |
+| SetPortFeature, class | `0x45` | Set a downstream-port feature. |
+| GetPortStatus, class | `0x46` | Return downstream-port status. |
+
+Note: Program `0x40`-`0x42` only in hub-recipient entries and `0x44`-`0x46` only in port-recipient entries; any other combination returns unspecified status and does not update port state. Port requests to port `0`, to a port above `bNbrPorts`, or with an unsupported feature selector are STALLed. For ClearPortFeature(`PORT_L1`), `wIndex[7:4]` carries the HIRD (LPM ECN Table 4-8), so the entry's `wIndex_mask` MUST NOT mask those bits.
 
 Note: SetandTestHubPortFeature(PORT_L1) is STALLed only for an invalid port number or feature selector; `wLength` is not checked. LPM ECN 4.10.3 requires a STALL when `wLength` is not 1. With `wLength = 0`, the port enters L1 and no completion code is returned. This is intentional: USB 2.0 section 9.3.5 defines `wLength = 0` as a request with no data stage. See <https://github.com/chipsalliance/usb2/issues/162>.
 
@@ -922,11 +926,12 @@ These implementation-specific behaviors qualify OCP Recovery v1.1 Section
    authentication, anti-rollback, and placement checks required by platform
    policy before launching it. Perform the platform activation or restart
    through the immutable trust anchor as required by OCP Recovery v1.1
-   Section 7.6. Publish the result and clear
-   `RECOVERY_CTRL.ACTIVATE_REC_IMG` to zero through a DMA register write,
-   preserving the other fields. This firmware interface is RW, not
-   write-one-to-clear. Coordinate with host writes to avoid overwriting a
-   new request.
+   Section 7.6. Publish the result, then acknowledge the request through
+   DMA: write `0x0F` to the `ACTIVATE_REC_IMG` byte of `RECOVERY_CTRL` while
+   preserving `CMS` and `REC_IMG_SEL`. The firmware EXT write is bitwise
+   write-one-to-clear (W1C); writing zero leaves the request asserted.
+   Coordinate with host writes so the acknowledgment cannot consume a new
+   request or overwrite a new selection.
 
 <a name="errors-aborts-and-reset"></a>
 
@@ -942,6 +947,15 @@ STALL, so firmware must not assume that STALL rolled back the write. A final
 byte-count mismatch can ACK DATA, commit no FIFO data, and STALL STATUS.
 Scalar legality, including `DEVICE_RESET` support, depends on the advertised
 capabilities.
+
+For `DEVICE_RESET.RESET_CTRL` and `RECOVERY_CTRL.ACTIVATE_REC_IMG` (OCP
+Recovery v1.1 Section 9.2), a USB host write replaces the request byte; an
+EXT write cannot set it. To acknowledge a handled `RESET_CTRL` request,
+write ones only for the bits to clear, keeping the desired `FORCED_RECOVERY`
+and `IF_CTRL` values in the same DWORD. To update ordinary RW fields without
+acknowledging a request, write zero in the W1C byte, not its readback value.
+`INDIRECT_FIFO_CTRL.RESET` is different: writing one through USB or EXT
+requests a FIFO reset and the field self-clears.
 
 `DEVICE_STATUS.PROT_ERROR` retains the first nonzero error, not a complete
 history or necessarily the most specific error. A completed host

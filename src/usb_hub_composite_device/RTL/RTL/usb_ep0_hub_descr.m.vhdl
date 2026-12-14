@@ -363,7 +363,7 @@ begin
   var_address := var_address + 4;
   var_result(var_address  ) := X"000000A3"; --GetHubPortStatus
   var_result(var_address+2) := X"00040000"; --GetHubPortStatus
-  var_result(var_address+1) := X"FFFF4042"; --SETUP_MASK_LSB
+  var_result(var_address+1) := X"FFFF4046"; --SETUP_MASK_LSB
   var_result(var_address+3) := X"0000FFFC"; --SETUP_MASK_MSB
 
   var_address := var_address + 4;
@@ -375,7 +375,7 @@ begin
   var_address := var_address + 4;
   var_result(var_address  ) := X"00000123"; --ClearHubPortFeature
   var_result(var_address+2) := X"00000000"; --ClearHubPortFeature
-  var_result(var_address+1) := X"FFE04040"; --SETUP_MASK_LSB
+  var_result(var_address+1) := X"FFE04044"; --SETUP_MASK_LSB
   var_result(var_address+3) := X"0000FFFC"; --SETUP_MASK_MSB
 
   var_address := var_address + 4;
@@ -389,7 +389,7 @@ begin
     var_address := var_address + 4;
     var_result(var_address  ) := X"00000323"; --SetHubPortFeature
     var_result(var_address+2) := X"00000000"; --SetHubPortFeature
-    var_result(var_address+1) := X"FFE04041"; --SETUP_MASK_LSB
+    var_result(var_address+1) := X"FFE04045"; --SETUP_MASK_LSB
     var_result(var_address+3) := X"0000FFFC"; --SETUP_MASK_MSB
 
   else
@@ -397,7 +397,7 @@ begin
     var_address := var_address + 4;
     var_result(var_address  ) := X"00000323"; --SetHubPortFeature
     var_result(var_address+2) := X"00000000"; --SetHubPortFeature
-    var_result(var_address+1) := X"FFE04041"; --SETUP_MASK_LSB
+    var_result(var_address+1) := X"FFE04045"; --SETUP_MASK_LSB
     var_result(var_address+3) := X"0000FFFC"; --SETUP_MASK_MSB
 
     var_address := var_address + 4;

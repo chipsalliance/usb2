@@ -703,8 +703,8 @@ module usb_ocp_recovery_top
     // endpoint through hwif_out. Its RDL hw=r properties make the stored values
     // visible without permitting a hardware write.
 
-    // USB Recovery Agent writes use the hardware interface. Firmware owns
-    // recovery progress through cpuif-visible field storage.
+    // Host writes replace the request bytes through the hardware interface;
+    // the regblock applies W1C to RESET_CTRL and ACTIVATE_REC_IMG on cpuif only.
     rb_hwif_in.DEVICE_RESET.RESET_CTRL.next       = usb_device_reset_ctrl_next;
     rb_hwif_in.DEVICE_RESET.RESET_CTRL.we         = usb_device_reset_ctrl_we;
     rb_hwif_in.DEVICE_RESET.FORCED_RECOVERY.next  = usb_device_reset_forced_next;
