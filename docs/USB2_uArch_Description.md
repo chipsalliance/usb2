@@ -4716,6 +4716,14 @@ ep_buffer_size[6:0]
 `usb_ep_config_handler_1` consequently records Hub EP1 IN as active when a
 status-change report is available.
 
+The Hub controller arms EP1 IN at each (micro)frame start while a change bit
+is set. An armed report stays armed until the host reads it. The report
+contains the change bits at the time of the read. If the host clears the
+last change bit before the read, EP1 IN returns a one-byte `00h` bitmap. A
+`00h` bitmap has the same meaning as a NAK: no hub or port change. After
+this report, EP1 IN returns NAK until the next change. See
+<https://github.com/chipsalliance/usb2/issues/187>.
+
 ## Host Poll of Hub EP1 IN
 
 When the host sends an IN token to Hub endpoint 1:
