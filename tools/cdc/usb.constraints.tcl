@@ -57,10 +57,6 @@ netlist constant {scan_pie_clk_sel} 1'b0 -module $usb_cdc_top
 # Production firmware never writes the debug-only, self-clearing OCP_CLAIM_ABORT command.
 netlist constant {u_ocp_recovery.u_a3_regblock.field_storage.CALIPTRA_CTRL.OCP_CLAIM_ABORT} 1'b0 -module $usb_cdc_top
 
-# PIE samples the selected toggle after it has settled; it may change between transactions.
-# This steady-state assumption does not verify the settling margin or an ownership change.
-cdc signal {u_hub_compound.usb_ocp_recovery_post_sync_arb_1.epinfo_sync_toggle_o} -stable -module $usb_cdc_top
-
 # Questa propagates constants through registers, including those with nonconstant enables.
 # Removes no_sync/multi_bits/async_reset_no_sync findings for constant usb_hubenable_ss,
 # rsp_snap_maxpacket_r/rsp_snap_iso_r/rsp_snap_disabled_r, the unselected test-mode branch,
@@ -283,6 +279,21 @@ cdc signal {u_hub_compound.usb_synchronizer_1.sync_vbusdebounced_ss} -stable -mo
 # See https://github.com/chipsalliance/usb2/issues/79 for the device enable timing.
 # PIE checks the enable vector on token reception, after connect and bus reset. This assumes the whole vector has settled.
 cdc signal {u_hub_compound.usb_pie_1.usbreg_deviceenabled} -stable -module $usb_cdc_top
+
+# =============================================================================
+# Endpoint data toggle
+# =============================================================================
+
+# Not in the epinfo capture bank; this crossing is tracked in https://github.com/chipsalliance/usb2/issues/74.
+# The toggle changes in hclk only at:
+#   - bus reset, or EP0 set to DATA1 on SETUP success (after PIE has checked the DATA PID);
+#   - the READ_EPINFO TR or rate-feedback clear, 1 hclk after epinfo_sync_valid rises;
+#   - the DATA0/DATA1 flip on success, after PIE raises EndTransfer;
+#   - an OCP owner switch or snapshot, on the same edge as the muxed epinfo_sync_valid.
+# PIE samples it only after epinfo_valid crosses the 2-flop sync and capture register (3+ pie_clk edges),
+# to select the IN DATA PID and to check the OUT DATA PID.
+# Relies on hclk >= 60 MHz (pie_clk) so the 1-hclk TR clear settles before PIE sees epinfo_valid.
+cdc signal {u_hub_compound.usb_ocp_recovery_post_sync_arb_1.epinfo_sync_toggle_o} -stable -module $usb_cdc_top
 
 # =============================================================================
 # PHY test-mode controls
