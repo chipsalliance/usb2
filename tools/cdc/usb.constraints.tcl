@@ -192,6 +192,20 @@ cdc specification syncenable -module $usb_cdc_top \
     -to {u_hub_compound.usb_synchronizer_1.u_epinfo_capture.data_o} \
     -rx_enable {u_hub_compound.usb_synchronizer_1.u_epinfo_capture.ctrl_sync}
 
+# EPINFO toggle: HCLK -> PIE
+# The toggle bypasses u_epinfo_capture; it changes in HCLK only at bus reset, EP0 SETUP success, the READ_EPINFO TR or
+# rate-feedback clear (1 HCLK after epinfo_sync_valid rises), the post-EndTransfer flip, or an OCP mux switch with its valid.
+# PIE samples it only in states entered under the synchronized epinfo_valid (usb_pie.m.vhdl:2385, 2501), 3+ pie_clk edges later.
+# -disable_control_check: CDC skips its functional check that the -rx_enable signal controls the Tx data path.
+# That means CDC does not prove the toggle settles before epinfo_valid; correctness relies on usb_axi_aclk >= 60 MHz and an immediate DMA grant.
+# Needed because epinfo_valid only gates PIE FSM state entry; toggle_mismatch_r is set from packet_handling_state_r in a later state,
+# so that state register is the second enable.
+cdc specification syncenable -module $usb_cdc_top \
+    -to {u_hub_compound.usb_pie_1.ignore_data_r u_hub_compound.usb_pie_1.toggle_mismatch_r u_hub_compound.usb_pie_1.crc16_result_r} \
+    -rx_enable {u_hub_compound.usb_synchronizer_1.u_epinfo_capture.valid_o u_hub_compound.usb_pie_1.packet_handling_state_r} \
+    -tx_clock {USB_AXI_CLK} \
+    -disable_control_check
+
 # End-of-transfer status: PIE -> HCLK
 # PIE registers the payload on the same FsClk edge that flips src_toggle and holds it until the next end-of-transfer launch
 # (usb_synchronizer.m.vhdl:351, usb_toggle_bus_synchronizer.sv:53-58); HCLK loads it when toggle_sync differs from toggle_seen (:70-81).
@@ -279,21 +293,6 @@ cdc signal {u_hub_compound.usb_synchronizer_1.sync_vbusdebounced_ss} -stable -mo
 # See https://github.com/chipsalliance/usb2/issues/79 for the device enable timing.
 # PIE checks the enable vector on token reception, after connect and bus reset. This assumes the whole vector has settled.
 cdc signal {u_hub_compound.usb_pie_1.usbreg_deviceenabled} -stable -module $usb_cdc_top
-
-# =============================================================================
-# Endpoint data toggle
-# =============================================================================
-
-# Not in the epinfo capture bank; this crossing is tracked in https://github.com/chipsalliance/usb2/issues/74.
-# The toggle changes in hclk only at:
-#   - bus reset, or EP0 set to DATA1 on SETUP success (after PIE has checked the DATA PID);
-#   - the READ_EPINFO TR or rate-feedback clear, 1 hclk after epinfo_sync_valid rises;
-#   - the DATA0/DATA1 flip on success, after PIE raises EndTransfer;
-#   - an OCP owner switch or snapshot, on the same edge as the muxed epinfo_sync_valid.
-# PIE samples it only after epinfo_valid crosses the 2-flop sync and capture register (3+ pie_clk edges),
-# to select the IN DATA PID and to check the OUT DATA PID.
-# Relies on hclk >= 60 MHz (pie_clk) so the 1-hclk TR clear settles before PIE sees epinfo_valid.
-cdc signal {u_hub_compound.usb_ocp_recovery_post_sync_arb_1.epinfo_sync_toggle_o} -stable -module $usb_cdc_top
 
 # =============================================================================
 # PHY test-mode controls

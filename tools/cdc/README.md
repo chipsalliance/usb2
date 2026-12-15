@@ -29,8 +29,10 @@ PHY-mode switch.
 
 - `OCP_CLAIM_ABORT` is held at 0: production firmware never writes this
   debug-only, self-clearing command.
-- `epinfo_sync_toggle_o` is treated as stable: PIE samples it only after it
-  has settled.
+- `epinfo_sync_toggle_o` bypasses the EPINFO capture register. A `syncenable`
+  specification qualifies it with the synchronized `epinfo_valid` and the PIE
+  FSM state. It relies on `usb_axi_aclk` >= 60 MHz so the toggle settles before
+  PIE sees `epinfo_valid`.
 
 ## Conventions
 
