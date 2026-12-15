@@ -745,7 +745,9 @@ EP0 SETUP Buffer Descriptor
 > - Full speed, or high speed with `wMaxPacketSize[12:11] = 0`: program `length = wMaxPacketSize[10:0]`.
 > - High-speed high-bandwidth (`wMaxPacketSize[12:11] != 0`): program `length = (wMaxPacketSize[12:11] + 1) x 1024`, independent of `wMaxPacketSize[10:0]`. Hardware derives the transaction count from `length` and assumes each non-final transaction carries 1024 bytes, so this value can never be smaller than the bytes received in a packet.
 >
-> If `length` is smaller than a received packet, hardware reports `ERROR_OVERRUN` and returns a handshake on the isochronous transaction, which USB 2.0 section 8.5.5 forbids.
+> At high speed with `wMaxPacketSize[12:11] = 0`, hardware accepts a packet of up to 1024 bytes even when `length` is smaller, and does not report `ERROR_OVERRUN`. Firmware MUST reserve 1024 bytes of packet RAM, starting at the buffer address, for each buffer of such an endpoint (both buffers in [double-buffer mode](#424-generic-endpoint-buffer-management)). Because hardware advances `addr_offset` after each packet, firmware MUST program `addr_offset` again each time it re-arms the buffer. If a packet is longer than `length`, hardware sets `length` to 0 and clears `A`; firmware MUST ignore the bytes after the programmed `length`.
+>
+> In all other cases, if a received packet is longer than `length` allows, hardware reports `ERROR_OVERRUN` and returns no handshake (USB 2.0 section 8.5.5).
 
 #### 4.2.4 Generic Endpoint Buffer Management
 
