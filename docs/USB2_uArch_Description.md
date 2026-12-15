@@ -1002,6 +1002,30 @@ For a received SETUP transaction, the PIE:
 4. transfers the eight-byte SETUP payload to the endpoint data manager;
 5. generates a SETUP-received event once the packet has been accepted.
 
+The PIE does not use EOP to check the length of a token, SOF, or handshake
+packet. It accepts a token or SOF packet when its three bytes, including
+CRC5, are correct. It accepts a handshake packet when its PID byte is
+correct. Bytes received after these bytes and before EOP do not change the
+result. A compliant host does not send these bytes (USB 2.0 8.4.1, 8.4.5).
+
+When the PIE receives an IN token for an isochronous endpoint with `A = 0`
+or `S = 1`, it sends no data packet. The data for that frame or microframe
+is lost. To send data or a zero-length packet, firmware must set `A = 1`
+before the IN token.
+
+For a high-bandwidth isochronous endpoint, the PIE expects all transactions
+of one microframe to that endpoint one after the other. If an IN, OUT,
+SETUP, or PING token to a different endpoint or USB address comes between
+them, the PIE ends the isochronous transfer for that microframe and sets
+`ERR_CODE`. It does not answer that token.
+
+At High-Speed, the PIE answers a bulk or control OUT DATA packet with NYET
+when `NBytes` of the buffer in use is not more than the maximum packet
+size. For a double-buffered endpoint, the PIE does not check the other
+buffer. The host then sends PING. The PIE answers PING with ACK when the
+buffer in use is active, and with NAK when it is not. No data is lost, but
+throughput is lower.
+
 ---
 
 ### `usb_synchronizer_1` - USB Clock-Domain Bridge
@@ -2280,6 +2304,14 @@ set. It writes `A = 0` in the endpoint word of the buffer in use, then
 clears the bit. If `A` was 1, the endpoint interrupt status is set. If `A`
 is already 0, the skip makes no change. USB endpoint accesses have priority
 over skips. See <https://github.com/chipsalliance/usb2/issues/173>.
+
+`INFO.ERR_CODE` is a debug field. The PIE drops a corrupted or unexpected
+packet without a response. `ERR_CODE` shows the last error type that the
+PIE reports. DEV0 and DEV1 both get each report, also for a packet to the
+Hub, to the other device, or to another USB device. For example, an EXT
+token to another USB address sets `ERROR_TR_EOP` (`1000`). No hardware
+function uses `ERR_CODE`. OCP Recovery uses only the PIE `ERROR_DATA_CRC`
+report; see [Protocol Error Codes](#protocol-error-codes).
 
 When a SETUP packet is received for the selected software device, the
 corresponding register controller:
