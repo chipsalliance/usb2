@@ -620,7 +620,7 @@ This section gives an overview of the register set used to control the hardware 
 | 0x08 | USB Endpoint List Start Address | RW | Contains the start address of the Endpoint List stored in memory. |
 | 0x0C | USB Data Buffer Start Address | RW | Contains the start address of the endpoint data buffers in memory. |
 | 0x10 | LPM | RW | Contains fields for Link Power Management support. L1 is not supported (section 1). |
-| 0x14 | USB EP Skip | RW | Used to indicate to hardware that the corresponding endpoint must be deactivated (Active bit cleared). Use read-modify-write (section 4.2). |
+| 0x14 | USB EP Skip | RW | Used to indicate to hardware that the corresponding endpoint must be deactivated (Active bit cleared). A write loads every SKIP bit; it is not write-1-to-set. Hardware clears a bit when that endpoint's skip completes. |
 | 0x18 | USB EP Buffer In Use | RW | Used for double buffering. Indicates which buffer is currently in use for each endpoint. |
 | 0x1C | USB EP Buffer Config | RW | Indicates whether each endpoint uses single buffering or double buffering. |
 | 0x20 | USB Interrupt Status Register | RWC | Contains interrupt status bits for the various USB interrupts. |
@@ -661,7 +661,8 @@ Firmware MUST obey the endpoint-entry ownership rules:
 - It may set `Active` to `1`; hardware clears it when the buffer completes, a short packet is received, `NBytes` reaches zero, or a skip operation completes.
 - Firmware MUST NOT modify a command/status word while its `Active` bit is `1`.
 - Firmware may modify `Disabled` or `Stall` only while `Active = 0`.
-- To deactivate an active buffer, firmware MUST set the endpoint bit in `EPSKIP` with a read-modify-write. This keeps other pending skip bits set. Firmware must not modify the endpoint word until hardware clears the bit. See [`usb_reg_if_1/2`](USB2_uArch_Description.md#usb_reg_if_12---dev0dev1-usb-register-controllers).
+- To deactivate an active buffer, firmware MUST set the endpoint bit in `EPSKIP` with a read-modify-write. This keeps other pending skip bits set. Firmware must not modify the endpoint word until hardware clears the bit. See [`usb_reg_if_1/2`](USB2_uArch_Description.md#usb_reg_if_12---dev0dev1-usb-register-controllers). 
+   - Firmware MUST NOT have more than one EPSKIP writer at a time. Either keep at most one skip request outstanding per device, or write the full set of endpoints that still need a skip; a write with a zero cancels a pending skip on that endpoint.
 - Buffer address and `NBytes` fields MUST remain within the device instance's assigned RAM region.
 
 The Endpoint Command/Status List start register points to the start of the list containing all endpoint information in memory. Endpoint ordering is fixed.
@@ -745,6 +746,112 @@ EP0 SETUP Buffer Descriptor
 > - High-speed high-bandwidth (`wMaxPacketSize[12:11] != 0`): program `length = (wMaxPacketSize[12:11] + 1) x 1024`, independent of `wMaxPacketSize[10:0]`. Hardware derives the transaction count from `length` and assumes each non-final transaction carries 1024 bytes, so this value can never be smaller than the bytes received in a packet.
 >
 > If `length` is smaller than a received packet, hardware reports `ERROR_OVERRUN` and returns a handshake on the isochronous transaction, which USB 2.0 section 8.5.5 forbids.
+
+#### 4.2.4 Generic Endpoint Buffer Management
+
+Generic endpoints support single-buffer and double-buffer modes for managing USB IN and OUT data transfers. The buffering mode is configured independently for each endpoint direction using the corresponding `BUF_SB` bit in the USB EP Buffer Configuration register.
+Each generic endpoint has two buffer descriptor entries in the Endpoint Control List (ECL), identified as Buffer 0 and Buffer 1. Each descriptor contains the buffer address offset, transfer byte count (`NBytes`), and command/status bits used to control the transfer.
+The USB EP Buffer In Use register identifies which buffer is selected for the next USB transaction. Depending on the configured buffering mode, hardware either continues using the selected buffer or switches between the two buffers upon transfer completion.
+Software is responsible for initializing buffer descriptors, programming transfer parameters, and activating buffers. Hardware manages packet transmission or reception, updates the transfer state, and clears the `Active` bit when the buffer transfer completes or is terminated.
+Software MUST NOT modify an endpoint buffer descriptor while its `Active` bit is set. This ensures that software updates do not conflict with hardware updates to the descriptor.
+
+The following subsections describe the supported buffering modes.
+
+##### 4.2.4.1 Single-Buffer Mode
+
+In single-buffer mode, hardware uses one selected buffer for endpoint data transfers.
+To enable single-buffer mode, software MUST clear the corresponding `BUF_SB` bit (set to `0`) in the USB EP Buffer Configuration register.
+Software can select the buffer to be used by configuring the corresponding bit in the USB EP Buffer In Use register.
+To initiate a transfer, software programs the endpoint buffer descriptor with the required transfer parameters, including the buffer address and `NBytes`, and sets the `Active` bit.
+Once activated, hardware transmits or receives successive USB packets using the selected buffer. Hardware updates the buffer address offset and decrements `NBytes` as packets are successfully processed.
+
+When `NBytes` reaches zero, hardware:
+- Clears the `Active` bit in the buffer descriptor.
+- Sets the corresponding endpoint interrupt status bit in the USB Interrupt Status register (`INTSTAT`).
+
+A transfer may also complete when a short packet is received, as described by the endpoint descriptor's `Active` bit behavior.
+Software MUST wait until hardware clears the `Active` bit before modifying the endpoint buffer descriptor. This prevents hardware from overwriting newly programmed values with stale values retained in its internal cache.
+If software needs to terminate an active transfer before completion, it MUST set the corresponding endpoint `SKIP` bit in the USB Endpoint Skip register (`EPSKIP`).
+Software MUST wait for hardware to clear the `Active` bit before reprogramming the buffer descriptor.
+
+##### 4.2.4.2 Double-Buffer Mode
+
+In double-buffer mode, an endpoint uses two buffer descriptors, Buffer 0 and Buffer 1, allowing software and hardware to operate on alternate buffers.
+This enables software to prepare a buffer for a subsequent transfer while hardware processes the currently selected buffer.
+To enable double-buffer mode, software MUST set the corresponding `BUF_SB` bit (set to `1`) in the USB EP Buffer Configuration register.
+The USB EP Buffer In Use register identifies which buffer hardware will use when the next USB token is received.
+Software programs the buffer descriptors with their respective buffer addresses, transfer byte counts, and command/status information.
+When hardware completes a transfer and clears the `Active` bit of the currently selected buffer, it automatically switches the buffer selection to the alternate buffer.
+Software can also explicitly select the buffer to be used by writing the corresponding bit in the USB EP Buffer In Use register.
+Software MUST NOT modify a buffer descriptor while its `Active` bit is set. A buffer may be reprogrammed only after hardware has cleared its `Active` bit.
+Software SHOULD prepare and activate the alternate buffer before it is selected by hardware to minimize interruptions between successive transfers.
+Double buffering does not guarantee uninterrupted transfers. Software remains responsible for ensuring that a valid, active buffer is available when hardware attempts to process the next USB transaction.
+
+
+#### 4.2.5 Generic Endpoint Special Cases
+
+The following subsections describe special endpoint handling requirements related to buffer activation, STALL generation, endpoint halt recovery, and USB configuration changes.
+
+##### 4.2.5.1 Active Bit Usage
+
+The `Active` bit controls whether hardware can access an endpoint buffer for USB data transfers.
+Its usage differs between OUT and IN endpoints:
+
+- **OUT endpoint:** Software programs `NBytes` with the maximum number of bytes the buffer can receive and sets the `Active` bit to `1`.
+- **IN endpoint:** Software programs `NBytes` with the   number of bytes to be transmitted and sets the `Active` bit to `1`.
+
+While `Active` is set, hardware owns the buffer descriptor and may update its address offset and remaining byte count.
+- Software MUST NOT modify the descriptor until hardware clears the `Active` bit.
+- Software MUST use the corresponding `EPSKIP` bit to request deactivation of an active buffer before transfer completion.
+
+##### 4.2.5.2 STALL Handshake Generation
+
+A STALL handshake is generated only when all the following conditions are satisfied:
+
+- The endpoint is enabled (`Disabled = 0`).
+- The endpoint buffer is inactive (`Active = 0`).
+- The endpoint STALL bit is set (`S = 1`).
+
+The `Active` bit has priority over the STALL bit. Therefore, setting `S = 1` while `Active = 1` does not immediately cause hardware to return a STALL handshake.
+Software MUST ensure that the endpoint buffer is inactive before relying on the STALL bit to reject subsequent transactions.
+If an active transfer must be terminated before generating STALL, software MUST first request buffer deactivation using the corresponding `EPSKIP` bit and wait until hardware clears the `Active` bit.
+
+##### 4.2.5.3 Clear Feature (Endpoint Halt)
+
+When a non-control endpoint is halted, the USB host can issue a standard `CLEAR_FEATURE(ENDPOINT_HALT)` request to restore normal endpoint operation.
+Upon accepting this request, device firmware MUST clear the endpoint STALL condition and reset its data toggle to DATA0.
+The required programming sequence depends on the endpoint buffering mode.
+
+**Single-buffer mode:**
+
+1. Ensure the endpoint buffer is inactive.
+2. Clear the STALL bit (`S = 0`).
+3. Set the Toggle Reset bit (`TR = 1`) to reset the endpoint data toggle to DATA0.
+
+**Double-buffer mode:**
+
+1. Ensure the endpoint buffers are inactive before modifying their command/status entries.
+2. Clear the STALL bit (`S = 0`) in both Buffer 0 and Buffer 1.
+3. Read the corresponding bit in the USB EP Buffer In Use register to determine the currently selected buffer.
+4. Set the Toggle Reset bit (`TR = 1`) in the descriptor of the selected buffer to reset the endpoint data toggle    to DATA0.
+
+Software MUST complete the required endpoint state updates before resuming normal data transfers.
+
+##### 4.2.5.4 Set Configuration
+
+When the USB device receives a `SET_CONFIGURATION` request with a non-zero configuration value, firmware MUST configure the endpoints required by the selected USB configuration.
+
+For each endpoint used by the selected configuration, firmware MUST:
+
+1. Enable the endpoint by clearing its `Disabled` bit    (`D = 0`).
+2. Clear any existing endpoint STALL condition. 
+3. For bulk and interrupt endpoints, reset the endpoint data toggle to DATA0 using the procedure described in Section 4.2.5.3. Isochronous endpoints do not use data toggles and MUST keep `TR = 0`.
+4. Initialize the endpoint buffer descriptors as required by the selected configuration.
+
+For endpoints that are not used by the selected configuration, firmware MUST set the `Disabled` bit (`D = 1`).
+
+Software MUST ensure that endpoint configuration changes do not modify active buffer descriptors.
+
 
 <a name="ocp-recovery-programming"></a>
 
