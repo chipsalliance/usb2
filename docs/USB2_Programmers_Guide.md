@@ -1190,7 +1190,7 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 
 1. Hub and device interrupt status MUST be cleared using the access semantics defined by their register specifications.
 2. All polling loops MUST have bounded timeouts.
-3. A per-device error SHOULD be recovered by disconnecting and resetting only that device.
+3. A per-device error SHOULD be recovered by disconnecting and resetting only that device, except Device 0 while Device 1 is active (see [7.1](#device-0-attachment-and-address-continuity)).
 4. A hub or PHY failure MAY require `HUB_DCON = 0` and complete re-enumeration.
 5. Firmware MUST leave the hub disconnected if  validation fails.
 
@@ -1207,6 +1207,20 @@ endpoint interrupt status is not a substitute for Recovery status.
 6. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
 7. Host-provided SETUP packets, lengths, indexes, and payloads are untrusted inputs.
 8. Unsupported requests MUST be rejected without exposing uninitialized or stale RAM.
+
+<a name="device-0-attachment-and-address-continuity"></a>
+
+### 7.1 Device 0 Attachment and Address Continuity
+
+While Device 1 is active, Device 0 SHALL stay attached and SHALL answer every address that the host has assigned to it. MCU firmware MUST meet the following requirements:
+
+1. Firmware MUST NOT clear Device 0 `DCON` or `DEV_EN` while Device 1 is active, except on VBUS loss.
+2. After an MCU-only reset, firmware MUST continue the existing Device 0 session. It MUST NOT repeat the initialization in [4.1](#41-per-device-initialization). It MUST read the live address from `DEVCMDSTAT`, restore the configuration from hand-off data, and service any pending SETUP or `DRES_C`.
+3. Firmware MUST NOT start an MCU firmware update while a Device 0 EP0 request is in progress, that is, while a SETUP or an address or configuration commit is pending.
+4. Firmware MUST write the new `DEV_ADDR` within 2 ms after the SetAddress status stage completes (USB 2.0 section 9.2.6.3).
+5. On each Device 0 bus or port reset (`DRES_C`) and each Device 0 attach, firmware SHOULD raise the USB interrupt priority until it writes `DEV_ADDR`, then restore the normal priority. If no SetAddress arrives, firmware SHOULD restore the priority when Device 0 is configured or after a timeout.
+6. While a Device 0 address is pending, firmware MUST NOT mask or delay the USB interrupt for more than 2 ms in total.
+7. To present new Device 0 descriptors while Device 1 is active, firmware MUST request a port 1 reset from the host through platform coordination. It MUST NOT disconnect Device 0.
 
 ## 8. Verification Requirements
 

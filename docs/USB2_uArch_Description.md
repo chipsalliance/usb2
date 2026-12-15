@@ -2201,7 +2201,11 @@ software device. It maintains independent state for each port, including:
 - reset-change indication.
 
 A port reset generates a pulse toward the corresponding software-device
-reset path and places the port in the enabled state.
+reset path and places the port in the enabled state. It resets only that
+software device. An upstream USB bus reset resets both software devices and
+clears the enable state of both ports. Both resets set `DRES_C` and the device
+interrupt status of each connected software device that they reset, and change
+USB protocol state only.
 
 The controller also implements the Hub Status Change Interrupt endpoint,
 Hub EP1 IN. When a port status-change condition is pending, the controller:
@@ -2709,7 +2713,10 @@ Type: integer, range 0 to C_NBDEV+1
 ```
 
 - `pie_dev_selected` identifies the USB function selected by the PIE after
-  effective-enable and address matching.
+  effective-enable and address matching. When more than one enabled function
+  matches the token address, the PIE selects the lowest index. Hardware does
+  not compare a software-written temporary address with the addresses of the
+  other functions.
 - `sync_pie_dev_selected` is the corresponding function index transferred
   into the `hclk` domain.
 
