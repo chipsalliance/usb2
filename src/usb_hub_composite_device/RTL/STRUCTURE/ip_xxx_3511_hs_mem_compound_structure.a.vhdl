@@ -2640,7 +2640,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   utmi_clk_ok_proc : process(utmi_clk, scan_mode, hresetn, sys_utmi_clkin_lock, clock_on)
   begin
     if hresetn = '0' or
-       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and scan_mode = '1') then
+       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and scan_mode = '0') then
       utmi_clk_not_ok_s  <= '1';
       utmi_clk_not_ok_ss <= '1';
     elsif(utmi_clk'event and utmi_clk = '1') then
