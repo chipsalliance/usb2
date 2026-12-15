@@ -844,7 +844,7 @@ For each endpoint used by the selected configuration, firmware MUST:
 
 1. Enable the endpoint by clearing its `Disabled` bit    (`D = 0`).
 2. Clear any existing endpoint STALL condition. 
-3. Reset the endpoint data toggle to DATA0 using the procedure described in Section 4.2.5.3.
+3. For bulk and interrupt endpoints, reset the endpoint data toggle to DATA0 using the procedure described in Section 4.2.5.3. Isochronous endpoints do not use data toggles and MUST keep `TR = 0`.
 4. Initialize the endpoint buffer descriptors as required by the selected configuration.
 
 For endpoints that are not used by the selected configuration, firmware MUST set the `Disabled` bit (`D = 1`).
