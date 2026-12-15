@@ -322,7 +322,7 @@ scan_pie_clk_sel = 1 -> pie_clk = ulpi_clk
 | `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. Asserts asynchronously; deasserts synchronously to `usb_axi_aclk`. |
 | `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode, or in scan mode when `scan_pie_clk_sel = 0`. |
 | `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode, or in scan mode when `scan_pie_clk_sel = 1`. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. Synchronized internally to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
 
 The reset distribution is summarized below:
 
@@ -354,7 +354,7 @@ and pending internal wake-up requests.
 | `usb_needclk` | Output | 1 | Async | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. Driven by a `pie_clk` flop that can be set asynchronously. |
 | `sys_donotwakeup_n` | Input | 1 | Async | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. Not synchronized internally. |
 | `sys_dev_wakeup_n` | Input | 1 | Async | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. Not synchronized internally. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. Synchronized internally to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
 
 In both UTMI and ULPI modes, `usb_needclk` reflects `clock_on`. Reset asserts
 `clock_on`; an allowed `set_clock_on` request reloads the clock-off counter
@@ -368,6 +368,23 @@ line-state or low-power indications. These requests are gated by
 mode, PHY wake is requested separately through `ulpi_pwrctrl_wakeup`.
 Consequently, driving `sys_donotwakeup_n` low is not an immediate clock-off
 acknowledgement.
+
+The UTMI clock qualifier (`utmi_clk_not_ok_s` and `utmi_clk_not_ok_ss`)
+drives the disable input of the UTMI clock gate before the `pie_clk`
+multiplexer. Reset sets the qualifier asynchronously in all modes. When
+`scan_mode` is low, `sys_utmi_clkin_lock` low or `clock_on` low also sets it
+asynchronously. The disable therefore asserts without a `utmi_clk` edge, even if
+the PLL has lost lock and `utmi_clk` has stopped.
+
+The default `usb_and_icg` updates its enable only while `utmi_clk` is low. An
+asserted disable does not truncate a clock pulse that is already high, and it
+does not force a clock that has stopped high to go low. The gate closes during
+the next low phase of `utmi_clk`.
+
+The gate re-enables only after three conditions are met: reset is released,
+`sys_utmi_clkin_lock` and `clock_on` are both high, and two `utmi_clk` edges have
+passed. When `scan_mode` is high, only reset sets the qualifier asynchronously;
+otherwise it follows the clocked qualifier.
 
 The top-level wake-up logic can detect changes in the USB line state and ULPI
 low-power interrupt indications. A pending wake-up request remains asserted
@@ -984,6 +1001,30 @@ For a received SETUP transaction, the PIE:
 3. identifies the transaction as SETUP;
 4. transfers the eight-byte SETUP payload to the endpoint data manager;
 5. generates a SETUP-received event once the packet has been accepted.
+
+The PIE does not use EOP to check the length of a token, SOF, or handshake
+packet. It accepts a token or SOF packet when its three bytes, including
+CRC5, are correct. It accepts a handshake packet when its PID byte is
+correct. Bytes received after these bytes and before EOP do not change the
+result. A compliant host does not send these bytes (USB 2.0 8.4.1, 8.4.5).
+
+When the PIE receives an IN token for an isochronous endpoint with `A = 0`
+or `S = 1`, it sends no data packet. The data for that frame or microframe
+is lost. To send data or a zero-length packet, firmware must set `A = 1`
+before the IN token.
+
+For a high-bandwidth isochronous endpoint, the PIE expects all transactions
+of one microframe to that endpoint one after the other. If an IN, OUT,
+SETUP, or PING token to a different endpoint or USB address comes between
+them, the PIE ends the isochronous transfer for that microframe and sets
+`ERR_CODE`. It does not answer that token.
+
+At High-Speed, the PIE answers a bulk or control OUT DATA packet with NYET
+when `NBytes` of the buffer in use is not more than the maximum packet
+size. For a double-buffered endpoint, the PIE does not check the other
+buffer. The host then sends PING. The PIE answers PING with ACK when the
+buffer in use is active, and with NAK when it is not. No data is lost, but
+throughput is lower.
 
 ---
 
@@ -2263,6 +2304,14 @@ set. It writes `A = 0` in the endpoint word of the buffer in use, then
 clears the bit. If `A` was 1, the endpoint interrupt status is set. If `A`
 is already 0, the skip makes no change. USB endpoint accesses have priority
 over skips. See <https://github.com/chipsalliance/usb2/issues/173>.
+
+`INFO.ERR_CODE` is a debug field. The PIE drops a corrupted or unexpected
+packet without a response. `ERR_CODE` shows the last error type that the
+PIE reports. DEV0 and DEV1 both get each report, also for a packet to the
+Hub, to the other device, or to another USB device. For example, an EXT
+token to another USB address sets `ERROR_TR_EOP` (`1000`). No hardware
+function uses `ERR_CODE`. OCP Recovery uses only the PIE `ERROR_DATA_CRC`
+report; see [Protocol Error Codes](#protocol-error-codes).
 
 When a SETUP packet is received for the selected software device, the
 corresponding register controller:
