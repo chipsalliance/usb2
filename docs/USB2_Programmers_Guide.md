@@ -63,6 +63,10 @@ The SoC with caliptra-ss containing USB module exposes one physical USB connecti
 2. Downstream Port 0 connected to USBDC0 managed by MCU.
 3. Downstream Port 1 connected to USBDC1 managed by SoC-uC.
 
+This guide numbers the downstream ports from 0. A USB host addresses them in
+`wIndex` from 1: Port 0 (USBDC0) is hub port 1, and Port 1 (USBDC1) is hub
+port 2.
+
 The external USB host observes a topology equivalent to:
 
 ```text
@@ -616,7 +620,7 @@ This section gives an overview of the register set used to control the hardware 
 | Offset | Register Name | Access | Description |
 |--------|---------------|--------|-------------|
 | 0x00 | USB Device Command/Status Register | RW(C) | Contains all fields used to control USB device behavior. |
-| 0x04 | USB Info Register | RO | Contains the frame number of the last received SOF, Chip ID, and error code. |
+| 0x04 | USB Info Register | RO; `ERR_CODE` RW | Contains the frame number of the last received SOF, Chip ID, and error code. |
 | 0x08 | USB Endpoint List Start Address | RW | Contains the start address of the Endpoint List stored in memory. |
 | 0x0C | USB Data Buffer Start Address | RW | Contains the start address of the endpoint data buffers in memory. |
 | 0x10 | LPM | RW | Contains fields for Link Power Management support. L1 is not supported (section 1). |
@@ -912,8 +916,10 @@ The Recovery path needs no per-command firmware enable when
 `CALIPTRA_CTRL.OCP_PATH_DISABLE` is clear. Setting this firmware-only
 fallback prevents new Recovery claims but is not a claim-abort request;
 OCP-shaped requests then reach the legacy path and a notified unsupported
-request must receive the normal STALL response. An OCP class request is
-serviceable after Device 0 is configured.
+request must receive the normal STALL response. The hardware does not check
+whether Device 0 is configured. It also claims a valid OCP class request in
+the Default or Address state. The host must configure Device 0 before it
+sends OCP requests.
 
 <a name="mcu-service-only-notified-legacy-setup-requests"></a>
 
@@ -1042,6 +1048,12 @@ These implementation-specific behaviors qualify OCP Recovery v1.1 Section
 4. Wait for the host's `ACTIVATE_REC_IMG=0x0F` request by polling the selected
    `CLP_AXI_DMA_REG_STATUS0.IMAGE_ACTIVATED` indication. It reflects the
    stored request; it does not itself authenticate or activate an image.
+   Hardware sets it for any stored `0x0F`, including one written by a
+   `RECOVERY_CTRL` command that STALLed with an unsupported parameter. It
+   does not check that the image is complete. Treat it as an untrusted
+   request. Before you process the image, confirm that drain of all
+   `IMAGE_SIZE` DWORDs retained in step 2 is complete, and that
+   `RECOVERY_CTRL.CMS` and `REC_IMG_SEL` select a supported image.
    After the request, process the complete image and perform the integrity,
    authentication, anti-rollback, and placement checks required by platform
    policy before launching it. Perform the platform activation or restart
@@ -1119,6 +1131,12 @@ progress, notification, and status snapshot; it clears `BATCH_ABORTED`, sets
 not reset the FIFO. A simultaneous new region reset wins the clear. USB bus
 reset, Device 0 port reset, or disconnect clears Recovery-local state and
 FIFO contents but preserves `BATCH_ABORTED` and `REGION_RESET` history.
+It also clears image progress, `OVERFLOW`, and `IMAGE_DONE`, and sets no
+history bit. It keeps `INDIRECT_FIFO_CTRL.CMS` and `IMAGE_SIZE`, and it does
+not change `RECOVERY_CTRL`, `DEVICE_RESET`, or `DEVICE_STATUS`. A pending
+`ACTIVATE_REC_IMG` request and a latched `PROT_ERROR` remain. After such a
+reset, the host must restart the image with an `INDIRECT_FIFO_CTRL` write
+that sets `RESET`.
 After reconnection, the host must perform USB bus reset before new endpoint
 traffic, then enumerate again. Core reset also clears the history.
 
@@ -1134,8 +1152,20 @@ the intended full DWORD. See the
 [Combo Control AXI Interface](USB2_uArch_Description.md#combo-control-axi-interface)
 for the address map and access restrictions.
 Some FIFO accesses wait while a USB command or reservation owns the FIFO;
-DATA reads also wait for a published batch. Use bounded timeouts and do not
+DATA reads also wait for a published batch. These waits have no hardware
+timeout, and software cannot cancel a waiting access. A waiting access also
+stalls every other Combo access, including MCU access to the Device 0 CSRs
+and the Hub. Read `INDIRECT_FIFO_DATA` only while `payload_available` is set.
+Do not read more DWORDs than the published batch holds: 64, or fewer for the
+last batch of the image. Use bounded timeouts to detect a stall, and do not
 interpret a delayed access as an empty read.
+
+A USB bus reset, Device 0 port reset, or disconnect clears the FIFO and
+`payload_available`. If a Caliptra DMA read of `INDIRECT_FIFO_DATA` is not
+complete at that time, it waits until the host publishes a new batch. A
+standard host first enumerates Device 0 again, and MCU cannot service that
+enumeration while the read blocks the Combo interface. In this case, only a
+Caliptra Subsystem warm reset releases the Combo interface.
 
 A host `INDIRECT_FIFO_STATUS` command uses a coherent response snapshot.
 Separate AXI reads of `INDIRECT_FIFO_STATUS_0` through `_4` are live,
