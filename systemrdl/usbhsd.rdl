@@ -39,7 +39,7 @@ addrmap usbhsd #(
         desc = "Controls device operation and reports connection, suspend, reset, speed, VBUS, and PHY-test status.";
         field {
             sw = rw; hw = rw; precedence = hw;
-            desc = "USB device address. Software writes update a pending address; software reads return the committed address. The device accepts tokens to either address. When a SETUP token is received, hardware loads the token address into both addresses. A bus reset clears both addresses.";
+            desc = "USB device address. Software writes update a pending address; software reads return the committed address. The device accepts tokens to either address. When a SETUP transaction to this device completes successfully, hardware loads its token address into both addresses. A failed SETUP transaction changes neither address. A bus reset clears both addresses.";
         } DEV_ADDR[6:0] = 7'h0;
         field {
             sw = rw; hw = r;
@@ -103,7 +103,7 @@ addrmap usbhsd #(
         } Speed[23:22];
         field {
             sw = rw; hw = rw; onwrite = woclr; precedence = hw;
-            desc = "Device status - connect change. Hardware sets this bit and DEV_INT when the effective connection (DCON and VBUS_DEBOUNCED or FORCE_VBUS) changes from one to zero.";
+            desc = "Device status - connect change. Hardware sets this bit and DEV_INT when the effective connection, DCON and (VBUS_DEBOUNCED or FORCE_VBUS), changes from one to zero.";
         } DCON_C[24:24] = 1'h0;
         field {
             sw = rw; hw = rw; onwrite = woclr; precedence = hw;

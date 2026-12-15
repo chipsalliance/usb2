@@ -65,7 +65,7 @@ addrmap usb_hub #(
             hw = rw;
             hwset = true;
             precedence = hw;
-            desc = "Requests connection of the HUB device to the upstream USB bus. The effective HUB connection is DCON qualified by synchronized debounced VBUS or FORCE_VBUS and is selected upstream when ENABLE is one. The synchronized USB_EnableHub input continuously forces this field and ENABLE to one while asserted. This field remains software-writable while the table lock is active.";
+            desc = "Requests connection of the HUB device to the upstream USB bus. The effective HUB connection is DCON and (synchronized debounced VBUS or FORCE_VBUS) and is selected upstream when ENABLE is one. The synchronized USB_EnableHub input continuously forces this field and ENABLE to one while asserted. This field remains software-writable while the table lock is active.";
         } DCON[16:16] = 0;
         field {
             sw = rw;
