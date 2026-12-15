@@ -1204,9 +1204,9 @@ endpoint interrupt status is not a substitute for Recovery status.
 2. Hub descriptor and SETUP-match contents MUST be immutable while `HUB_EN = 1`.
 3. Device 0 and Device 1 EP lists and data buffers MUST occupy non-overlapping protected regions.
 4. Reset or disconnect of a device MUST prevent further DMA or endpoint-engine access to memory whose ownership has been revoked.
-6. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
-7. Host-provided SETUP packets, lengths, indexes, and payloads are untrusted inputs.
-8. Unsupported requests MUST be rejected without exposing uninitialized or stale RAM.
+5. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
+6. Host-provided SETUP packets, lengths, indexes, and payloads are untrusted inputs.
+7. Unsupported requests MUST be rejected without exposing uninitialized or stale RAM.
 
 <a name="device-0-attachment-and-address-continuity"></a>
 
