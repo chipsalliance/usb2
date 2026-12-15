@@ -661,7 +661,8 @@ Firmware MUST obey the endpoint-entry ownership rules:
 - It may set `Active` to `1`; hardware clears it when the buffer completes, a short packet is received, `NBytes` reaches zero, or a skip operation completes.
 - Firmware MUST NOT modify a command/status word while its `Active` bit is `1`.
 - Firmware may modify `Disabled` or `Stall` only while `Active = 0`.
-- To deactivate an active buffer, firmware MUST set the endpoint bit in `EPSKIP` with a read-modify-write. This keeps other pending skip bits set. Firmware must not modify the endpoint word until hardware clears the bit. See [`usb_reg_if_1/2`](USB2_uArch_Description.md#usb_reg_if_12---dev0dev1-usb-register-controllers).
+- To deactivate an active buffer, firmware MUST set the endpoint bit in `EPSKIP` with a read-modify-write. This keeps other pending skip bits set. Firmware must not modify the endpoint word until hardware clears the bit. See [`usb_reg_if_1/2`](USB2_uArch_Description.md#usb_reg_if_12---dev0dev1-usb-register-controllers). 
+   - Firmware MUST NOT have more than one EPSKIP writer at a time. Either keep at most one skip request outstanding per device, or write the full set of endpoints that still need a skip; a write with a zero cancels a pending skip on that endpoint.
 - Buffer address and `NBytes` fields MUST remain within the device instance's assigned RAM region.
 
 The Endpoint Command/Status List start register points to the start of the list containing all endpoint information in memory. Endpoint ordering is fixed.
