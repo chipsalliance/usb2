@@ -45,5 +45,13 @@ relies on, and why the option is needed.
 
 | Mode | Violations | Cautions | Evaluations | Waived |
 |---|---|---|---|---|
-| UTMI | 0 | 0 | 140 | 23 |
+| UTMI | 1 | 0 | 140 | 23 |
 | ULPI | 0 | 0 | 152 | 41 |
+
+The UTMI violation is a `combo_logic` crossing: the asynchronous
+`sys_utmi_clkin_lock` is ANDed with `clock_on` before the
+`utmi_clk_not_ok_s`/`_ss` 2-flop synchronizer
+(`ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2647`). It is intentionally not
+waived. Removing it needs an RTL change, for example synchronizing
+`sys_utmi_clkin_lock` to `utmi_clk` before the AND. In ULPI mode the lock input
+is held low, so the path is inactive.
