@@ -138,7 +138,8 @@ netlist port resetdomain {*}$usb_sram_ports -no_reset -module $usb_cdc_top
 # USB UTMI clock domain
 # =============================================================================
 
-# UTMI PHY interface
+# UTMI PHY ports are launched and captured on utmi_clk. Their PIE flops reset from usb_axi_aresetn through the pie_clk
+# 2-flop reset synchronizer (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2572-2589).
 set usb_utmi_ports {
     utmi_rxdata
     utmi_rxvalid
@@ -170,7 +171,8 @@ cdc port attribute {utmi_reset} -external_sync
 # USB ULPI clock domain
 # =============================================================================
 
-# ULPI PHY interface and ULPI mode selection
+# ULPI PHY ports use ulpi_clk and the same synchronized usb_axi_aresetn reset as the UTMI ports. ulpi_ddr_sel is included
+# because it selects how ulpi_rxdata is decoded in that domain (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2662-2666).
 set usb_ulpi_ports {
     ulpi_rxdata
     ulpi_txdata
