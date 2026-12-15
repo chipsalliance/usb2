@@ -19,3 +19,7 @@ configure_rdc_corrupt -report_rdc_on_cdc true
 # and keep the clock gated throughout reset assertion. This protects the SRAM
 # and other deeper reset domains from observing reset while their clock is active.
 set_rdc_define_assertion_sequence -from_reset {usb_axi_aresetn} -to_clock {usb_axi_aclk}
+
+# usb_clock_on_set only drives clock_on high (wake). From clock_on it can only release the UTMI clock qualifier, never set it;
+# the qualifier is set by reset, sys_utmi_clkin_lock low, or clock_on low (ip_xxx_3511_hs_mem_compound_structure.a.vhdl, usb2 PR #209).
+set_reset_sense -reset {usb_clock_on_set} u_hub_compound/clock_on/Q

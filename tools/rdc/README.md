@@ -30,20 +30,29 @@ before `check_rdc`, and source `usb_rdc.waivers` before reporting.
 - `set_clock_on` is declared as an asynchronous set (`usb_clock_on_set`). It is
   the intentional wake request that turns the PHY clock back on while it is
   stopped.
+- `sys_utmi_clkin_lock` is declared as an active-low asynchronous reset
+  (`usb_utmi_clkin_lock`). With usb2 PR #209, PLL lock loss asynchronously sets
+  the UTMI clock qualifier `utmi_clk_not_ok_s`/`_ss`, which disables the UTMI
+  clock gate.
+- `set_reset_sense` stops `usb_clock_on_set` at `u_hub_compound/clock_on/Q`:
+  from there it can only release the qualifier, never set it.
 
 ## Conventions
 
 Every constraint and waiver has a comment that states why it is safe, citing
 RTL file and line and the usb2 GitHub issue or pull request that confirmed it.
 
-## Status at usb2 1eb90ac
+## Status
 
-Both modes: 0 unwaived errors. Three findings are waived:
+These files match usb2 with PR #209. Both modes: 0 unwaived errors. Waived:
 
-- the `clock_on` wake into the `utmi_clk_not_ok_s`/`_ss` 2-flop synchronizer
+- the `clock_on` wake into the qualifier's clocked input
   (RDC_CORRUPT_OBSERVED, usb2 #65 and PR #60);
 - the `clock_on` and `clk_off_counter` set-pin glitch warnings
-  (INTEGRITY_RESET_GLITCH, usb2 #134).
+  (INTEGRITY_RESET_GLITCH, usb2 #134);
+- the asynchronous disable of the latch-based UTMI clock gate
+  (RDC_CLOCK_CORRUPT_OBSERVED, UTMI only, PR #209);
+- the intentional `set_reset_sense` stop (SETUP_RESET_SENSE_SANITY, PR #209).
 
 A flow that leaves `link_library` empty (RTL-only) also reports the TCL notice
 `COM_OPT010`; set `search_path` before reading the design to avoid `COM_OPT009`.

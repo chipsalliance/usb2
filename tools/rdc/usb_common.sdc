@@ -35,5 +35,7 @@ create_reset -name usb_axi_aresetn -async -value low [get_ports usb_axi_aresetn]
 # usb_axi_aresetn and asserts with it (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2572-2589), so the tool infers it.
 
 # Declare independently asserting reset signals inside USB.
+# PLL lock loss asynchronously sets the UTMI clock qualifier (usb2 PR #209).
+create_reset -name usb_utmi_clkin_lock -async -value low [get_ports sys_utmi_clkin_lock]
 create_reset -name usb_clock_on_set    -async -value high -type set  [get_nets u_hub_compound/set_clock_on]
 

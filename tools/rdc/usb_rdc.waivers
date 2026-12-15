@@ -31,3 +31,17 @@ set usb_clock_request_waiver_reason {The clock request must work while the USB c
 waive_rdc -add usb_clk_off_counter_wakeup_glitch -tag INTEGRITY_RESET_GLITCH -msg {*Set pin of sequential element u_hub_compound/clk_off_counter/Q* is driven by combinational logic*} -comment $usb_clock_request_waiver_reason
 
 waive_rdc -add usb_clock_on_wakeup_glitch -tag INTEGRITY_RESET_GLITCH -msg {*Set pin of sequential element u_hub_compound/clock_on/Q is driven by combinational logic*} -comment $usb_clock_request_waiver_reason
+
+# Confirmed in GH PR https://github.com/chipsalliance/usb2/pull/209
+# Violation: RDC_CLOCK_CORRUPT_OBSERVED. utmi_clk_not_ok_ss is set asynchronously by reset, sys_utmi_clkin_lock low or
+# clock_on low and drives the disable of u_utmi_clk_gate, so the tool treats its assertion as possible clock-network corruption.
+# Waiver reason: this is the intended immediate clock-gate disable. The latch-based usb_and_icg updates its enable only while
+# utmi_clk is low, so the disable cannot truncate a high pulse already in progress; the gate closes in the next low phase.
+# UTMI mode only: the ULPI mode SDC holds sys_utmi_clkin_lock low, so this waiver is unused in ULPI runs.
+waive_rdc -add usb_utmi_clk_gate_async_disable -tag RDC_CLOCK_CORRUPT_OBSERVED -filter {SrcObject == u_hub_compound/utmi_clk_not_ok_ss/Q} -comment {Reviewed: intended immediate disable of the latch-based UTMI clock gate on reset, PLL lock loss or clock off; the gate closes only in the utmi_clk low phase. https://github.com/chipsalliance/usb2/pull/209}
+
+# Confirmed in GH PR https://github.com/chipsalliance/usb2/pull/209
+# Warning: SETUP_RESET_SENSE_SANITY on u_hub_compound/clock_on/Q, where set_reset_sense stops usb_clock_on_set (usb_rdc_config.tcl).
+# Waiver reason: the stop is intentional. usb_clock_on_set only drives clock_on high, which can only release the UTMI clock
+# qualifier; the resets that set the qualifier (usb_axi_aresetn, usb_utmi_clkin_lock) are not stopped.
+waive_rdc -add usb_clock_on_set_sense_stop -tag SETUP_RESET_SENSE_SANITY -filter {ObjectName == u_hub_compound/clock_on/Q} -comment {Reviewed: usb_clock_on_set only drives clock_on high, which releases the UTMI clock qualifier; asserting resets are not stopped. https://github.com/chipsalliance/usb2/pull/209}

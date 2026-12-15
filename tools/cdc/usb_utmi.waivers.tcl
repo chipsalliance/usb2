@@ -50,17 +50,6 @@ foreach usb_async_wake_source {
     }
 }
 
-# Top-level reset of the UTMI clock qualifier confirmed in GH Issue https://github.com/chipsalliance/usb2/issues/63
-# Caution redundant_54676: usb_axi_aresetn reaches two synchronizers in the USB_UTMI_CLK group.
-# Waiver reason: utmi_clk_not_ok_ss holds the PIE clock high until clock_on and lock are sampled;
-# sync_ss_reset_n releases PIE reset on two subsequent PIE clock edges, not in parallel with the qualifier.
-cdc report item -regexp -scheme redundant \
-    -from {^usb_axi_aresetn$} \
-    -to {^u_hub_compound[.](sync_s_reset_n|utmi_clk_not_ok_s)$} \
-    -tx_clock {USB_AXI_CLK} -rx_clock {USB_UTMI_CLK} \
-    -module $usb_cdc_top -status waived \
-    -message {Reviewed: separate UTMI clock qualification and PIE reset release chains. https://github.com/chipsalliance/usb2/issues/63}
-
 # =============================================================================
 # UTMI LPM HIRD readback
 # =============================================================================
@@ -112,3 +101,25 @@ cdc report item -regexp -scheme reconvergence \
     -tx_clock {USB_UTMI_CLK} -rx_clock {USB_UTMI_CLK} \
     -module $usb_cdc_top -status waived \
     -message {Reviewed: independent requests reconverge in ULPI command arbitration, which is inactive in fixed UTMI. https://github.com/chipsalliance/usb2/issues/134#issuecomment-7312947041}
+
+# Confirmed in GH PR https://github.com/chipsalliance/usb2/pull/209
+# Violation: async_reset_combo_logic. Reset (usb_axi_aresetn) and PLL lock loss (sys_utmi_clkin_lock low) are combined
+# in the asynchronous set of the UTMI clock qualifier utmi_clk_not_ok_s/_ss.
+# Waiver reason: the combination is the intended immediate clock-gate disable: any source asserts the set without a
+# utmi_clk edge, and release is synchronized by the two stages on utmi_clk (ip_xxx_3511_hs_mem_compound_structure.a.vhdl).
+# A glitch on the combined set can only assert the disable early, never release it.
+cdc report item -regexp -scheme async_reset_combo_logic \
+    -from {^(usb_axi_aresetn|sys_utmi_clkin_lock)$} \
+    -to {^u_hub_compound[.]utmi_clk_not_ok_s$} \
+    -module $usb_cdc_top -status waived \
+    -message {Reviewed: intended asynchronous assert of the UTMI clock-gate disable on reset or PLL lock loss; release is synchronized by two utmi_clk stages. https://github.com/chipsalliance/usb2/pull/209}
+
+# Confirmed in GH PR https://github.com/chipsalliance/usb2/pull/209
+# Violation: combo_logic. sys_utmi_clkin_lock is ANDed with clock_on in the clocked input of utmi_clk_not_ok_s.
+# Waiver reason: in functional mode the asynchronous set already holds both stages while the lock is low, so the clocked
+# input is sampled only after the set releases; release still needs two utmi_clk edges after the lock is high.
+cdc report item -regexp -scheme combo_logic \
+    -from {^sys_utmi_clkin_lock$} \
+    -to {^u_hub_compound[.]utmi_clk_not_ok_s$} \
+    -module $usb_cdc_top -status waived \
+    -message {Reviewed: the asynchronous set holds the qualifier while the lock is low; the clocked input only times the synchronized release. https://github.com/chipsalliance/usb2/pull/209}

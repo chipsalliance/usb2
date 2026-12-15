@@ -94,8 +94,8 @@ netlist port domain {usb_axi_aresetn} -clock {usb_axi_aclk} -module $usb_cdc_top
 netlist port domain {USB_VBus} -async -module $usb_cdc_top
 
 # The UTMI clock-lock status from the SoC (caliptra_ss_top cptra_ss_usb_utmi_clk_lock_i) has no source clock (USB2_uArch_Description.md:325);
-# It is ANDed with clock_on before the utmi_clk_not_ok_s/_ss 2-flop synchronizer (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2640-2649),
-# so UTMI mode reports a combo_logic violation on that path. It is intentionally not waived: removing it needs an RTL change.
+# With usb2 PR #209 it asynchronously sets the utmi_clk_not_ok_s/_ss UTMI clock qualifier and is also ANDed with clock_on in its
+# clocked input; the resulting combo_logic and async_reset_combo_logic findings are waived in usb_utmi.waivers.tcl.
 netlist port domain {sys_utmi_clkin_lock} -async -module $usb_cdc_top
 
 # usb_needclk is unused in Caliptra-SS and has no receiving logic.

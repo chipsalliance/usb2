@@ -99,16 +99,6 @@ cdc report item -regexp -scheme async_reset_no_sync \
     -module $usb_cdc_top -status waived \
     -message {Reviewed: low-power wake set/load must operate while ULPI is stopped. An extra assertion at these two registers only extends the clock-on interval.}
 
-# Related UTMI qualifier reset fix: https://github.com/chipsalliance/usb2/issues/63
-# async_reset_no_sync_73247 and _42527: usb_axi_aresetn asynchronously sets both UTMI clock qualifier stages.
-# With sys_utmi_clkin_lock low both stages stay high after reset; fixed ULPI selects ulpi_clk instead of their gated UTMI clock.
-cdc report item -regexp -scheme async_reset_no_sync \
-    -from {^usb_axi_aresetn$} \
-    -to {^u_hub_compound[.]utmi_clk_not_ok_(s|ss)$} \
-    -tx_clock {USB_AXI_CLK} -rx_clock {USB_UTMI_CLK} \
-    -module $usb_cdc_top -status waived \
-    -message {Reviewed: fixed ULPI leaves the UTMI clock leg unselected and its lock input low. This does not cover clock switching. https://github.com/chipsalliance/usb2/issues/63}
-
 # Independent awake and clock-activity indicators: https://github.com/chipsalliance/usb2/issues/134#issuecomment-7312947041
 # reconvergence_65793: both indicators feed the active ULPI low-power timer in HCLK.
 # Awake takes priority and reloads the counter; otherwise sampled clock activity restarts a countdown in progress.
