@@ -32,14 +32,14 @@ addrmap usbhsd #(
     longint unsigned MAJOR_REV = 2
 ) {
     name = "USB Device Control and Status Registers";
-    desc = "Parameterizable device-mode register map implemented by usb_reg_if and used by each compound USB device instance.";
+    desc = "Parameterizable device-mode register map implemented by usb_reg_if and used by each compound USB device instance. Offsets 0x38 and 0x3C read zero and ignore writes.";
     default hw = na;
 
     reg devcmdstat_t {
         desc = "Controls device operation and reports connection, suspend, reset, speed, VBUS, and PHY-test status.";
         field {
             sw = rw; hw = rw; precedence = hw;
-            desc = "USB device address. Software writes update a pending address used during SET_ADDRESS processing; software reads return the committed address. Hardware commits the pending address when the SET_ADDRESS status stage completes.";
+            desc = "USB device address. Software writes update a pending address; software reads return the committed address. The device accepts tokens to either address. When a SETUP transaction to this device completes successfully, hardware loads its token address into both addresses. A failed SETUP transaction changes neither address. A bus reset clears both addresses.";
         } DEV_ADDR[6:0] = 7'h0;
         field {
             sw = rw; hw = r;
@@ -103,15 +103,15 @@ addrmap usbhsd #(
         } Speed[23:22];
         field {
             sw = rw; hw = rw; onwrite = woclr; precedence = hw;
-            desc = "Device status - connect change.";
+            desc = "Device status - connect change. Hardware sets this bit and DEV_INT when the effective connection, DCON and (VBUS_DEBOUNCED or FORCE_VBUS), changes from one to zero.";
         } DCON_C[24:24] = 1'h0;
         field {
             sw = rw; hw = rw; onwrite = woclr; precedence = hw;
-            desc = "Device status - suspend change.";
+            desc = "Device status - suspend change. Hardware sets this bit and DEV_INT when DSUS or LPM_SUS changes.";
         } DSUS_C[25:25] = 1'h0;
         field {
             sw = rw; hw = rw; onwrite = woclr; precedence = hw;
-            desc = "Device status - reset change.";
+            desc = "Device status - reset change. Hardware sets this bit and DEV_INT on a bus reset while the effective connection is active.";
         } DRES_C[26:26] = 1'h0;
         field {
             sw = r; hw = w;
@@ -176,7 +176,7 @@ addrmap usbhsd #(
     databufstart_t DATABUFSTART @ 0x0c;
 
     reg lpm_t {
-        desc = "Controls Link Power Management response behavior and VBUS signaling, and reports OTG status.";
+        desc = "Controls the Link Power Management response. The device returns NYET to an LPM token when HIRD_SW is greater than HIRD_HW or DATA_PENDING is one.";
         field {
             sw = r; hw = w;
             desc = "Host Initiated Resume Duration - HW.";
@@ -227,7 +227,7 @@ addrmap usbhsd #(
         field {
             sw = (SINGLE_BUFFER_SUPPORTED && DOUBLE_BUFFER_SUPPORTED) ? rw : r;
             hw = (SINGLE_BUFFER_SUPPORTED && DOUBLE_BUFFER_SUPPORTED) ? r : na;
-            desc = "Buffer usage: This register has one bit per physical endpoint. It is writable only when both single- and double-buffer modes are supported; double-buffer-only implementations read one and other fixed-mode implementations read zero.";
+            desc = "Buffer usage: This register has one bit per physical endpoint. One selects double buffering and zero selects single buffering. It is writable only when both single- and double-buffer modes are supported; double-buffer-only implementations read one and other fixed-mode implementations read zero.";
             ispresent = NBPHYSEP > 0;
         } BUF_SB[(NBPHYSEP > 0 ? NBPHYSEP + 1 : 2):2] = (DOUBLE_BUFFER_SUPPORTED && !SINGLE_BUFFER_SUPPORTED) ?
             ((1 << NBPHYSEP) - 1) : 0;

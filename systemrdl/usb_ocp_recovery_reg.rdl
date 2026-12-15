@@ -21,7 +21,7 @@
 
 addrmap usb_ocp_recovery_reg {
     name = "USB OCP Recovery";
-    desc = "USB transport OCP Secure Firmware Recovery v1.1 register aperture. OCP command fields follow OCP Recovery v1.1 Sec 9.2 command summaries, with USB-specific live-status behaviors aligned to usb_ocp_recovery_reg.sv and usb_ocp_recovery_cms_fifo.sv.";
+    desc = "USB transport OCP Secure Firmware Recovery v1.1 register aperture. OCP command fields follow OCP Recovery v1.1 Sec 9.2 command summaries, with USB-specific live-status behaviors aligned to usb_ocp_recovery_reg.sv and usb_ocp_recovery_cms_fifo.sv. Firmware accesses to offsets with no register read zero, ignore writes, and return OKAY.";
     default regwidth = 32;
     default hw = na;
     signal {activelow; async;} rst_ni;
@@ -85,7 +85,7 @@ addrmap usb_ocp_recovery_reg {
         // ----------------------------------------------------------------
         field {
             name = "Identification";
-            desc = "AGENT_CAPS bit 0: Identification (DEVICE_ID structure). OCP Recovery v1.1 Sec 9.2 PROT_CAP. Reset 0 so firmware can initialize DEVICE_ID before advertising it. Firmware-configurable (sw=rw); the USB host is RO because USB commands use the dedicated hardware endpoint, where a host write raises PROTOCOL_ERROR (Sec 9.1).";
+            desc = "AGENT_CAPS bit 0: Identification (DEVICE_ID structure). OCP Recovery v1.1 Sec 9.2 PROT_CAP. Reset 0 so firmware can initialize DEVICE_ID before advertising it. When 0, the USB DEVICE_ID command is unsupported. Firmware-configurable (sw=rw); the USB host is RO because USB commands use the dedicated hardware endpoint, where a host write raises PROTOCOL_ERROR (Sec 9.1).";
             sw = rw;
             hw = r;
             reset = 1'b0;
@@ -99,7 +99,7 @@ addrmap usb_ocp_recovery_reg {
         } AGENT_CAPS_FORCED_RECOVERY[17:17];
         field {
             name = "Management Reset";
-            desc = "AGENT_CAPS bit 2: Mgmt reset (from RESET). OCP Recovery v1.1 Sec 9.2 PROT_CAP. Not supported; reset 0. Firmware-configurable (sw=rw); host writes raise PROTOCOL_ERROR.";
+            desc = "AGENT_CAPS bit 2: Mgmt reset (from RESET). OCP Recovery v1.1 Sec 9.2 PROT_CAP. Not supported; reset 0. When 0, a USB DEVICE_RESET.RESET_CTRL value of management reset is an unsupported parameter. Firmware-configurable (sw=rw); host writes raise PROTOCOL_ERROR.";
             sw = rw;
             hw = r;
             reset = 1'b0;
@@ -127,7 +127,7 @@ addrmap usb_ocp_recovery_reg {
         } AGENT_CAPS_RECOVERY_MEM_ACCESS[21:21];
         field {
             name = "Local C-image Support";
-            desc = "AGENT_CAPS bit 6: Local C-image support. OCP Recovery v1.1 Sec 9.2 PROT_CAP. Not supported; reset 0. Firmware-configurable (sw=rw); host writes raise PROTOCOL_ERROR.";
+            desc = "AGENT_CAPS bit 6: Local C-image support. OCP Recovery v1.1 Sec 9.2 PROT_CAP. Not supported; reset 0. When 0, a USB RECOVERY_CTRL.REC_IMG_SEL value of 2 is an unsupported parameter. Firmware-configurable (sw=rw); host writes raise PROTOCOL_ERROR.";
             sw = rw;
             hw = r;
             reset = 1'b0;
@@ -155,7 +155,7 @@ addrmap usb_ocp_recovery_reg {
         } AGENT_CAPS_HARDWARE_STATUS[25:25];
         field {
             name = "Vendor Command";
-            desc = "AGENT_CAPS bit 10: Vendor command (VENDOR). OCP Recovery v1.1 Sec 9.2 PROT_CAP. Reset 0. Firmware-configurable (sw=rw); host writes raise PROTOCOL_ERROR.";
+            desc = "AGENT_CAPS bit 10: Vendor command (VENDOR). OCP Recovery v1.1 Sec 9.2 PROT_CAP. Reset 0. When 0, the USB VENDOR command is unsupported. Firmware-configurable (sw=rw); host writes raise PROTOCOL_ERROR.";
             sw = rw;
             hw = r;
             reset = 1'b0;
@@ -188,7 +188,7 @@ addrmap usb_ocp_recovery_reg {
         desc = "PROT_CAP bytes 12-15. OCP Recovery v1.1 Sec 9.2 PROT_CAP.";
         field {
             name = "Total number of CMS regions";
-            desc = "Byte 12 reports the number of component memory spaces. Defaults to advertise one CMS region: direct CMS-memory window (INDIRECT_CTRL/STATUS/DATA) is unsupported; only the FIFO-backed CMS region is available (OCP Recovery v1.1 Sec 9.2 PROT_CAP; this count includes logging, code and vendor regions). Firmware-configurable (sw=rw), reset default 1; the USB host is RO -- a host write to PROT_CAP raises PROTOCOL_ERROR (Sec 9.1).";
+            desc = "Byte 12 reports the number of component memory spaces. Defaults to advertise one CMS region: direct CMS-memory window (INDIRECT_CTRL/STATUS/DATA) is unsupported; only the FIFO-backed CMS region is available (OCP Recovery v1.1 Sec 9.2 PROT_CAP; this count includes logging, code and vendor regions). A CMS value at or above this count is an unsupported RECOVERY_CTRL parameter and makes INDIRECT_FIFO_STATUS.REGION_TYPE report 0x07. Firmware-configurable (sw=rw), reset default 1; the USB host is RO -- a host write to PROT_CAP raises PROTOCOL_ERROR (Sec 9.1).";
             sw = rw;
             hw = r;
             reset = 8'h01;
@@ -209,7 +209,7 @@ addrmap usb_ocp_recovery_reg {
         } HEARTBEAT_PERIOD[23:16];
         field {
             name = "Reserved";
-            desc = "Byte 15 is reserved. OCP Recovery v1.1 Sec 9.2 PROT_CAP. Static read-only constant (sw=r; hw=na).";
+            desc = "Byte 15 is reserved and reads zero. The 15-byte USB PROT_CAP response does not include it. OCP Recovery v1.1 Sec 9.2 PROT_CAP.";
             sw = r;
             hw = r;
             reset = 8'h00;
@@ -303,7 +303,7 @@ addrmap usb_ocp_recovery_reg {
         } DATA_23_20[31:0];
     } DEVICE_ID_5;
 
-    // DEVICE_STATUS command (cmd 0x24, bytes 0-63 in this USB implementation).
+    // DEVICE_STATUS command (cmd 0x24). The USB response is 7 bytes; USB reads of bytes 8-63 return zero.
     reg {
         name = "Device Status 0";
         desc = "DEVICE_STATUS bytes 0-3. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS. The USB Recovery Agent read-clear action for PROTOCOL_ERROR is generated by the control-transfer decoder only after a completed USB read; internal firmware reads are non-destructive.";
@@ -343,7 +343,7 @@ addrmap usb_ocp_recovery_reg {
         } HEARTBEAT[15:0];
         field {
             name = "Vendor status length";
-            desc = "Byte 6 reports the vendor status payload length. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
+            desc = "Byte 6 reports the vendor status payload length. This implementation ties the hardware input to zero. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
             sw = r;
             hw = w;
             we = false;
@@ -351,7 +351,7 @@ addrmap usb_ocp_recovery_reg {
         } VENDOR_STATUS_LENGTH[23:16];
         field {
             name = "Vendor status byte 0";
-            desc = "Byte 7 is the first byte of VENDOR_STATUS. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
+            desc = "Byte 7 is the first byte of VENDOR_STATUS. This implementation ties the hardware input to zero, and the 7-byte USB response does not include this byte. OCP Recovery v1.1 Sec 9.2 DEVICE_STATUS.";
             sw = r;
             hw = w;
             we = false;
@@ -362,10 +362,10 @@ addrmap usb_ocp_recovery_reg {
     // DEVICE_RESET, RECOVERY_CTRL, RECOVERY_STATUS, and HW_STATUS commands.
     reg {
         name = "Reset control";
-        desc = "DEVICE_RESET bytes 0-2 plus one pad byte. OCP Recovery v1.1 Sec 9.2 DEVICE_RESET. Firmware accesses the fields through cpuif; USB Recovery Agent writes use the hardware interface. Recovery FSM actions are qualified by the USB hardware write path, not by the firmware cpuif write.";
+        desc = "DEVICE_RESET bytes 0-2 plus one pad byte. OCP Recovery v1.1 Sec 9.2 DEVICE_RESET. Firmware accesses the fields through cpuif; USB Recovery Agent writes use the hardware interface. The block only stores these fields; firmware must read them and act.";
         field {
             name = "Device Reset Control";
-            desc = "Byte 0 requests device reset or management reset. The USB Recovery Agent writes the request value. Firmware writes one to clear each asserted bit; writing zero leaves the bit unchanged.";
+            desc = "Byte 0 requests device reset or management reset. The USB Recovery Agent writes the request value. Values not allowed by PROT_CAP.AGENT_CAPS still commit before UNSUPPORTED_PARAMETER and STATUS STALL. Firmware writes one to clear each asserted bit; writing zero leaves the bit unchanged.";
             sw = rw;
             onwrite = woclr;
             hw = rw;
@@ -374,7 +374,7 @@ addrmap usb_ocp_recovery_reg {
         } RESET_CTRL[7:0];
         field {
             name = "Forced Recovery";
-            desc = "Byte 1 controls forced recovery or flashless boot on the next platform reset (0xE = enter flashless boot mode, 0xF = enter recovery mode). OCP Recovery v1.1 Sec 9.2 DEVICE_RESET.";
+            desc = "Byte 1 controls forced recovery or flashless boot on the next platform reset (0xE = enter flashless boot mode, 0xF = enter recovery mode). Values not allowed by PROT_CAP.AGENT_CAPS still commit before UNSUPPORTED_PARAMETER and STATUS STALL. OCP Recovery v1.1 Sec 9.2 DEVICE_RESET.";
             sw = rw;
             hw = rw;
             we = true;
@@ -402,7 +402,7 @@ addrmap usb_ocp_recovery_reg {
         desc = "RECOVERY_CTRL bytes 0-2 plus one pad byte. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL. Firmware accesses the fields through cpuif; USB Recovery Agent writes use the hardware interface.";
         field {
             name = "Component Memory Space";
-            desc = "Byte 0 selects the component memory space containing the recovery image. USB Recovery Agent writes use the hardware interface. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
+            desc = "Byte 0 selects the component memory space containing the recovery image. USB Recovery Agent writes use the hardware interface. When REC_IMG_SEL is 1, a value at or above PROT_CAP.NUM_OF_CMS_REGIONS still commits before UNSUPPORTED_PARAMETER and STATUS STALL. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
             sw = rw;
             hw = rw;
             we = true;
@@ -410,7 +410,7 @@ addrmap usb_ocp_recovery_reg {
         } CMS[7:0];
         field {
             name = "Recovery Image Selection";
-            desc = "Byte 1 selects memory-window or device-stored recovery image source. USB Recovery Agent writes use the hardware interface. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
+            desc = "Byte 1 selects memory-window or device-stored recovery image source. USB Recovery Agent writes use the hardware interface. Legal values are 0, 1, and 2 (2 only with PROT_CAP.AGENT_CAPS_LOCAL_C_IMAGE). Other values still commit before UNSUPPORTED_PARAMETER and STATUS STALL. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
             sw = rw;
             hw = rw;
             we = true;
@@ -418,7 +418,7 @@ addrmap usb_ocp_recovery_reg {
         } REC_IMG_SEL[15:8];
         field {
             name = "Activate Recovery Image";
-            desc = "Byte 2 requests activation of the selected recovery image. The USB Recovery Agent writes 0x0F to request activation. Firmware writes one to clear each asserted bit; writing zero leaves the bit unchanged. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
+            desc = "Byte 2 requests activation of the selected recovery image. The USB Recovery Agent writes 0x0F to request activation. Values other than 0x00 and 0x0F still commit before UNSUPPORTED_PARAMETER and STATUS STALL. The recovery_image_activated output is one while this field is 0x0F. Firmware writes one to clear each asserted bit; writing zero leaves the bit unchanged. OCP Recovery v1.1 Sec 9.2 RECOVERY_CTRL.";
             sw = rw;
             onwrite = woclr;
             hw = rw;
@@ -525,7 +525,7 @@ addrmap usb_ocp_recovery_reg {
     // INDIRECT_FIFO_CTRL, INDIRECT_FIFO_STATUS, INDIRECT_FIFO_DATA, and VENDOR commands.
     reg {
         name = "Indirect FIFO Control 0";
-        desc = "INDIRECT_FIFO_CTRL_0: CMS (byte 0), RESET (byte 1), reserved (bytes 2-3). The live owner of these fields is usb_ocp_recovery_cms_fifo.sv: it captures the host write on the FIFO command path and continuously drives this regblock copy (hw=w), so the regblock is the single read-back source (sw=r). This removes the prior duplication where the regblock held an independent sw=rw copy that the FIFO transport bypassed. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_CTRL command summary.";
+        desc = "INDIRECT_FIFO_CTRL_0: CMS (byte 0), RESET (byte 1), reserved (bytes 2-3). The live owner of these fields is usb_ocp_recovery_cms_fifo.sv: it captures USB and firmware writes and continuously drives this regblock read-back copy (hw=w). In the USB command, bytes 2-5 are IMAGE_SIZE; firmware accesses IMAGE_SIZE through INDIRECT_FIFO_CTRL_1. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_CTRL command summary.";
         field {
             name = "Component Memory Space";
             desc = "Byte 0 selects the FIFO-backed component memory space. Firmware accesses route through cpuif, while usb_ocp_recovery_cms_fifo.sv remains the live owner and mirrors the committed state back through hw=w. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_CTRL command summary.";
@@ -554,7 +554,7 @@ addrmap usb_ocp_recovery_reg {
 
     reg {
         name = "Indirect FIFO Control 1";
-        desc = "INDIRECT_FIFO_CTRL_1: full 32-bit IMAGE_SIZE (image size to load, in 4-byte/DWORD units). The live owner is usb_ocp_recovery_cms_fifo.sv, which captures IMAGE_SIZE from the host FIFO command write and continuously drives this regblock copy (hw=w); the regblock is the single read-back source (sw=r). OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_CTRL command summary.";
+        desc = "INDIRECT_FIFO_CTRL_1: full 32-bit IMAGE_SIZE (image size to load, in 4-byte/DWORD units). The live owner is usb_ocp_recovery_cms_fifo.sv, which captures IMAGE_SIZE from USB and firmware writes and continuously drives this regblock read-back copy (hw=w). OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_CTRL command summary.";
         field {
             name = "Image Size";
             desc = "Image size to load, in 4-byte (DWORD) units. Full 32-bit IMAGE_SIZE. Firmware accesses route through cpuif, while usb_ocp_recovery_cms_fifo.sv remains the live owner and mirrors the committed state back through hw=w.";
@@ -596,7 +596,7 @@ addrmap usb_ocp_recovery_reg {
         } RESERVED_7_2[7:2];
         field {
             name = "Region type";
-            desc = "Byte 1 reports the selected FIFO region type. The current USB implementation returns 0x00 for code space. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary and usb_ocp_recovery_cms_fifo.sv.";
+            desc = "Byte 1 reports the selected FIFO region type: 0x00 (code space) when INDIRECT_FIFO_CTRL_0.CMS is less than PROT_CAP.NUM_OF_CMS_REGIONS, else 0x07 (unsupported). OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary and usb_ocp_recovery_cms_fifo.sv.";
             sw = r;
             hw = w;
             we = false;
@@ -645,12 +645,12 @@ addrmap usb_ocp_recovery_reg {
         desc = "INDIRECT_FIFO_STATUS bytes 12-15. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary.";
         field {
             name = "FIFO size";
-            desc = "Bytes 12-15 report FIFO_SIZE in 4-byte units. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary.";
+            desc = "Bytes 12-15 report FIFO_SIZE in 4-byte units. Hardware drives the constant 64. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary.";
             sw = r;
             hw = w;
             we = false;
             swacc = true;
-            reset = 32'h00000000;
+            reset = 32'h00000040;
         } FIFO_SIZE[31:0];
     } INDIRECT_FIFO_STATUS_3;
 
@@ -659,18 +659,18 @@ addrmap usb_ocp_recovery_reg {
         desc = "INDIRECT_FIFO_STATUS bytes 16-19. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary.";
         field {
             name = "Max transfer size";
-            desc = "Bytes 16-19 report MAX_TRANSFER_SIZE in 4-byte units. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary.";
+            desc = "Bytes 16-19 report MAX_TRANSFER_SIZE in 4-byte units. Hardware drives the constant 64. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_STATUS command summary.";
             sw = r;
             hw = w;
             we = false;
             swacc = true;
-            reset = 32'h00000000;
+            reset = 32'h00000040;
         } MAX_TRANSFER_SIZE[31:0];
     } INDIRECT_FIFO_STATUS_4;
 
     reg {
         name = "Indirect FIFO Data";
-        desc = "INDIRECT_FIFO_DATA live FIFO head. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_DATA command summary. USB Recovery Agent writes bypass this CPU register endpoint and enter usb_ocp_recovery_cms_fifo directly. Firmware reads return the current FIFO head and pop exactly one valid entry.";
+        desc = "INDIRECT_FIFO_DATA live FIFO head. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_DATA command summary. USB Recovery Agent writes bypass this CPU register endpoint and enter usb_ocp_recovery_cms_fifo directly. Firmware reads return the current FIFO head and pop exactly one valid entry. A firmware read waits until the FIFO is full or the last image DWORD is pushed. Firmware accesses to 0x48-0x68 also wait while USB owns the FIFO. Firmware writes are ignored.";
         field {
             name = "FIFO data";
             desc = "Live current FIFO-head DWORD. Software reads use hwif next directly with no generated payload storage. swacc is the accepted firmware read event used to pop one FIFO word. OCP Recovery v1.1 Sec 9.2 INDIRECT_FIFO_DATA command summary.";
@@ -703,7 +703,7 @@ addrmap usb_ocp_recovery_reg {
     } VENDOR @ 0x100;
 
     // Caliptra-specific registers, placed above the OCP Recovery command
-    // aperture (the highest OCP command, VENDOR, ends at 0x1A7).  These are
+    // aperture (the highest OCP command, VENDOR, ends at 0x103).  These are
     // NOT OCP Recovery commands: they carry no OCP wValue and are reached only
     // via the firmware/AXI (EXT) sub-decoder path, never the USB host command
     // decode, so they cannot perturb any spec-defined OCP command.
@@ -761,7 +761,7 @@ addrmap usb_ocp_recovery_reg {
         } REGION_RESET[0:0];
         field {
             name = "Overflow sticky status";
-            desc = "Sticky: set on a genuine FIFO-full overflow drop while the image is still incomplete. Driven by usb_ocp_recovery_cms_fifo.sv overflow_q.";
+            desc = "Sticky: set on a genuine FIFO-full overflow drop while the image is still incomplete. Cleared by INDIRECT_FIFO_CTRL.RESET, bus/port reset, disconnect, and core reset. Driven by usb_ocp_recovery_cms_fifo.sv overflow_q.";
             sw = r;
             hw = w;
             we = false;
@@ -769,7 +769,7 @@ addrmap usb_ocp_recovery_reg {
         } OVERFLOW[1:1];
         field {
             name = "Image done sticky status";
-            desc = "Sticky: set when the pushed DWORD count reaches the programmed image size. Driven by usb_ocp_recovery_cms_fifo.sv image_done_q.";
+            desc = "Sticky: set when the pushed DWORD count reaches the programmed image size. Cleared by INDIRECT_FIFO_CTRL.RESET, bus/port reset, disconnect, and core reset. Driven by usb_ocp_recovery_cms_fifo.sv image_done_q.";
             sw = r;
             hw = w;
             we = false;
@@ -831,7 +831,7 @@ addrmap usb_ocp_recovery_reg {
 
     reg {
         name = "Window size pad";
-        desc = "Padding register used only to force the elaborated usb_ocp_recovery addrmap size to a natural 2 KiB window ending at offset 0x7FC. The register block occupies the upper 2 KiB (offset 0x800-0xFFF) of the shared 4 KiB USB device subordinate window; usbhsd owns the lower 2 KiB (offset 0x000-0x7FF).";
+        desc = "Padding register used only to force the elaborated usb_ocp_recovery addrmap size to a natural 2 KiB window ending at offset 0x7FC. The register block occupies Combo offsets 0x800-0xFFF. DEV0 CSR occupies 0x000-0x03F; Combo offsets 0x040-0x7FF return a bus error.";
         field {
             name = "Reserved pad";
             desc = "Not part of the OCP Recovery register set. This filler forces a 2 KiB elaborated addrmap for the SoC AHB sub-decoder window.";
