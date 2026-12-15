@@ -23,15 +23,14 @@ For a UTMI run, load `usb.constraints.tcl`, `usb.waivers.tcl` and
 For a ULPI run, use the `usb_ulpi_*` files instead. Neither mode checks a live
 PHY-mode switch.
 
-## Firmware mode
+## Firmware and protocol assumptions
 
-`usb.constraints.tcl` reads the optional environment variable
-`USB_CDC_FW_MODE`:
+`usb.constraints.tcl` applies two assumptions that are not RTL tie-offs:
 
-- `production` (default): holds `OCP_CLAIM_ABORT` at 0 and treats
-  `epinfo_sync_toggle_o` as stable. These are firmware and protocol
-  assumptions, not RTL tie-offs.
-- `debug`: leaves both unconstrained so CDC analyzes their transitions.
+- `OCP_CLAIM_ABORT` is held at 0: production firmware never writes this
+  debug-only, self-clearing command.
+- `epinfo_sync_toggle_o` is treated as stable: PIE samples it only after it
+  has settled.
 
 ## Conventions
 

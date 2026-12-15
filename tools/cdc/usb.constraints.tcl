@@ -55,16 +55,11 @@ netlist constant {scan_mode}        1'b0 -module $usb_cdc_top
 netlist constant {scan_pie_clk_sel} 1'b0 -module $usb_cdc_top
 
 # Production firmware never writes the debug-only, self-clearing OCP_CLAIM_ABORT command.
-# Leave the CSR unconstrained in debug runs so CDC can analyze its assertion and clear.
-if {![info exists ::env(USB_CDC_FW_MODE)] || $::env(USB_CDC_FW_MODE) eq "production"} {
-    netlist constant {u_ocp_recovery.u_a3_regblock.field_storage.CALIPTRA_CTRL.OCP_CLAIM_ABORT} 1'b0 -module $usb_cdc_top
+netlist constant {u_ocp_recovery.u_a3_regblock.field_storage.CALIPTRA_CTRL.OCP_CLAIM_ABORT} 1'b0 -module $usb_cdc_top
 
-    # PIE samples the selected toggle after it has settled; it may change between transactions.
-    # This steady-state assumption does not verify the settling margin or an ownership change.
-    cdc signal {u_hub_compound.usb_ocp_recovery_post_sync_arb_1.epinfo_sync_toggle_o} -stable -module $usb_cdc_top
-} elseif {$::env(USB_CDC_FW_MODE) ne "debug"} {
-    error "USB_CDC_FW_MODE must be production or debug"
-}
+# PIE samples the selected toggle after it has settled; it may change between transactions.
+# This steady-state assumption does not verify the settling margin or an ownership change.
+cdc signal {u_hub_compound.usb_ocp_recovery_post_sync_arb_1.epinfo_sync_toggle_o} -stable -module $usb_cdc_top
 
 # Questa propagates constants through registers, including those with nonconstant enables.
 # Removes no_sync/multi_bits/async_reset_no_sync findings for constant usb_hubenable_ss,
