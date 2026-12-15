@@ -2637,14 +2637,19 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process clk_off_counter_proc;
 
+  -- UTMI clock qualifier. In functional mode (scan_mode = 0) reset, loss of
+  -- sys_utmi_clkin_lock, or clock_on going low asynchronously sets both stages,
+  -- which gates the UTMI clock immediately without needing a utmi_clk edge.
+  -- Release is synchronized: the two stages clear on two utmi_clk edges after
+  -- all set conditions are removed. In scan mode the asynchronous set is disabled.
   utmi_clk_ok_proc : process(utmi_clk, scan_mode, hresetn, sys_utmi_clkin_lock, clock_on)
   begin
     if hresetn = '0' or
-       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and scan_mode = '1') then
+       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and scan_mode = '0') then
       utmi_clk_not_ok_s  <= '1';
       utmi_clk_not_ok_ss <= '1';
     elsif(utmi_clk'event and utmi_clk = '1') then
-      utmi_clk_not_ok_s  <= not(sys_utmi_clkin_lock and clock_on);
+      utmi_clk_not_ok_s  <= '0';
       utmi_clk_not_ok_ss <= utmi_clk_not_ok_s;
     end if;
   end process utmi_clk_ok_proc;
