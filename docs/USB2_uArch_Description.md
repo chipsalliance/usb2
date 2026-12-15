@@ -322,7 +322,7 @@ scan_pie_clk_sel = 1 -> pie_clk = ulpi_clk
 | `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. Asserts asynchronously; deasserts synchronously to `usb_axi_aclk`. |
 | `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode, or in scan mode when `scan_pie_clk_sel = 0`. |
 | `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode, or in scan mode when `scan_pie_clk_sel = 1`. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. In functional mode, low asynchronously gates the UTMI clock; the release after it returns high is synchronized to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
 
 The reset distribution is summarized below:
 
@@ -354,7 +354,7 @@ and pending internal wake-up requests.
 | `usb_needclk` | Output | 1 | Async | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. Driven by a `pie_clk` flop that can be set asynchronously. |
 | `sys_donotwakeup_n` | Input | 1 | Async | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. Not synchronized internally. |
 | `sys_dev_wakeup_n` | Input | 1 | Async | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. Not synchronized internally. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. In functional mode, low asynchronously gates the UTMI clock; the release after it returns high is synchronized to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
 
 In both UTMI and ULPI modes, `usb_needclk` reflects `clock_on`. Reset asserts
 `clock_on`; an allowed `set_clock_on` request reloads the clock-off counter
@@ -369,14 +369,22 @@ mode, PHY wake is requested separately through `ulpi_pwrctrl_wakeup`.
 Consequently, driving `sys_donotwakeup_n` low is not an immediate clock-off
 acknowledgement.
 
-The UTMI clock qualifier gates the UTMI clock before the `pie_clk`
-multiplexer. When `scan_mode` is low, reset, `sys_utmi_clkin_lock` low, or
-`clock_on` low asynchronously gates the UTMI clock at once. It does not need a
-`utmi_clk` edge, so the clock is gated even if the PLL has lost lock and
-`utmi_clk` has stopped. The clock is enabled again only after all three
-conditions are removed and two `utmi_clk` edges have passed. A gate that
-`sys_utmi_clkin_lock` asserts asynchronously can shorten the current clock
-pulse. When `scan_mode` is high, the asynchronous gating is disabled.
+The UTMI clock qualifier (`utmi_clk_not_ok_s` and `utmi_clk_not_ok_ss`)
+drives the disable input of the UTMI clock gate before the `pie_clk`
+multiplexer. Reset sets the qualifier asynchronously in all modes. When
+`scan_mode` is low, `sys_utmi_clkin_lock` low or `clock_on` low also sets it
+asynchronously. The disable therefore asserts without a `utmi_clk` edge, even if
+the PLL has lost lock and `utmi_clk` has stopped.
+
+The default `usb_and_icg` updates its enable only while `utmi_clk` is low. An
+asserted disable does not truncate a clock pulse that is already high, and it
+does not force a clock that has stopped high to go low. The gate closes during
+the next low phase of `utmi_clk`.
+
+The gate re-enables only after three conditions are met: reset is released,
+`sys_utmi_clkin_lock` and `clock_on` are both high, and two `utmi_clk` edges have
+passed. When `scan_mode` is high, only reset sets the qualifier asynchronously;
+otherwise it follows the clocked qualifier.
 
 The top-level wake-up logic can detect changes in the USB line state and ULPI
 low-power interrupt indications. A pending wake-up request remains asserted
