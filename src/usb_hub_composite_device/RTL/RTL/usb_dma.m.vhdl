@@ -43,6 +43,7 @@ port (
       sync_sieint_epinfo_epnr:    in  std_logic_vector(3 downto 0);
       sync_sieint_epinfo_epdir:   in  std_logic;
       sync_sieint_epinfo_setup:   in  std_logic;
+      sync_swdev_selected:        in  std_logic;
       epinfo_sync_valid:          out std_logic;                   
  
       epinfo_sync_active:         out std_logic;
@@ -92,6 +93,10 @@ end usb_dma;
       
 architecture RTL of usb_dma is
 
+-- USB 2.0 Secs. 8.4.6.4 and 8.5.3: accept a new software-device EP0 SETUP
+-- even while the previous one is pending. Stage it in the existing OUT FIFO
+-- until successful END so a bad CRC cannot overwrite unread data.
+constant SETUP_NBYTES : positive := 8; -- USB 2.0 Sec. 9.3
 constant FIFO_NBYTES : integer := (USB_DATAWIDTH + RAM_DATAWIDTH) / 8;
 type t_dma_state_enum is (IDLE,
                           READ_EPINFO_SKIP,
@@ -121,6 +126,8 @@ signal epinfo_addr              : std_logic_vector(31 downto 0);
 signal epinfo_skip_addr         : std_logic_vector(31 downto 0);
 signal databuffer_addr          : std_logic_vector(31 downto 0);
 signal setup_not_cleared        : std_logic;
+signal swdev_setup_pending      : boolean;
+signal ep0_blocked              : boolean;
 signal endpoint_nr_dir          : integer range 0 to C_NBPHYSEP+1; 
 -- no range constraint violation possible because there is a check in sieint
 
@@ -141,6 +148,15 @@ begin
   epinfo_req <= sync_sieint_epinfo_req;
   
   usbreg_setup_int <= usbreg_setup;
+
+  -- usb_ocp_recovery_post_sync_arb masks the pending bit for new DEV0 SETUPs,
+  -- so they do not take this path. If one did, discarding an OCP-claimed SETUP
+  -- without an SRAM write is valid because Recovery owns it and masks success.
+  swdev_setup_pending <= USB_DATAWIDTH = 64 and sync_swdev_selected = '1' and
+                         sync_sieint_epinfo_setup = '1' and
+                         sync_sieint_epinfo_epnr = "0000" and setup_not_cleared = '1';
+  ep0_blocked <= setup_not_cleared = '1' and sync_sieint_epinfo_epnr = "0000" and
+                 not swdev_setup_pending;
   
   dma_skipdev_selected <= skip_dev;
 
@@ -434,9 +450,7 @@ begin
           else
             nbytes <= to_integer(unsigned(var_maxpacket(11 downto 0)));
           end if;
-          if epinfo_disabled = '1' or epinfo_active = '0'
-                                   or (setup_not_cleared = '1' and 
-                                       sync_sieint_epinfo_epnr = "0000") then
+          if epinfo_disabled = '1' or epinfo_active = '0' or ep0_blocked then
             dma_state <= WAIT_ON_ENDTRANSFER_NO_UPDATE;     
           elsif epinfo_active = '1' then 
             if epinfo_addr(3) = '1' then -- IN endpoint
@@ -785,11 +799,20 @@ begin
             end loop;
             var_pointer := var_pointer + USB_DATAWIDTH/8;
           end if;       
-          if var_pointer >= RAM_DATAWIDTH/8 then
+          -- Only drain a replacement after END. Before the first grant
+          -- require both the held byte count and the actual beat.
+          if var_pointer >= RAM_DATAWIDTH/8 and not swdev_setup_pending then
             dma_req   <= '1';
             dma_write <= '1'; 
           elsif endtransfer = '1' then
-            if var_pointer /= 0 then
+            -- Skip the first-beat pointer check on the grant edge: var_pointer
+            -- drains immediately, but word_number reflects it next cycle.
+            if swdev_setup_pending and
+               (sync_sieint_success /= '1' or unsigned(sync_sieint_rx_nbytes) /= SETUP_NBYTES or
+                (word_number = 0 and dma_gnt = '0' and var_pointer /= SETUP_NBYTES)) then
+              var_pointer := 0;
+              dma_state <= IDLE;
+            elsif var_pointer /= 0 then
               dma_req   <= '1';
               dma_write <= '1';
             elsif sync_sieint_success = '1' then
@@ -1115,10 +1138,7 @@ begin
   -----------------------------------------------
   epinfo_sync_valid           <= epinfo_valid;
    
-  -- send NAK on control EP until usbreg_setup bit is cleared
-  epinfo_sync_active          <= '0' when setup_not_cleared = '1' and 
-                                          sync_sieint_epinfo_epnr = "0000" 
-                                     else epinfo_active;
+  epinfo_sync_active          <= '0' when ep0_blocked else epinfo_active;
   epinfo_sync_disabled        <= epinfo_disabled;
   
   epinfo_sync_toggle          <= usbreg_epinfo_toggle(endpoint_nr_dir);

@@ -549,6 +549,7 @@ component usb_dma
         sync_sieint_epinfo_epnr      : in  std_logic_vector(3 downto 0);
         sync_sieint_epinfo_epdir     : in  std_logic;
         sync_sieint_epinfo_setup     : in  std_logic;
+        sync_swdev_selected          : in  std_logic;
         epinfo_sync_valid            : out std_logic;
         epinfo_sync_active           : out std_logic;
         epinfo_sync_disabled         : out std_logic;
@@ -1104,6 +1105,7 @@ signal usbreg_setup_to_decode   : std_logic_vector(C_NBDEV-1 downto 0);
 signal pie_dev_selected         : integer range 0 to C_NBDEV+1;
 signal sync_pie_dev_selected    : integer range 0 to C_NBDEV+1;
 signal sync_pie_dev_selected_slv: std_logic_vector(1 downto 0);
+signal sync_swdev_selected      : std_logic;
 
 
 signal dma_ep_list_start        : std_logic_vector(23 downto 0);
@@ -1813,6 +1815,12 @@ usb_ocp_recovery_post_sync_arb_1 : usb_ocp_recovery_post_sync_arb
 
 sync_pie_dev_selected_slv <=
   std_logic_vector(to_unsigned(sync_pie_dev_selected, 2));
+-- Indices >= C_NBDEV select software devices DEV0/DEV1, matching the device
+-- test in dma_ahb_selected.
+-- Hardware EP0 devices (indices 0..C_NBDEV-1, including the hub) are excluded:
+-- usb_ep0_handler decodes setup_bytes on SETUP_RECEIVED, not DMA completion,
+-- so deferring their SETUP writes could expose stale bytes.
+sync_swdev_selected <= '1' when sync_pie_dev_selected >= C_NBDEV else '0';
 
 usb_dma_1 : usb_dma
   generic map (USB_DATAWIDTH        => USBPIE_DATAWIDTH,
@@ -1834,6 +1842,7 @@ usb_dma_1 : usb_dma
       sync_sieint_epinfo_epnr       => sync_sieint_epinfo_epnr,
       sync_sieint_epinfo_epdir      => sync_sieint_epinfo_epdir,
       sync_sieint_epinfo_setup      => sync_sieint_epinfo_setup,
+      sync_swdev_selected           => sync_swdev_selected,
        epinfo_sync_valid             => epinfo_sync_valid_d,
        epinfo_sync_active            => epinfo_sync_active_d,
        epinfo_sync_disabled          => epinfo_sync_disabled_d,
