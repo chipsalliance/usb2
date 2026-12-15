@@ -2641,7 +2641,8 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   -- sys_utmi_clkin_lock, or clock_on going low asynchronously sets both stages,
   -- which gates the UTMI clock immediately without needing a utmi_clk edge.
   -- Release is synchronized: the two stages clear on two utmi_clk edges after
-  -- all set conditions are removed. In scan mode the asynchronous set is disabled.
+  -- all set conditions are removed. In scan mode the asynchronous set is
+  -- disabled and the stages follow the clocked qualifier.
   utmi_clk_ok_proc : process(utmi_clk, scan_mode, hresetn, sys_utmi_clkin_lock, clock_on)
   begin
     if hresetn = '0' or
@@ -2649,7 +2650,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
       utmi_clk_not_ok_s  <= '1';
       utmi_clk_not_ok_ss <= '1';
     elsif(utmi_clk'event and utmi_clk = '1') then
-      utmi_clk_not_ok_s  <= '0';
+      utmi_clk_not_ok_s  <= not(sys_utmi_clkin_lock and clock_on);
       utmi_clk_not_ok_ss <= utmi_clk_not_ok_s;
     end if;
   end process utmi_clk_ok_proc;
