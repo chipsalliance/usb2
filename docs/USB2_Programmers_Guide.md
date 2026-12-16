@@ -1215,7 +1215,7 @@ endpoint interrupt status is not a substitute for Recovery status.
 This spec assumes that Device 0 firmware has higher privilege than Device 1 firmware, because Device 0 firmware is the root of trust of the system.
 
 1. Device 0 firmware MUST NOT clear Device 0 `DCON` or `DEV_EN` while Device 1 firmware is available, except on VBUS loss.
-   1. To present new Device 0 descriptors while Device 1 firmware is available, Device 0 firmware SHOULD ask the host to reset the Device 0 hub port (downstream Port 0 in [2.1](#21-system-view), hub port number 1, `wIndex = 1`). The host then enumerates Device 0 again and reads the new descriptors. For example, Device 0 firmware can report the PLDM for Firmware Update (DMTF DSP0267) activation method "Medium-specific reset".
+   1. While Device 1 firmware is available, the only allowed Device 0 descriptor update is through a hub port 1 reset (`wIndex = 1`; downstream Port 0 in [2.1](#21-system-view)) and the enumeration that follows.
 2. Device 0 firmware MUST write the new `DEV_ADDR` within 2 ms after the SetAddress status stage (USB 2.0 section 9.2.6.3).
    1. To meet this limit, on each Device 0 bus or port reset (`DRES_C`) and each Device 0 attach, Device 0 firmware SHOULD raise the USB interrupt priority until it writes `DEV_ADDR`, then restore the normal priority. If no SetAddress arrives, Device 0 firmware SHOULD restore the priority when Device 0 is configured or after a timeout.
 
