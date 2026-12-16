@@ -1,8 +1,7 @@
 # **Release Notes** #
 
-## USB 2.0 Compound Device for Caliptra Subsystem 2.2.0 Release Notes
-_*Status: Not tagged; content of main used by Caliptra Subsystem 2.2.0.*_
-_*Prepared: 2026/12/15*_
+## USB2 1.0.0 Release Notes
+_*Release Date: 2026/12/15*_
 
 USB 2.0 compound device with an embedded hub, two downstream devices, and DEV0 OCP Recovery for streaming boot.
 
