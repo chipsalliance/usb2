@@ -648,6 +648,8 @@ For each device instance, the owning firmware MUST:
 
 For USBD0, firmware MUST set `DCON` and `DEV_EN` together and clear them together, in the same write to the USB Device Command/Status Register. Firmware MUST NOT have `DCON = 1` while `DEV_EN = 0`.
 
+If Device 0 is attached while Device 1 firmware is available, firmware MUST NOT repeat this initialization for Device 0 (see [7.1](#71-device-0-attachment-and-address-continuity)).
+
 For Device 0 Streaming Boot, the MCU MUST also complete the descriptor and Recovery
 initialization in [OCP Recovery Programming](#ocp-recovery-programming) before
 connection.
@@ -1190,7 +1192,7 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 
 1. Hub and device interrupt status MUST be cleared using the access semantics defined by their register specifications.
 2. All polling loops MUST have bounded timeouts.
-3. A per-device error SHOULD be recovered by disconnecting and resetting only that device, except Device 0 while Device 1 firmware is available (see [7.1](#device-0-attachment-and-address-continuity)).
+3. A per-device error SHOULD be recovered by disconnecting and resetting only that device, except Device 0 while Device 1 firmware is available (see [7.1](#71-device-0-attachment-and-address-continuity)).
 4. A hub or PHY failure MAY require `HUB_DCON = 0` and complete re-enumeration.
 5. Firmware MUST leave the hub disconnected if  validation fails.
 
@@ -1208,12 +1210,14 @@ endpoint interrupt status is not a substitute for Recovery status.
 6. Host-provided SETUP packets, lengths, indexes, and payloads are untrusted inputs.
 7. Unsupported requests MUST be rejected without exposing uninitialized or stale RAM.
 
-<a name="device-0-attachment-and-address-continuity"></a>
-
 ### 7.1 Device 0 Attachment and Address Continuity
 
-1. Device 0 firmware MUST NOT clear Device 0 `DCON` or `DEV_EN` while Device 1 firmware is available, except on VBUS loss. This includes any reset or update of Device 0 firmware.
-2. Device 0 firmware MUST write the new `DEV_ADDR` within 2 ms after the SetAddress status stage (USB 2.0 section 9.2.6.3). A reset or update of Device 0 firmware MUST NOT start before a pending `DEV_ADDR` write completes.
+This spec assumes that Device 0 firmware has higher privilege than Device 1 firmware, because Device 0 firmware is the root of trust of the system.
+
+1. Device 0 firmware MUST NOT clear Device 0 `DCON` or `DEV_EN` while Device 1 firmware is available, except on VBUS loss.
+   1. To present new Device 0 descriptors while Device 1 firmware is available, Device 0 firmware SHOULD ask the host to reset the Device 0 hub port (downstream Port 0 in [2.1](#21-system-view), hub port number 1, `wIndex = 1`). The host then enumerates Device 0 again and reads the new descriptors. For example, Device 0 firmware can report the PLDM for Firmware Update (DMTF DSP0267) activation method "Medium-specific reset".
+2. Device 0 firmware MUST write the new `DEV_ADDR` within 2 ms after the SetAddress status stage (USB 2.0 section 9.2.6.3).
+   1. To meet this limit, on each Device 0 bus or port reset (`DRES_C`) and each Device 0 attach, Device 0 firmware SHOULD raise the USB interrupt priority until it writes `DEV_ADDR`, then restore the normal priority. If no SetAddress arrives, Device 0 firmware SHOULD restore the priority when Device 0 is configured or after a timeout.
 
 ## 8. Verification Requirements
 
