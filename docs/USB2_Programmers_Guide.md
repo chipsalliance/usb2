@@ -648,6 +648,8 @@ For each device instance, the owning firmware MUST:
 
 For USBD0, firmware MUST set `DCON` and `DEV_EN` together and clear them together, in the same write to the USB Device Command/Status Register. Firmware MUST NOT have `DCON = 1` while `DEV_EN = 0`.
 
+If Device 0 is attached while Device 1 firmware is available, firmware MUST NOT repeat this initialization for Device 0 (see [7.1](#71-device-0-attachment-and-address-continuity)).
+
 For Device 0 Streaming Boot, the MCU MUST also complete the descriptor and Recovery
 initialization in [OCP Recovery Programming](#ocp-recovery-programming) before
 connection.
@@ -1190,7 +1192,7 @@ When a non-zero SetConfiguration value is accepted, firmware MUST:
 
 1. Hub and device interrupt status MUST be cleared using the access semantics defined by their register specifications.
 2. All polling loops MUST have bounded timeouts.
-3. A per-device error SHOULD be recovered by disconnecting and resetting only that device.
+3. A per-device error SHOULD be recovered by disconnecting and resetting only that device, except Device 0 while Device 1 firmware is available (see [7.1](#71-device-0-attachment-and-address-continuity)).
 4. A hub or PHY failure MAY require `HUB_DCON = 0` and complete re-enumeration.
 5. Firmware MUST leave the hub disconnected if  validation fails.
 
@@ -1204,9 +1206,18 @@ endpoint interrupt status is not a substitute for Recovery status.
 2. Hub descriptor and SETUP-match contents MUST be immutable while `HUB_EN = 1`.
 3. Device 0 and Device 1 EP lists and data buffers MUST occupy non-overlapping protected regions.
 4. Reset or disconnect of a device MUST prevent further DMA or endpoint-engine access to memory whose ownership has been revoked.
-6. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
-7. Host-provided SETUP packets, lengths, indexes, and payloads are untrusted inputs.
-8. Unsupported requests MUST be rejected without exposing uninitialized or stale RAM.
+5. Firmware MUST validate all endpoint buffer addresses, offsets, lengths, and ownership before activation.
+6. Host-provided SETUP packets, lengths, indexes, and payloads are untrusted inputs.
+7. Unsupported requests MUST be rejected without exposing uninitialized or stale RAM.
+
+### 7.1 Device 0 Attachment and Address Continuity
+
+This spec assumes that Device 0 firmware has higher privilege than Device 1 firmware, because Device 0 firmware is the root of trust of the system.
+
+1. Device 0 firmware MUST NOT clear Device 0 `DCON` or `DEV_EN` while Device 1 firmware is available, except on VBUS loss.
+   1. While Device 1 firmware is available, the only allowed Device 0 descriptor update is through a hub port 1 reset (`wIndex = 1`; downstream Port 0 in [2.1](#21-system-view)) and the enumeration that follows.
+2. Device 0 firmware MUST write the new `DEV_ADDR` within 2 ms after the SetAddress status stage (USB 2.0 section 9.2.6.3).
+   1. To meet this limit, on each Device 0 bus or port reset (`DRES_C`) and each Device 0 attach, Device 0 firmware SHOULD raise the USB interrupt priority until it writes `DEV_ADDR`, then restore the normal priority. If no SetAddress arrives, Device 0 firmware SHOULD restore the priority when Device 0 is configured or after a timeout.
 
 ## 8. Verification Requirements
 
