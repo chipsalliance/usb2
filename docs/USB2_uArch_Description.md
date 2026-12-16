@@ -1233,7 +1233,7 @@ Two use models share the same DEV0 and EP0:
   FIFO that Caliptra drains over AXI. Caliptra firmware owns recovery
   progress and the status that the Recovery Agent reads.
 
-Both models are available at the same time once the device is enumerated. The
+Both models are available at the same time. The
 ordinary path is never removed: standard enumeration and every non-Recovery EP0
 transfer use the ordinary DMA and register path, and the Recovery path is
 active by default (see [Classification and Routing](#classification-and-routing)
@@ -1312,7 +1312,7 @@ overrides every other transition.
 | Event | Effect on the claim and transfer state | Effect on CMS contents and `payload_available` | Effect on history and diagnostics |
 |---|---|---|---|
 | Global reset (`usb_axi_aresetn`) | Everything cleared | Cleared | `BATCH_ABORTED`, `REGION_RESET`, and the SETUP debug words cleared |
-| USB bus reset, DEV0 port reset, or DEV0 disconnect (DEV0 local reset) | Claim, packet staging, reservations, response snapshots, and SETUP success-mask tracking cleared | Cleared. A held disconnect keeps the FIFO clear | `BATCH_ABORTED` and `REGION_RESET` preserved. SETUP debug words cleared. A reset wins over a SETUP accepted on the same edge |
+| USB bus reset, DEV0 port reset, or DEV0 disconnect (DEV0 local reset) | Claim, packet staging, reservations, response snapshots, and SETUP success-mask tracking cleared | Cleared, including image progress. `INDIRECT_FIFO_CTRL.CMS` and `IMAGE_SIZE` are kept. A held disconnect keeps the FIFO clear | `BATCH_ABORTED` and `REGION_RESET` preserved; no history bit is set. `OVERFLOW`, `IMAGE_DONE`, and SETUP debug words cleared. `RECOVERY_CTRL`, `DEVICE_RESET`, and `PROT_ERROR` unchanged. A reset wins over a SETUP accepted on the same edge |
 | Firmware `OCP_CLAIM_ABORT` | Claim, protocol STALL, packet staging, reservation, and response-transmit store cleared. SETUP-pending and success-mask tracking are left unchanged | DWORDs already published to CMS are kept. Accepted data still being drained is discarded | Sets `BATCH_ABORTED` when it cancels an incomplete FIFO command or a pending accepted-packet drain. Debug words are not reset |
 | Explicit FIFO reset (`INDIRECT_FIFO_CTRL.RESET`) | Not a claim event | FIFO state cleared | Clears `BATCH_ABORTED`; sets `REGION_RESET`. A reset coincident with an abort wins |
 
@@ -1320,8 +1320,9 @@ The shared compound DMA follows the USB controller reset lifecycle, which
 [Clock, Reset, and Power-Control Logic](#clock-reset-and-power-control-logic)
 describes. After a DEV0 reconnect, the host performs a USB bus reset before new
 endpoint traffic. That reset flushes the shared DMA state, and the Recovery-local
-claim, staging, reservation, success-mask, response-tracking, and CMS state are
-cleared at the local reset boundary. Procedures that follow a reconnect are in
+claim, staging, reservation, success-mask, response-tracking, CMS FIFO
+contents, and image progress are cleared at the local reset boundary.
+Procedures that follow a reconnect are in
 the Programmer's Guide.
 
 ### Post-Synchronizer Arbiter
@@ -1370,9 +1371,10 @@ that does not complete successfully leaves the previous claim unchanged. The
 claim stays in place after the transfer returns to `T_IDLE`, until one of these
 clearing events occurs.
 
-There is no per-transfer enable: once the Recovery interface is advertised and
-the device is enumerated, valid Recovery-class SETUPs are claimed
-automatically. `CALIPTRA_CTRL.OCP_PATH_DISABLE` (reset value `0`) is an
+There is no per-transfer enable: valid Recovery-class SETUPs are claimed
+automatically. The arbiter does not check the USB device state (for example,
+Configured) or the descriptors that firmware installed.
+`CALIPTRA_CTRL.OCP_PATH_DISABLE` (reset value `0`) is an
 EXT-only global override. While it is set, a new DEV0 EP0 SETUP is not claimed
 and is classified as ordinary, and only a subsequent accepted SETUP updates
 `OWNER_OCP` to the ordinary owner. Changing the bit alone leaves a retained
@@ -1702,7 +1704,9 @@ below `PROT_CAP.NUM_OF_CMS_REGIONS` and Unsupported Region (`111`) otherwise.
 USB status snapshots and EXT live status use the same decode. Selecting an
 unsupported region does not by itself cause a protocol error or STALL, and
 this IP does not reject writes to an unsupported selector or isolate their
-data.
+data. There is only one FIFO. All `CMS` values share its storage and image
+progress. `NUM_OF_CMS_REGIONS` adds no storage. In the FIFO, it changes only
+the reported region type.
 
 **Image size.** `IMAGE_SIZE` is programmed and reported in DWORDs. A value of
 zero admits no data, and a write is a length error. The USB command writes the
@@ -1840,6 +1844,13 @@ a physical reset. A sustained bus reset or DEV0 disconnect therefore does not
 block firmware access to FIFO control and status after the reset has been
 entered. An EXT write completes one cycle after the request is admitted. An EXT
 read returns the register-block response in the same cycle as the acknowledge.
+These holds have no timeout. A held access stalls the shared Combo AHB, so every
+other Combo access, including DEV0 CSR and Hub accesses, also waits. An EXT read
+of `INDIRECT_FIFO_DATA` issued while `payload_available` is low waits until a
+batch is published or a global reset occurs. A USB bus reset, DEV0 port reset,
+or DEV0 disconnect clears `payload_available`. A read that is waiting at that
+time can therefore wait until a global reset (see the
+[Programmer's Guide](USB2_Programmers_Guide.md#axi-access-and-diagnostics)).
 
 **Status reads.** Each EXT read of `INDIRECT_FIFO_STATUS_0` to
 `INDIRECT_FIFO_STATUS_4` returns the live value of that access, so separate
@@ -2323,9 +2334,11 @@ corresponding register controller:
 
 The SETUP-pending state remains asserted until cleared by software. While the
 flag is set, `usb_dma_1` reports EP0 as inactive and not stalled, causing the
-PIE to return NAK to subsequent EP0 transactions. This allows software time
-to read and decode the SETUP packet, configure the response buffer, and
-prepare the next control-transfer stage.
+PIE to return NAK to subsequent EP0 transactions other than SETUP. A new SETUP
+is still accepted. For DEV1, `usb_dma_1` holds its eight bytes and writes them
+to the Endpoint RAM only after the SETUP completes successfully. The NAK gate
+allows software time to read and decode the SETUP packet, configure the
+response buffer, and prepare the next control-transfer stage.
 
 These effects occur for every valid DEV0 SETUP, including one that the
 [post-synchronizer arbiter](#post-synchronizer-arbiter) claims for OCP
@@ -2958,8 +2971,9 @@ runtime state is subsequently read from `usb_ep_config_handler_1`.
 
 While a selected software device has an uncleared SETUP request,
 `usb_dma_1` reports EP0 as inactive and not stalled. This causes the PIE to
-return NAK until software has prepared the next control-transfer stage. A
-claimed DEV0 EP0 DATA, STATUS, or PING request is answered by the Recovery
+return NAK to EP0 transactions other than SETUP until software has prepared
+the next control-transfer stage. A claimed DEV0 EP0 DATA, STATUS, or PING
+request is answered by the Recovery
 stack and does not reach `usb_dma_1`, so this gate does not apply to it (see
 [Classification and Routing](#classification-and-routing)).
 
@@ -5138,7 +5152,10 @@ epinfo_active = 0
 epinfo_stall  = 0
 ```
 
-The PIE consequently returns NAK to subsequent EP0 transactions. This gate
+The PIE consequently returns NAK to subsequent EP0 transactions other than
+SETUP; a new SETUP is not gated (see
+[`usb_reg_if_1/2`](#usb_reg_if_12---dev0dev1-usb-register-controllers)).
+This gate
 applies to ordinary DEVx requests. A claimed DEV0 EP0 DATA, STATUS, or PING
 request is answered by the Recovery stack and does not reach `usb_dma_1`, so
 the gate does not apply to it.
