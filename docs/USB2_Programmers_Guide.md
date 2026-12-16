@@ -1011,6 +1011,8 @@ of both directions before release.
    activation with a `RECOVERY_CTRL` write containing the selected CMS and
    image mode and `ACTIVATE_REC_IMG=0x0F`. Poll `DEVICE_STATUS` and
    `RECOVERY_STATUS` for progress, success, failure, or another image stage.
+   Firmware clears `ACTIVATE_REC_IMG` before it publishes the result, so a
+   cleared request does not show that the device finished the image.
    In `RECOVERY_STATUS`, low nibble `0x2` means booting, `0x3` success, and
    `0xC`, `0xD`, or `0xF` indicates failure. Awaiting recovery image
    (`0x1`) with a new image index requests another stage. Repeat the transfer
@@ -1056,14 +1058,15 @@ These implementation-specific behaviors qualify OCP Recovery v1.1 Section
    `RECOVERY_CTRL.CMS` and `REC_IMG_SEL` select a supported image.
    After the request, process the complete image and perform the integrity,
    authentication, anti-rollback, and placement checks required by platform
-   policy before launching it. Perform the platform activation or restart
-   through the immutable trust anchor as required by OCP Recovery v1.1
-   Section 7.6. Publish the result, then acknowledge the request through
-   DMA: write `0x0F` to the `ACTIVATE_REC_IMG` byte of `RECOVERY_CTRL` while
+   policy before launching it. Then acknowledge the request through DMA:
+   write `0x0F` to the `ACTIVATE_REC_IMG` byte of `RECOVERY_CTRL` while
    preserving `CMS` and `REC_IMG_SEL`. The firmware EXT write is bitwise
    write-one-to-clear (W1C); writing zero leaves the request asserted.
    Coordinate with host writes so the acknowledgment cannot consume a new
-   request or overwrite a new selection.
+   request or overwrite a new selection. After the acknowledgment, publish
+   the result in `RECOVERY_STATUS` and `DEVICE_STATUS`. Then perform the
+   platform activation or restart through the immutable trust anchor as
+   required by OCP Recovery v1.1 Section 7.6.
 
 <a name="errors-aborts-and-reset"></a>
 
@@ -1164,8 +1167,9 @@ A USB bus reset, Device 0 port reset, or disconnect clears the FIFO and
 `payload_available`. If a Caliptra DMA read of `INDIRECT_FIFO_DATA` is not
 complete at that time, it waits until the host publishes a new batch. A
 standard host first enumerates Device 0 again, and MCU cannot service that
-enumeration while the read blocks the Combo interface. In this case, only a
-Caliptra Subsystem warm reset releases the Combo interface.
+enumeration while the read blocks the Combo interface. In this case, Caliptra
+Subsystem must detect and report the timeout condition. Only a
+Caliptra Subsystem reset releases the Combo interface.
 
 A host `INDIRECT_FIFO_STATUS` command uses a coherent response snapshot.
 Separate AXI reads of `INDIRECT_FIFO_STATUS_0` through `_4` are live,
