@@ -14,14 +14,15 @@
 
 # The Hub implements only its IN endpoint. OUT endpoint 1 is unused, so RTL
 # intentionally ties ep_rst_n(1) low and permanently holds its registers in reset.
+# ep_rst_n(1) is now a synchronous reset; this waiver may become unused.
 waive_rdc -add usb_unused_hub_out_endpoint_reset -tag SETUP_RESET_CONSTANT_ACTIVE -filter {NetName == u_hub_compound/ep_rst_n[1]} -comment {The Hub implements only its IN endpoint. OUT endpoint 1 is unused, so RTL intentionally ties ep_rst_n(1) low and holds its registers in reset.}
 
 # Confirmed in GH Issue https://github.com/chipsalliance/usb2/issues/65 (designer fix: https://github.com/chipsalliance/usb2/pull/60)
 # Violation: RDC_CORRUPT_OBSERVED. The set_clock_on wake event asynchronously sets clock_on (usb_clock_on_set), which is
 # sampled by utmi_clk_not_ok_s in the utmi_clk domain while that clock may be running.
 # Waiver reason: PR #60 made this an intentional asynchronous wake captured only by the 2-flop synchronizer
-# utmi_clk_not_ok_s -> utmi_clk_not_ok_ss (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2626-2648); utmi_clk_not_ok_s
-# has no other load, and only utmi_clk_not_ok_ss drives the UTMI clock gate (line 2541).
+# utmi_clk_not_ok_s -> utmi_clk_not_ok_ss (utmi_clk_ok_proc in ip_xxx_3511_hs_mem_compound_structure.a.vhdl);
+# utmi_clk_not_ok_s has no other load, and utmi_clk_not_ok_ss (ANDed with reset_n) drives the UTMI clock gate.
 waive_rdc -add usb_clock_on_wake_2ff_sync -tag RDC_CORRUPT_OBSERVED -filter {SrcObject == u_hub_compound/clock_on/Q && DestObject == u_hub_compound/utmi_clk_not_ok_s/Q} -comment {Reviewed: intentional async clock_on wake (usb2 PR #60) captured only by the 2-flop synchronizer utmi_clk_not_ok_s -> utmi_clk_not_ok_ss, which alone drives the UTMI clock gate. https://github.com/chipsalliance/usb2/issues/65}
 
 # Confirmed in GH Issue https://github.com/chipsalliance/usb2/issues/134#issuecomment-7312947041 (same reviewed wake cone as the CDC async_reset_no_sync waivers)
@@ -39,6 +40,14 @@ waive_rdc -add usb_clock_on_wakeup_glitch -tag INTEGRITY_RESET_GLITCH -msg {*Set
 # utmi_clk is low, so the disable cannot truncate a high pulse already in progress; the gate closes in the next low phase.
 # UTMI mode only: the ULPI mode SDC holds sys_utmi_clkin_lock low, so this waiver is unused in ULPI runs.
 waive_rdc -add usb_utmi_clk_gate_async_disable -tag RDC_CLOCK_CORRUPT_OBSERVED -filter {SrcObject == u_hub_compound/utmi_clk_not_ok_ss/Q} -comment {Reviewed: intended immediate disable of the latch-based UTMI clock gate on reset, PLL lock loss or clock off; the gate closes only in the utmi_clk low phase. https://github.com/chipsalliance/usb2/pull/209}
+
+# Sync-reset conversion: the gate disable is utmi_clk_not_ok_ss AND reset_n, so the gate is forced open while the PIE
+# reset is asserted and the synchronous PIE reset sees utmi_clk edges.
+# Expected violation: RDC_CLOCK_CORRUPT_OBSERVED from usb_axi_aresetn asynchronously clearing sync_ss_reset_n.
+# Waiver reason: assertion can only open the gate, and the latch-based usb_and_icg changes its enable only in the
+# utmi_clk low phase. A clock pulse near assertion only reaches PIE flops that are being reset. Release is
+# synchronous: in UTMI mode reset_n deasserts on the gated utmi_clk. Confirm this waiver on the next RDC run.
+waive_rdc -add usb_utmi_clk_gate_reset_force_on -tag RDC_CLOCK_CORRUPT_OBSERVED -filter {SrcObject == u_hub_compound/sync_ss_reset_n/Q} -comment {Reviewed: PIE reset assertion only forces the latch-based UTMI clock gate open so the synchronous PIE reset sees clock edges; release is synchronous to the gated utmi_clk.}
 
 # Confirmed in GH PR https://github.com/chipsalliance/usb2/pull/209
 # Warning: SETUP_RESET_SENSE_SANITY on u_hub_compound/clock_on/Q, where set_reset_sense stops usb_clock_on_set (usb_rdc_config.tcl).

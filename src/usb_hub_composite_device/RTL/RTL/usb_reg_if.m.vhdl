@@ -246,11 +246,12 @@ usbreg_ep_bufinuse(C_NBPHYSEP+1 downto 0)
 -- -----------------------------------------------------------------------
 usbreg_epinfo_toggle <= reg_ep_toggle_value;
 
-   proc_toggle : process(hclk,hresetn)
+   proc_toggle : process(hclk)
    begin
+     if hclk'event and hclk = '1' then
      if hresetn = '0' then
        reg_ep_toggle_value <= (others => '0');
-     elsif hclk'event and hclk = '1' then
+     else
        if sync_busreset = '1' then
          reg_ep_toggle_value <= (others => '0');
        elsif sieint_setup_received = '1' then
@@ -261,6 +262,7 @@ usbreg_epinfo_toggle <= reg_ep_toggle_value;
        elsif dma_set_toggle = '1' then
          reg_ep_toggle_value(dma_physepnr) <= '1';
        end if;
+     end if;
      end if;
    end process proc_toggle;
 
@@ -522,8 +524,9 @@ usbreg_vbuscomp_on <= not reg_vbuscomp_off when not(C_USB_HUB) else '0';
 -- -----------------------------------------------------------------------
 -- Register write and updates of bits by other HW modules
 -- -----------------------------------------------------------------------
-   proc_reg_write : process(hclk,hresetn)
+   proc_reg_write : process(hclk)
    begin
+     if (hclk'event and hclk='1') then
      if hresetn = '0' then
        reg_dev_addr              <= (others => '0');
        reg_dev_addr_tmp          <= (others => '0');
@@ -608,7 +611,7 @@ usbreg_vbuscomp_on <= not reg_vbuscomp_off when not(C_USB_HUB) else '0';
          end if;
        end if;
 
-     elsif (hclk'event and hclk='1') then
+     else
        sync_sieint_error_z       <= sync_sieint_error;
        usbreg_dev_connect_int_z  <= usbreg_dev_connect_int;
        if not(C_USB_HUB) then
@@ -880,6 +883,7 @@ usbreg_vbuscomp_on <= not reg_vbuscomp_off when not(C_USB_HUB) else '0';
          reg_phy_rdata <= sync_phy_rdata;
          reg_phy_start <= '0';
        end if;
+     end if;
      end if;
    end process proc_reg_write;
 

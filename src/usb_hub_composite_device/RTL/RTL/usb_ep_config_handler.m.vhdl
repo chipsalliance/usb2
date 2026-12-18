@@ -161,10 +161,11 @@ begin
     end loop;
   end process PROC_EP_DISABLE;
 
-  PROC_WRITE_EPCONFIG : process(clk,rst_n)
+  PROC_WRITE_EPCONFIG : process(clk)
   variable var_start_bit   : integer range 0 to C_NBPHYSEP;
   variable v_upd_dma_wdata : std_logic_vector(31 downto 0);   
   begin
+    if rising_edge(clk) then
     if rst_n = '0' then
       reg_ep0_out_active   <= (others => '0');
       reg_ep0_in_active    <= (others => '0');
@@ -177,7 +178,7 @@ begin
       nbytes_update_toggle <= (others => '0');
       nbytes               <= (others => (others => '0'));
 
-    elsif rising_edge(clk) then
+    else
 
        -- Write operation from USB side
       if upd_dma_req = '1' and upd_dma_write = '1' then
@@ -285,12 +286,14 @@ begin
       -- + Control of stall bit based on ep_stall from ep_handler
       --
     end if;
+    end if;
   end process PROC_WRITE_EPCONFIG;
 
   GEN_EP_CONTROL : for i in 0 to C_NBPHYSEP-1 generate
 
-    PROC_BUF_RST : process(ep_clk(i),ep_rst_n(i))
+    PROC_BUF_RST : process(ep_clk(i))
     begin
+      if rising_edge(ep_clk(i)) then
       if ep_rst_n(i) = '0' then
         buf_nbytes_int(i)  <= (others => '0');
         if func_epconfig_link_reverse(i).EPDIR = EP_OUT then
@@ -300,7 +303,7 @@ begin
         end if;
         ep_set_enable_toggle(i)  <= '0';
 
-      elsif rising_edge(ep_clk(i)) then
+      else
         -- By adding this function, the FF for nbytes for the IN endpoints are optimized
         if func_epconfig_link_reverse(i).EPDIR = EP_IN then
           buf_nbytes_int(i) <= (others => '0');
@@ -329,6 +332,7 @@ begin
           reg_ep_nbytes(i) <= nbytes(i);
         end if;
       end if;
+      end if;
     end process PROC_BUF_RST;
 
     buf_reset_addr_ptr(i) <= ep_clear_buffer(i) or ((reg_ep_active_ss(i) and not(reg_ep_active_s(i)))) 
@@ -346,8 +350,9 @@ begin
       end if;
     end process PROC_BUF_EXT;
 
-    PROC_SYNC_TO_EP_CLK : process(ep_clk(i),ep_rst_n(i))
+    PROC_SYNC_TO_EP_CLK : process(ep_clk(i))
     begin
+      if rising_edge(ep_clk(i)) then
       if ep_rst_n(i) = '0' then
         nbytes_update_toggle_s(i)   <= '0';
         nbytes_update_toggle_ss(i)  <= '0';
@@ -355,12 +360,13 @@ begin
         reg_ep_active_s(i)          <= '0';
         reg_ep_active_ss(i)         <= '0';
 
-      elsif rising_edge(ep_clk(i)) then
+      else
         nbytes_update_toggle_s(i)   <= nbytes_update_toggle(i);
         nbytes_update_toggle_ss(i)  <= nbytes_update_toggle_s(i);
         nbytes_update_toggle_sss(i) <= nbytes_update_toggle_ss(i);
         reg_ep_active_s(i)          <= reg_ep_active(i);
         reg_ep_active_ss(i)         <= reg_ep_active_s(i);
+      end if;
       end if;
     end process PROC_SYNC_TO_EP_CLK;
 
@@ -369,18 +375,20 @@ begin
   end generate GEN_EP_CONTROL;
 
 
-  PROC_SYNC_TO_USB_CLK : process(clk,rst_n)
+  PROC_SYNC_TO_USB_CLK : process(clk)
   begin
+    if rising_edge(clk) then
     if rst_n = '0' then
       ep_set_enable_toggle_s   <= (others => '0');
       ep_set_enable_toggle_ss  <= (others => '0');
       ep_set_enable_toggle_sss <= (others => '0');
 
-    elsif rising_edge(clk) then
+    else
       ep_set_enable_toggle_s   <= ep_set_enable_toggle;
       ep_set_enable_toggle_ss  <= ep_set_enable_toggle_s;
       ep_set_enable_toggle_sss <= ep_set_enable_toggle_ss;
 
+    end if;
     end if;
   end process PROC_SYNC_TO_USB_CLK;
 

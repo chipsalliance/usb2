@@ -585,7 +585,7 @@ module ip_xxx_3511_hs_mem_compound_wrapper
   );
 
   // The VHDL CSR samples its address every clock, including global waits.
-  always_ff @(posedge usb_axi_aclk or negedge usb_axi_aresetn) begin
+  always_ff @(posedge usb_axi_aclk) begin
     if (!usb_axi_aresetn)
       dev1_csr_word_addr_q <= '0;
     else if (dev1_csr_ahb_hready && dev1_csr_ahb_hsel && dev1_csr_ahb_htrans[1])

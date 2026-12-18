@@ -51,7 +51,7 @@ module usb_pulse_synchronizer #(
     .q_o   (ctrl_sync)
   );
 
-  always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+  always_ff @(posedge dst_clk) begin
     if (!dst_rst_n) begin
       valid_o <= 1'b0;
       valid_pulse_o <= 1'b0;

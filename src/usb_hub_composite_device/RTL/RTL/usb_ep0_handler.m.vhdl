@@ -121,10 +121,11 @@ signal dataphase_length   : std_logic_vector(15 downto 0);
 
 begin
 
-  PROC_SETUP_DECODE : process(clk,rst_n)
+  PROC_SETUP_DECODE : process(clk)
   variable var_setup_masked : std_logic_vector(15 downto 0);
   variable var_device : integer range 0 to 127;
   begin
+    if rising_edge(clk) then
     if rst_n = '0' then
       setup_decode_state <= IDLE;
       device             <= 0;
@@ -144,7 +145,7 @@ begin
       var_setup_masked   := (others => '0');
       var_device         := 0;
 
-    elsif rising_edge(clk) then
+    else
 
       ep0_setupdone_int  <= (others => '0');
       
@@ -283,6 +284,7 @@ begin
       end loop;
       
     end if;
+    end if;
   end process PROC_SETUP_DECODE;
 
   ep0_setupdone    <= ep0_setupdone_int;
@@ -394,13 +396,14 @@ begin
     end if;           
   end process PROC_STD_REQ_DECODE;
 
-  PROC_STD_REQ_CONFIG : process(clk,rst_n)
+  PROC_STD_REQ_CONFIG : process(clk)
   begin
+    if rising_edge(clk) then
     if rst_n ='0' then
       ep0_device_config_int   <= (others => '0');
       ep0_remote_wake_enabled_int <= (others => '0');
       usb_phy_test_mode <= (others => '0');
-    elsif rising_edge(clk) then
+    else
       if ep0_new_config = '1' then
         --Only single configuration is supported - must be configuration '1'. wValue contains configuration value
         ep0_device_config_int(device) <= setup_bytes(device)(16); 
@@ -418,6 +421,7 @@ begin
         ep0_device_config_int   <= (others => '0');
         ep0_remote_wake_enabled_int <= (others => '0');
       end if;
+    end if;
     end if;
   end process PROC_STD_REQ_CONFIG;
   
@@ -468,11 +472,12 @@ begin
   ep0_mem_addr_int  <= '0' & upd_dma_addr(12 downto 2) when ep0_mem_access_state = USB_DATA else std_logic_vector(setup_mem_addr);
   ep0_mem_addr      <= ep0_mem_addr_int;
 
- PROC_EP0_MEM_ACCESS : process(clk,rst_n)
+ PROC_EP0_MEM_ACCESS : process(clk)
   begin
+    if rising_edge(clk) then
     if rst_n = '0' then
       ep0_mem_access_state <= USB_DATA;
-    elsif rising_edge(clk) then
+    else
       if ep0_mem_gnt = '1' then
         if ep0_mem_access_state = USB_DATA then
           ep0_mem_access_state <= SETUP_DECODE;
@@ -487,6 +492,7 @@ begin
         end if;
       end if;
     end if;   
+    end if;
   end process PROC_EP0_MEM_ACCESS;
   
   PROC_STD_REQ_DATA : process(upd_dma_addr, setup_bytes)
