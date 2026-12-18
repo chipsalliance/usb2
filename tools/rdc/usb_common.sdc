@@ -28,11 +28,15 @@ set_case_analysis 0 [get_ports scan_mode]
 # scan_pie_clk_sel only selects the PIE clock while scan_mode is 1.
 set_case_analysis 0 [get_ports scan_pie_clk_sel]
 
-# Declare the external active-low reset; AXI-synchronous release is the integration contract.
-create_reset -name usb_axi_aresetn -async -value low [get_ports usb_axi_aresetn]
+# Declare the external active-low reset. Integration contract: it asserts and releases synchronously to
+# usb_axi_aclk and is held with usb_axi_aclk running. USB functional flops use it as a synchronous reset.
+# -both: it is still an asynchronous reset/set for the PIE reset synchronizer (sync_s_reset_n/sync_ss_reset_n)
+# and the UTMI clock qualifier (utmi_clk_not_ok_s/_ss).
+create_reset -name usb_axi_aresetn -both -value low [get_ports usb_axi_aresetn]
 
-# u_hub_compound/reset_n (PIE reset) is not declared: with scan_mode = 0 it is the 2-flop synchronized copy of
-# usb_axi_aresetn and asserts with it (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2572-2589), so the tool infers it.
+# u_hub_compound/reset_n (PIE reset) is not declared: with scan_mode = 0 it is the output of the async-assert,
+# sync-release pie_clk synchronizer on usb_axi_aresetn (proc_pie_reset_gen in
+# ip_xxx_3511_hs_mem_compound_structure.a.vhdl). PIE flops use it as a synchronous reset.
 
 # Declare independently asserting reset signals inside USB.
 # PLL lock loss asynchronously sets the UTMI clock qualifier (usb2 PR #209).

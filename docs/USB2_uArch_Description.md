@@ -288,9 +288,45 @@ The IP exposes one system-side AXI clock and active-low reset:
 The system-side AXI interfaces and USB functional logic operate in the same
 clock and reset domain.
 
+All USB functional flops use synchronous resets. `usb_axi_aclk` must run
+while `usb_axi_aresetn` is asserted. The `usb_axi_aclk` logic takes its reset
+values on the first rising edge that samples `usb_axi_aresetn` low.
+
 Before being applied to the USB protocol domain, usb_axi_aresetn passes
-through a two-stage reset synchronizer clocked by pie_clk. The PIE-domain
-reset therefore uses asynchronous assertion and synchronous deassertion.
+through a two-stage reset synchronizer clocked by pie_clk
+(`sync_s_reset_n`, `sync_ss_reset_n`). Only these two flops keep an
+asynchronous reset: `reset_n` asserts as soon as `usb_axi_aresetn` asserts and
+releases on `pie_clk`. The PIE flops use `reset_n` synchronously.
+`pie_clk` may be stopped while `usb_axi_aresetn` is asserted, for example
+while the PHY is suspended, while `sys_utmi_clkin_lock` is low, or in ULPI
+mode before `PHY_MODE` selects `ulpi_clk`. `reset_n` stays low until
+`pie_clk` has given at least two rising edges, so the PIE is always reset
+when its clock starts, however late.
+
+When `pie_clk` comes from `utmi_clk`, release of the synchronizer also
+waits until the UTMI clock qualifier (`utmi_clk_not_ok_ss`) is low. The PIE
+therefore leaves reset only on a qualified `utmi_clk`. While `reset_n` is low,
+the UTMI clock gate is forced open so that the synchronous PIE reset sees
+`utmi_clk` edges.
+
+Until `pie_clk` delivers its first edge with `reset_n` low, the PIE flops hold
+their previous values. At power-up these values are undefined. The following
+keep defined values while `reset_n` is low:
+
+- `ulpi_stp` is forced high and `ulpi_txenable` low, so the link never drives
+  the ULPI data bus before the PIE is reset.
+- `utmi_suspendm` follows `clock_on` (high), so the UTMI PHY can start its clock.
+- The `usb_axi_aclk` receivers of PIE signals in `usb_synchronizer_1`, and the
+  ULPI low-power detectors, use `pie_hresetn = usb_axi_aresetn AND
+  pie_rst_done_ss`, where `pie_rst_done_ss` is `reset_n` synchronized to
+  `usb_axi_aclk`. They stay in reset until the PIE has been reset, and the
+  unregistered PIE status passthroughs (speed, HIRD, error type, PHY read data)
+  are masked to their reset values.
+
+The other UTMI outputs (`utmi_txvalid`, `utmi_opmode`, `utmi_termselect`,
+`utmi_xcvrselect`, `utmi_txdata`) are undefined until `utmi_clk` runs with
+`reset_n` low. In UTMI mode the PHY clock runs during reset because
+`utmi_suspendm` is high and the clock gate is forced open.
 
 A reset mux selects the PIE reset. For DFT controllability during scan,
 `scan_mode` selects `usb_axi_aresetn`:
@@ -319,18 +355,20 @@ scan_pie_clk_sel = 1 -> pie_clk = ulpi_clk
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
 | `usb_axi_aclk` | Input | 1 | - | Rising edge | System-side clock for the AXI interfaces, DEV0 and DEV1 register interfaces, shared Endpoint Data Manager, memory-access logic, Hub-control logic, and top-level control processes. |
-| `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. Asserts asynchronously; deasserts synchronously to `usb_axi_aclk`. |
+| `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low synchronous reset for the AXI interfaces and system-side USB logic. Must assert and deassert synchronously to `usb_axi_aclk` and stay asserted for at least two `usb_axi_aclk` rising edges with the clock running. It asynchronously asserts the `pie_clk` reset synchronizer; its deassertion is synchronized before entering the `pie_clk` domain. |
 | `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode, or in scan mode when `scan_pie_clk_sel = 0`. |
 | `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode, or in scan mode when `scan_pie_clk_sel = 1`. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. While the PIE reset is asserted, the gate is forced open regardless of this input. |
 
 The reset distribution is summarized below:
 
 ```text
 usb_axi_aresetn
-  -> reset of the AXI interfaces and system-side USB logic
-  -> two-stage reset synchronization in the pie_clk domain
-  -> reset_n for usb_pie_1
+  -> synchronous reset of the AXI interfaces and system-side USB logic
+  -> two-stage async-assert, sync-release synchronizer in the pie_clk domain
+     (release also waits for the UTMI clock qualifier when pie_clk = utmi_clk)
+  -> reset_n: synchronous reset for usb_pie_1 and the other pie_clk flops
+  -> reset_n low forces the UTMI clock gate open
 
 scan_mode
   -> for DFT controllability during scan, selects usb_axi_aresetn as the
@@ -354,12 +392,15 @@ and pending internal wake-up requests.
 | `usb_needclk` | Output | 1 | Async | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. Driven by a `pie_clk` flop that can be set asynchronously. |
 | `sys_donotwakeup_n` | Input | 1 | Async | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. Not synchronized internally. |
 | `sys_dev_wakeup_n` | Input | 1 | Async | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. Not synchronized internally. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. While the PIE reset is asserted, the gate is forced open regardless of this input. |
 
 In both UTMI and ULPI modes, `usb_needclk` reflects `clock_on`. Reset asserts
 `clock_on`; an allowed `set_clock_on` request reloads the clock-off counter
 when asynchronous operation is enabled. Otherwise, `clock_on` remains high
 until the `pie_clk`-driven counter expires. The counter is not UTMI-only.
+`clock_on` and the clock-off counter keep an asynchronous set and load from
+`reset_n` and `set_clock_on`. They are a clock-start request, not functional
+state: they must wake the PHY while `pie_clk` is stopped.
 
 The wake-request conditions include the forced-clock setting, connection or
 PHY-mode changes, external wake requests, PHY-register access, and applicable
@@ -369,9 +410,18 @@ mode, PHY wake is requested separately through `ulpi_pwrctrl_wakeup`.
 Consequently, driving `sys_donotwakeup_n` low is not an immediate clock-off
 acknowledgement.
 
-The UTMI clock qualifier (`utmi_clk_not_ok_s` and `utmi_clk_not_ok_ss`)
-drives the disable input of the UTMI clock gate before the `pie_clk`
-multiplexer. Reset sets the qualifier asynchronously in all modes. When
+The UTMI clock qualifier (`utmi_clk_not_ok_s` and `utmi_clk_not_ok_ss`),
+ANDed with the PIE reset `reset_n`, drives the disable input of the UTMI clock
+gate before the `pie_clk` multiplexer:
+
+```text
+clk_disable = utmi_clk_not_ok_ss and reset_n
+```
+
+The gate is therefore forced open while the PIE reset is asserted, so the
+synchronous PIE reset sees `utmi_clk` edges. The qualifier flops are a
+synchronizer for asynchronous conditions and keep an asynchronous set.
+Reset sets the qualifier asynchronously in all modes. When
 `scan_mode` is low, `sys_utmi_clkin_lock` low or `clock_on` low also sets it
 asynchronously. The disable therefore asserts without a `utmi_clk` edge, even if
 the PLL has lost lock and `utmi_clk` has stopped.
@@ -381,10 +431,14 @@ asserted disable does not truncate a clock pulse that is already high, and it
 does not force a clock that has stopped high to go low. The gate closes during
 the next low phase of `utmi_clk`.
 
-The gate re-enables only after three conditions are met: reset is released,
-`sys_utmi_clkin_lock` and `clock_on` are both high, and two `utmi_clk` edges have
-passed. When `scan_mode` is high, only reset sets the qualifier asynchronously;
-otherwise it follows the clocked qualifier.
+Outside reset, the gate re-enables only after three conditions are met:
+`usb_axi_aresetn` is released, `sys_utmi_clkin_lock` and `clock_on` are both
+high, and two `utmi_clk` edges have passed. When `scan_mode` is high, only reset
+sets the qualifier asynchronously; otherwise it follows the clocked qualifier.
+
+After `usb_axi_aresetn` releases in UTMI mode, the sequence on `utmi_clk` is:
+two edges to clear the qualifier, then two edges to release `reset_n`. The gate
+is open for all of them because `reset_n` is still low.
 
 The top-level wake-up logic can detect changes in the USB line state and ULPI
 low-power interrupt indications. A pending wake-up request remains asserted
@@ -854,9 +908,18 @@ request is processed.
 The following requirements apply at the current IP top-level boundary:
 
 - `usb_axi_aclk` clocks the AXI interfaces and the system-side USB logic.
-- `usb_axi_aresetn` resets the AXI interfaces and the system-side USB logic.
+- `usb_axi_aresetn` is a synchronous reset for the AXI interfaces and the
+  system-side USB logic. It must assert and deassert synchronously to
+  `usb_axi_aclk` and stay asserted for at least two `usb_axi_aclk` rising
+  edges. `usb_axi_aclk` must not be gated while it is asserted.
 - `usb_axi_aresetn` is internally synchronized before entering the
-  `pie_clk` domain.
+  `pie_clk` domain. The PIE needs no minimum reset width: it receives at least
+  two reset edges whenever `pie_clk` starts. Until then, the UTMI transmit
+  and mode outputs are not reset (see
+  [Clock and Reset Interface](#clock-and-reset-interface)). Run the UTMI PHY
+  clock during reset if the PHY needs defined controls at that time.
+- Only the PIE reset synchronizer, the UTMI clock qualifier, and the
+  `clock_on` clock-start request keep asynchronous resets or sets.
 - `sys_donotwakeup_n` and `sys_dev_wakeup_n` are used directly by the
   top-level power-control logic and are not internally synchronized.
 - Asynchronous system-control inputs require appropriate integration-level
@@ -1300,7 +1363,7 @@ crossings in the IP, such as reset and wake-up synchronization, are not part of
 the Recovery data path.
 
 **Resets.** `usb_ocp_recovery_top`, A2, A3, A4, and the arbiter use the
-active-low `usb_axi_aresetn`. The generated register block declares an
+active-low `usb_axi_aresetn` as a synchronous reset. The generated register block declares an
 active-low `rst_ni`, and `usb_ocp_recovery_top` drives it from its own
 `rst_ni`. The FIFO storage has a separate synchronous clear for FIFO reset and
 for USB or DEV0 local reset. Handwritten assertion blocks are disabled while
@@ -2545,7 +2608,8 @@ protocol and system clock domains.
 Its responsibilities include:
 
 - UTMI or ULPI clock selection for `pie_clk`;
-- asynchronous reset assertion and synchronized PIE reset release;
+- synchronous resets, with an async-assert, sync-release PIE reset
+  synchronizer and a UTMI clock gate held open during PIE reset;
 - UTMI reset and suspend control;
 - VBUS debounce;
 - low-power and clock-stop handling;

@@ -414,7 +414,7 @@ module axi_to_ahb
         end
     end
 
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             ap_busy_q             <= 1'b0;
             ap_write_q            <= 1'b0;
@@ -476,7 +476,7 @@ module axi_to_ahb
         end
     end
 
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             dp_valid_q      <= 1'b0;
             dp_ctx_q        <= '0;

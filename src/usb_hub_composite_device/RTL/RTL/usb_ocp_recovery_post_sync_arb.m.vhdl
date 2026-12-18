@@ -448,12 +448,13 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       "100" when T_STATUS,
       "101" when T_PROT_STALL;
 
-    setup_debug_clk_proc : process (hclk, hresetn)
+    setup_debug_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         dev0_dbg_setup_generation_r <= (others => '0');
         dev0_dbg_setup_owner_ocp_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
           dev0_dbg_setup_generation_r <= (others => '0');
           dev0_dbg_setup_owner_ocp_r <= '0';
@@ -469,6 +470,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
             dev0_dbg_setup_owner_ocp_r <= setup_claim_c;
           end if;
         end if;
+      end if;
       end if;
     end process setup_debug_clk_proc;
 
@@ -790,11 +792,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
 
     -- Report failed write DATA attempts, including retransmissions during
     -- IN STATUS, without changing the PIE discard or response path.
-    rx_crc_error_clk_proc : process (hclk, hresetn)
+    rx_crc_error_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         rx_crc_error_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         rx_crc_error_r <= '0';
         if (sync_busreset = '0') and (ocp_teardown_c = '0')
            and (wire_ocp_r = '1') and (sync_sieint_endtransfer_i = '1')
@@ -806,6 +809,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
            and ((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS)) then
           rx_crc_error_r <= '1';
         end if;
+      end if;
       end if;
     end process rx_crc_error_clk_proc;
 
@@ -920,11 +924,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       end case;
     end process fsm_next_proc;
 
-    state_clk_proc : process (hclk, hresetn)
+    state_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         st <= T_IDLE;
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           st <= T_IDLE;
@@ -932,10 +937,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           st <= st_next;
         end if;
       end if;
+      end if;
     end process state_clk_proc;
 
-    setup_capture_clk_proc : process (hclk, hresetn)
+    setup_capture_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         cap_rxdata <= (others => '0');
         cap_rx_nbytes <= (others => '0');
@@ -944,7 +951,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         succ_seen <= '0';
         xfer_dir_in_r <= '0';
         nbytes_r <= (others => '0');
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           cap_done <= '0';
@@ -972,13 +979,15 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process setup_capture_clk_proc;
 
-    setup_publish_clk_proc : process (hclk, hresetn)
+    setup_publish_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         sp_sent <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           sp_sent <= '0';
@@ -991,14 +1000,16 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process setup_publish_clk_proc;
 
-    response_meta_clk_proc : process (hclk, hresetn)
+    response_meta_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         tx_response_bytes_r <= (others => '0');
         tx_response_known_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           tx_response_bytes_r <= (others => '0');
@@ -1014,15 +1025,17 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process response_meta_clk_proc;
 
-    data_toggle_clk_proc : process (hclk, hresetn)
+    data_toggle_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         in_data_toggle_r <= '1';
         out_data_toggle_r <= '1';
         zlp_phase_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           in_data_toggle_r <= '1';
@@ -1051,13 +1064,15 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process data_toggle_clk_proc;
 
-    fifo_reservation_clk_proc : process (hclk, hresetn)
+    fifo_reservation_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         fifo_reservation_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           fifo_reservation_r <= '0';
@@ -1078,15 +1093,17 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process fifo_reservation_clk_proc;
 
-    setup_pending_clk_proc : process (hclk, hresetn)
+    setup_pending_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         setup_pending_r <= '0';
         setup_pending_low_seen_r <= '0';
         setup_dma_owner_r <= (others => '0');
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
           setup_pending_r <= '0';
           setup_pending_low_seen_r <= '0';
@@ -1108,14 +1125,16 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process setup_pending_clk_proc;
 
-    setup_success_mask_clk_proc : process (hclk, hresetn)
+    setup_success_mask_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         drop_setup_success_r <= '0';
         drop_dma_valid_seen_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
           drop_setup_success_r <= '0';
           drop_dma_valid_seen_r <= '0';
@@ -1144,14 +1163,16 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process setup_success_mask_clk_proc;
 
-    claim_clk_proc : process (hclk, hresetn)
+    claim_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         ep0_ocp_owner_r <= '0';
         replacement_stall_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           ep0_ocp_owner_r <= '0';
@@ -1174,6 +1195,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process claim_clk_proc;
 
     -- ------------------------------------------------------------------
@@ -1187,11 +1209,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
                                (epinfo_sync_valid_dma = '0') else '0';
 
     -- OCP owner. Device 0 teardown clears only this owner.
-    ocp_owner_clk_proc : process (hclk, hresetn)
+    ocp_owner_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         wire_ocp_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (ocp_teardown_c = '1') then
           wire_ocp_r <= '0';
         elsif ocp_stage_accept_c = '1' then
@@ -1202,17 +1225,19 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           wire_ocp_r <= '0';
         end if;
       end if;
+      end if;
     end process ocp_owner_clk_proc;
 
     -- DMA owner. Independent of Device 0 teardown so hub and Device 1
     -- traffic is unaffected. A new request takes priority over completion of
     -- the previous one in the same cycle.
-    dma_owner_clk_proc : process (hclk, hresetn)
+    dma_owner_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         wire_dma_r <= '0';
         dma_valid_seen_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if sync_busreset = '1' then
           wire_dma_r <= '0';
           dma_valid_seen_r <= '0';
@@ -1226,16 +1251,18 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           dma_valid_seen_r <= '1';
         end if;
       end if;
+      end if;
     end process dma_owner_clk_proc;
 
-    dma_metadata_clk_proc : process (hclk, hresetn)
+    dma_metadata_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         dma_epnr_r <= (others => '0');
         dma_epdir_r <= '0';
         dma_setup_r <= '0';
         dma_owner_r <= (others => '0');
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '0') and (dma_req_forward_c = '1') then
           dma_epnr_r <= sync_sieint_epinfo_epnr_i;
           dma_epdir_r <= sync_sieint_epinfo_epdir_i;
@@ -1243,10 +1270,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           dma_owner_r <= pie_dev_selected_i;
         end if;
       end if;
+      end if;
     end process dma_metadata_clk_proc;
 
-    response_snapshot_clk_proc : process (hclk, hresetn)
+    response_snapshot_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         rsp_snap_valid_r <= '0';
         rsp_snap_active_r <= '0';
@@ -1257,7 +1286,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         rsp_snap_maxpacket_r <= (others => '0');
         rsp_snap_iso_r <= '0';
         rsp_snap_ratefeedback_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
            (ocp_claim_abort_i = '1') then
           rsp_snap_valid_r <= '0';
@@ -1298,13 +1327,15 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process response_snapshot_clk_proc;
 
     -- ------------------------------------------------------------------
     -- Complete Control-OUT packet store (clocked).
     -- ------------------------------------------------------------------
-    rxbuf_clk_proc : process (hclk, hresetn)
+    rxbuf_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         for i in 0 to RX_PACKET_BEATS-1 loop
           rx_buf_r(i) <= (others => '0');
@@ -1316,7 +1347,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         rx_validated_r      <= '0';
         rx_drain_done_r     <= '0';
         rx_length_error_r   <= '0';
-      elsif rising_edge(hclk) then
+      else
         rx_drain_done_r <= '0';
         rx_length_error_r <= '0';
         if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
@@ -1376,14 +1407,16 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process rxbuf_clk_proc;
 
     -- ------------------------------------------------------------------
     -- Retained Control-IN packet store and replay cursor (clocked).
     -- ------------------------------------------------------------------
-    txbuf_clk_proc : process (hclk, hresetn)
+    txbuf_clk_proc : process (hclk)
       variable beat_v       : std_logic_vector(USB_DATAWIDTH-1 downto 0);
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         tx_buf_r            <= (others => (others => '0'));
         tx_fill_beats_r      <= 0;
@@ -1391,7 +1424,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         tx_half_word_valid_r <= '0';
         tx_producer_done_r   <= '0';
         tx_bytes_sent_r      <= (others => '0');
-      elsif rising_edge(hclk) then
+      else
         if (ep0_ocp_owner_r = '0') or (new_setup_c = '1')
            or (ocp_claim_abort_i = '1') or (sync_busreset = '1')
            or (dev0_local_reset_c = '1') then
@@ -1448,6 +1481,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process txbuf_clk_proc;
 
     -- ------------------------------------------------------------------
@@ -1503,11 +1537,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     epinfo_sync_valid_o <= epinfo_sync_valid_r;
     epinfo_sync_txdata_valid_o <= epinfo_sync_txdata_valid_r;
 
-    epinfo_valid_clk_proc : process (hclk, hresetn)
+    epinfo_valid_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         epinfo_sync_valid_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_sieint_epinfo_req_i = '1') and
            (sync_sieint_epinfo_setup_i = '1') then
           epinfo_sync_valid_r <= epinfo_sync_valid_dma;
@@ -1518,6 +1553,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         else
           epinfo_sync_valid_r <= epinfo_sync_valid_dma;
         end if;
+      end if;
       end if;
     end process epinfo_valid_clk_proc;
 
@@ -1558,11 +1594,12 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           when (wire_ocp_r = '1') else
         epinfo_sync_txdata_dma;
 
-    tx_valid_clk_proc : process (hclk, hresetn)
+    tx_valid_clk_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         epinfo_sync_txdata_valid_r <= '0';
-      elsif rising_edge(hclk) then
+      else
         if (sync_sieint_epinfo_req_i = '1') and
            (sync_sieint_epinfo_setup_i = '1') then
           epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
@@ -1574,6 +1611,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
         end if;
       end if;
+      end if;
     end process tx_valid_clk_proc;
 
     -- ------------------------------------------------------------------
@@ -1584,15 +1622,18 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       signal check_r, check_owner_r : boolean;
       signal valid_r, tx_valid_r, owner_r : std_logic;
     begin
-    response_valid_assertions_proc : process (hclk, hresetn)
+    response_valid_assertions_proc : process (hclk)
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         check_r <= false;
         check_owner_r <= false;
         valid_r <= '0';
         tx_valid_r <= '0';
         owner_r <= '0';
-      elsif rising_edge(hclk) then
+      -- Check only once reset is known; a synchronous reset is X before
+      -- its first clock edge.
+      elsif hresetn = '1' then
         if check_r then
           assert (epinfo_sync_valid_r = valid_r) and
                  (epinfo_sync_txdata_valid_r = tx_valid_r)
@@ -1632,6 +1673,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           report "post_sync_arb: retained IN read index exceeds packet storage"
           severity failure;
       end if;
+      end if;
     end process response_valid_assertions_proc;
     end block response_valid_assertions_blk;
 
@@ -1639,13 +1681,16 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       signal expected_in_r : std_logic;
       signal expected_out_r : std_logic;
     begin
-    data_sequence_assertions_proc : process (hclk, hresetn)
+    data_sequence_assertions_proc : process (hclk)
       variable cleanup_v : boolean;
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         expected_in_r <= '1';
         expected_out_r <= '1';
-      elsif rising_edge(hclk) then
+      -- Check only once reset is known; a synchronous reset is X before
+      -- its first clock edge.
+      elsif hresetn = '1' then
         assert (in_data_toggle_r = expected_in_r) and
                (out_data_toggle_r = expected_out_r)
           report "post_sync_arb: DATA sequence changed without acceptance/ACK or cleanup"
@@ -1713,10 +1758,11 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           end if;
         end if;
       end if;
+      end if;
     end process data_sequence_assertions_proc;
     end block data_sequence_assertions_blk;
 
-    in_replay_assertions_proc : process (hclk, hresetn)
+    in_replay_assertions_proc : process (hclk)
       variable captured_bytes_v : natural range 0 to TX_MAXBYTES+4;
       variable expect_store_hold_v : boolean;
       variable expect_cursor_v : boolean;
@@ -1728,6 +1774,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       variable expected_cursor_v : unsigned(6 downto 0);
       variable cleanup_v : boolean;
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         captured_bytes_v := 0;
         expect_store_hold_v := false;
@@ -1738,7 +1785,9 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         saved_bytes_v := (others => '0');
         saved_known_v := '0';
         expected_cursor_v := (others => '0');
-      elsif rising_edge(hclk) then
+      -- Check only once reset is known; a synchronous reset is X before
+      -- its first clock edge.
+      elsif hresetn = '1' then
         if expect_store_hold_v then
           assert (tx_buf_r = saved_buf_v) and (tx_fill_beats_r = saved_fill_v)
                  and (tx_producer_done_r = saved_done_v)
@@ -1819,16 +1868,20 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
                                to_unsigned(BYTES_PER_BEAT, tx_bytes_sent_r'length);
         end if;
       end if;
+      end if;
     end process in_replay_assertions_proc;
 
-    setup_debug_assertions_proc : process (hclk, hresetn)
+    setup_debug_assertions_proc : process (hclk)
       variable expected_generation_v : unsigned(11 downto 0);
       variable expected_owner_v : std_logic;
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         expected_generation_v := (others => '0');
         expected_owner_v := '0';
-      elsif rising_edge(hclk) then
+      -- Check only once reset is known; a synchronous reset is X before
+      -- its first clock edge.
+      elsif hresetn = '1' then
         assert (dev0_dbg_setup_generation_r = expected_generation_v) and
                (dev0_dbg_setup_owner_ocp_r = expected_owner_v)
           report "post_sync_arb: accepted SETUP debug update/reset/retention mismatch"
@@ -1848,9 +1901,10 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           expected_owner_v := setup_claim_c;
         end if;
       end if;
+      end if;
     end process setup_debug_assertions_proc;
 
-    assertions_proc : process (hclk, hresetn)
+    assertions_proc : process (hclk)
       variable prev_st_v : t_trap_state;
       variable prev_non_ep0_end_v : boolean;
       variable prev_snap_valid_v : std_logic;
@@ -1877,6 +1931,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       variable prev_setup_dma_owner_v : std_logic_vector(1 downto 0);
       variable expect_dma_owner_v : boolean;
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         prev_st_v                    := T_IDLE;
         prev_non_ep0_end_v           := false;
@@ -1903,7 +1958,9 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         prev_drop_mask_v             := '0';
         prev_setup_dma_owner_v       := (others => '0');
         expect_dma_owner_v           := false;
-      elsif rising_edge(hclk) then
+      -- Check only once reset is known; a synchronous reset is X before
+      -- its first clock edge.
+      elsif hresetn = '1' then
           if (st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS) then
             assert ep0_ocp_owner_r = '1'
               report "post_sync_arb: claimed stage without OCP owner"
@@ -2261,9 +2318,10 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           expect_dma_owner_v := (sync_sieint_epinfo_req_i = '1') and
             (sync_busreset = '0') and (dev0_selected_c = '0');
       end if;
+      end if;
     end process assertions_proc;
 
-    out_lifecycle_assertions_proc : process (hclk, hresetn)
+    out_lifecycle_assertions_proc : process (hclk)
       variable expect_hold_v : boolean;
       variable expect_advance_v : boolean;
       variable expect_done_v : boolean;
@@ -2279,6 +2337,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       variable words_left_v : natural range 0 to 16;
       variable outstanding_v : boolean;
     begin
+      if rising_edge(hclk) then
       if hresetn = '0' then
         expect_hold_v := false;
         expect_advance_v := false;
@@ -2294,7 +2353,9 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
         saved_fifo_v := false;
         words_left_v := 0;
         outstanding_v := false;
-      elsif rising_edge(hclk) then
+      -- Check only once reset is known; a synchronous reset is X before
+      -- its first clock edge.
+      elsif hresetn = '1' then
         if expect_excess_beat_v then
           assert (rx_buf_r = saved_buf_v) and (rx_validated_r = '0')
             report "post_sync_arb: excess RX beat changed staging or began a drain"
@@ -2486,6 +2547,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           saved_words_v := rx_expected_words_c;
           saved_bytes_v := resize(nbytes_r, saved_bytes_v'length);
         end if;
+      end if;
       end if;
     end process out_lifecycle_assertions_proc;
     -- pragma translate_on

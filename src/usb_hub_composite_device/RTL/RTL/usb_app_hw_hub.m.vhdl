@@ -202,9 +202,10 @@ begin
       end if;    
   end process PROC_CLASS_STALL;
 
-  PROC_REQUEST_HANDLING : process(sys_clk, sys_rst_n)
+  PROC_REQUEST_HANDLING : process(sys_clk)
   variable var_port : integer range 0 to C_HUB_NB_PORTS-1;
   begin
+    if rising_edge(sys_clk) then
     if sys_rst_n = '0' then
       hub_port_enable_int        <= (others => '0');
       hub_port_suspend_int       <= (others => '0');
@@ -219,7 +220,7 @@ begin
       hub_port_lpm_hird_hw_array <= (others => (others => '0'));
       data_index                 <= 0;
     
-    elsif rising_edge(sys_clk) then
+    else
       
       hub_port_reset_int <= (others => '0');
       hub_port_connect_d <= hub_port_connect;
@@ -398,6 +399,7 @@ begin
         end if;
       end loop;
     end if;
+    end if;
   end process PROC_REQUEST_HANDLING;
 
 ----------------------------------
@@ -472,15 +474,17 @@ begin
 end process PROC_EPIN_ACTIVE;
 
 -- Generate a pulse at the start of the microframe to reload the data in the IN endpoint
-PROC_EPIN_ACTIVE_PULSE : process(sys_clk, sys_rst_n)
+PROC_EPIN_ACTIVE_PULSE : process(sys_clk)
 begin
+  if rising_edge(sys_clk) then
   if sys_rst_n = '0' then
     hub_epin_enable_buffer <= '0';
-  elsif rising_edge(sys_clk) then
+  else
     hub_epin_enable_buffer <= '0';
     if pie_sof = '1' then
       hub_epin_enable_buffer <= hub_epin_enable_buffer_lvl;
     end if;
+  end if;
   end if;
 end process PROC_EPIN_ACTIVE_PULSE;
 

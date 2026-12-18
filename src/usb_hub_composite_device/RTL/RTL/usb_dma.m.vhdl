@@ -163,13 +163,14 @@ begin
   -----------------------------------------------
   -- MAIN state machine
   -----------------------------------------------
-  MAIN : process (hclk,hresetn)
+  MAIN : process (hclk)
   variable var_pointer : integer range 0 to FIFO_NBYTES;
   variable var_nbytes  : integer range 0 to RAM_DATAWIDTH/8;
   variable var_data    : std_logic_vector(FIFO_NBYTES*8-1 downto 0);
   variable var_maxpacket : unsigned(14 downto 0);
   variable var_clear_active: boolean;
   begin
+    if hclk'event and hclk = '1' then
     if hresetn = '0' then
       dma_state               <= IDLE;
       epinfo_valid            <= '0';
@@ -200,7 +201,7 @@ begin
       skip_dev                <= 0;
       dma_skip_ongoing        <= '0';   
       
-    elsif hclk'event and hclk = '1' then
+    else
       var_data    := data;
       var_pointer := pointer;
       
@@ -1117,6 +1118,7 @@ begin
         epinfo_req_delayed      <= '0';
       end if;
     
+    end if;
     end if;
     
   end process MAIN;

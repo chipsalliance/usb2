@@ -73,8 +73,11 @@ netlist clock {usb_axi_aclk} -module $usb_cdc_top -group {USB_AXI_CLK}
 netlist clock {utmi_clk}     -module $usb_cdc_top -group {USB_UTMI_CLK}
 netlist clock {ulpi_clk}     -module $usb_cdc_top -group {USB_ULPI_CLK}
 
-# External AXI reset asserts asynchronously and deasserts synchronously to usb_axi_aclk.
-netlist reset {usb_axi_aresetn} -active_low -async -module $usb_cdc_top
+# usb_axi_aresetn asserts and deasserts synchronously to usb_axi_aclk and is held with the clock running.
+# USB functional flops use it, or the PIE reset_n derived from it, as a synchronous reset.
+# -async -sync: it also asynchronously resets the PIE reset synchronizer (sync_s_reset_n/sync_ss_reset_n)
+# and asynchronously sets the UTMI clock qualifier (utmi_clk_not_ok_s/_ss).
+netlist reset {usb_axi_aresetn} -active_low -async -sync -module $usb_cdc_top
 netlist port domain {usb_axi_aresetn} -clock {usb_axi_aclk} -module $usb_cdc_top
 
 # =============================================================================
@@ -84,7 +87,7 @@ netlist port domain {usb_axi_aresetn} -clock {usb_axi_aclk} -module $usb_cdc_top
 # External VBus detector indication has no source clock.
 netlist port domain {USB_VBus} -async -module $usb_cdc_top
 
-# The UTMI clock-lock status from the SoC (caliptra_ss_top cptra_ss_usb_utmi_clk_lock_i) has no source clock (USB2_uArch_Description.md:325);
+# The UTMI clock-lock status from the SoC (caliptra_ss_top cptra_ss_usb_utmi_clk_lock_i) has no source clock (USB2_uArch_Description.md:361);
 # With usb2 PR #209 it asynchronously sets the utmi_clk_not_ok_s/_ss UTMI clock qualifier and is also ANDed with clock_on in its
 # clocked input; the resulting combo_logic and async_reset_combo_logic findings are waived in usb_utmi.waivers.tcl.
 netlist port domain {sys_utmi_clkin_lock} -async -module $usb_cdc_top
@@ -114,7 +117,8 @@ set usb_axi_ports {
     ocp_firmware_activated
 }
 netlist port domain {*}$usb_axi_ports -clock {usb_axi_aclk} -module $usb_cdc_top
-netlist port resetdomain {*}$usb_axi_ports -reset {usb_axi_aresetn} -async -active_low -module $usb_cdc_top
+# The boundary flops use usb_axi_aresetn as a synchronous reset.
+netlist port resetdomain {*}$usb_axi_ports -reset {usb_axi_aresetn} -sync -active_low -module $usb_cdc_top
 
 # Packet SRAM interface, clocked by AXI with no associated reset
 set usb_sram_ports {
@@ -138,8 +142,9 @@ netlist port resetdomain {*}$usb_sram_ports -no_reset -module $usb_cdc_top
 # USB UTMI clock domain
 # =============================================================================
 
-# UTMI PHY ports are launched and captured on utmi_clk. Their PIE flops reset from usb_axi_aresetn through the pie_clk
-# 2-flop reset synchronizer (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2572-2589).
+# UTMI PHY ports are launched and captured on utmi_clk. Their PIE flops reset synchronously from reset_n, the output of the
+# async-assert/sync-release pie_clk reset synchronizer on usb_axi_aresetn (proc_pie_reset_gen in
+# ip_xxx_3511_hs_mem_compound_structure.a.vhdl). The UTMI clock gate is held open while reset_n is low.
 set usb_utmi_ports {
     utmi_rxdata
     utmi_rxvalid
@@ -159,7 +164,7 @@ set usb_utmi_ports {
     utmi_vstatus
 }
 netlist port domain {*}$usb_utmi_ports -clock {utmi_clk} -module $usb_cdc_top
-netlist port resetdomain {*}$usb_utmi_ports -reset {usb_axi_aresetn} -async -active_low -module $usb_cdc_top
+netlist port resetdomain {*}$usb_utmi_ports -reset {usb_axi_aresetn} -sync -active_low -module $usb_cdc_top
 
 # External PHY loads VControl under VControlLoadM (UTMI v1.05, sections 4.3/5.21).
 cdc port attribute {utmi_vcontrol} -external_sync
@@ -171,8 +176,8 @@ cdc port attribute {utmi_reset} -external_sync
 # USB ULPI clock domain
 # =============================================================================
 
-# ULPI PHY ports use ulpi_clk and the same synchronized usb_axi_aresetn reset as the UTMI ports. ulpi_ddr_sel is included
-# because it selects how ulpi_rxdata is decoded in that domain (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2662-2666).
+# ULPI PHY ports use ulpi_clk and the same synchronous reset_n as the UTMI ports. ulpi_ddr_sel is included
+# because it selects how ulpi_rxdata is decoded in that domain (ip_xxx_3511_hs_mem_compound_structure.a.vhdl:2690-2694).
 set usb_ulpi_ports {
     ulpi_rxdata
     ulpi_txdata
@@ -183,7 +188,7 @@ set usb_ulpi_ports {
     ulpi_ddr_sel
 }
 netlist port domain {*}$usb_ulpi_ports -clock {ulpi_clk} -module $usb_cdc_top
-netlist port resetdomain {*}$usb_ulpi_ports -reset {usb_axi_aresetn} -async -active_low -module $usb_cdc_top
+netlist port resetdomain {*}$usb_ulpi_ports -reset {usb_axi_aresetn} -sync -active_low -module $usb_cdc_top
 
 # =============================================================================
 # Receive enables for bundled data
@@ -197,7 +202,7 @@ cdc specification syncenable -module $usb_cdc_top \
 # EPINFO toggle: HCLK -> PIE
 # The toggle bypasses u_epinfo_capture; it changes in HCLK only at bus reset, EP0 SETUP success, the READ_EPINFO TR or
 # rate-feedback clear (1 HCLK after epinfo_sync_valid rises), the post-EndTransfer flip, or an OCP mux switch with its valid.
-# PIE samples it only in states entered under the synchronized epinfo_valid (usb_pie.m.vhdl:2385, 2501), 3+ pie_clk edges later.
+# PIE samples it only in states entered under the synchronized epinfo_valid (usb_pie.m.vhdl:2395, 2511), 3+ pie_clk edges later.
 # -disable_control_check: CDC skips its functional check that the -rx_enable signal controls the Tx data path.
 # That means CDC does not prove the toggle settles before epinfo_valid; correctness relies on usb_axi_aclk >= 60 MHz and an immediate DMA grant.
 # Needed because epinfo_valid only gates PIE FSM state entry; toggle_mismatch_r is set from packet_handling_state_r in a later state,
@@ -210,10 +215,10 @@ cdc specification syncenable -module $usb_cdc_top \
 
 # End-of-transfer status: PIE -> HCLK
 # PIE registers the payload on the same FsClk edge that flips src_toggle and holds it until the next end-of-transfer launch
-# (usb_synchronizer.m.vhdl:351, usb_toggle_bus_synchronizer.sv:53-58); HCLK loads it when toggle_sync differs from toggle_seen (:70-81).
+# (usb_synchronizer.m.vhdl:352, usb_toggle_bus_synchronizer.sv:53-58); HCLK loads it when toggle_sync differs from toggle_seen (:70-81).
 # -disable_control_check: CDC skips its functional check that the -rx_enable signal disables the Tx data path (Questa CDC User Guide, DMUX scheme step 5).
-# That means CDC does not prove the hold. There is no acknowledge: correctness relies on usb_axi_aclk >= 60 MHz (USB2_uArch_Description.md:1251)
-# so HCLK captures within 4 cycles of a launch, before the next launch, which needs a new received packet (usb_pie.m.vhdl:2101-2103).
+# That means CDC does not prove the hold. There is no acknowledge: correctness relies on usb_axi_aclk >= 60 MHz (USB2_uArch_Description.md:1355)
+# so HCLK captures within 4 cycles of a launch, before the next launch, which needs a new received packet (usb_pie.m.vhdl:2111-2113).
 # Worst-case margin (rxerror on the next PID, minimum HS inter-packet delay and SYNC) is thin at exactly 60 MHz; PHY receive latency and any usb_axi_aclk above 60 MHz add to it.
 # Needed because the load enable is beat_event = toggle_sync ^ toggle_seen, an XOR that no single synchronized select controls; usb2 PR #145 made this a simple_dmux.
 cdc specification syncenable -module $usb_cdc_top \

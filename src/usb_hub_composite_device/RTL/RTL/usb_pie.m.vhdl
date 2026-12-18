@@ -978,10 +978,11 @@ pie_vbusvalid <= utmi_vbusvalid when phy_mode = '0' else
                  ulpi_vbusvalid_r;
 
 
-utmi_ulpi_clk_proc: process (pie_clk, reset_n)
+utmi_ulpi_clk_proc: process (pie_clk)
 
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
    --utmi output signals
    utmi_opmode <= "01";
@@ -1008,7 +1009,7 @@ if reset_n = '0' then
    ulpi_txdata <= (others => '0');
     -- ulpi external signal
    ulpi_stp_r <= '1';
-elsif pie_clk'event and pie_clk ='1'then
+else
    txready_r <= txready;
    if phy_mode = '1' then -- ULPI interface is selected
       utmi_opmode <= "01";
@@ -1066,10 +1067,13 @@ elsif pie_clk'event and pie_clk ='1'then
       ulpi_stp_r <= '1';
    end if;
 end if;
+end if;
 
 end process utmi_ulpi_clk_proc;
 
-ulpi_txenable <= '1' when ulpi_dir_int = '0' and ulpi_dir_r = '0' and ULPI_SUPPORT and phy_mode = '1'
+-- PIE flops reset only on pie_clk, which may be stopped while reset_n is low.
+-- Hold the ULPI bus driver and STP at their reset values until then.
+ulpi_txenable <= '1' when reset_n = '1' and ulpi_dir_int = '0' and ulpi_dir_r = '0' and ULPI_SUPPORT and phy_mode = '1'
                      else '0';
 
 ulpi_dir_int <= ulpi_dir when  ULPI_SUPPORT and phy_mode = '1'
@@ -1078,7 +1082,8 @@ ulpi_dir_int <= ulpi_dir when  ULPI_SUPPORT and phy_mode = '1'
 ulpi_nxt_int <= ulpi_nxt when  ULPI_SUPPORT and phy_mode = '1'
                      else '0';
 
-ulpi_stp <= ulpi_stp_r when ulpi_async_mode_r = '0' else
+ulpi_stp <= '1'        when reset_n = '0' else
+            ulpi_stp_r when ulpi_async_mode_r = '0' else
             ulpi_stp_async;
 
 -- Low-power STP leg from registered state only: no combinational path from NXT, the packet
@@ -1136,15 +1141,16 @@ begin
 end process utmi_ulpi_vendor_specific_comb_proc;
 
 
-utmi_ulpi_vendor_specific_clk_proc: process (pie_clk, reset_n)
+utmi_ulpi_vendor_specific_clk_proc: process (pie_clk)
 
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
 
    phy_endtoggle_r <= '0';
 
-elsif pie_clk'event and pie_clk ='1'then
+else
 
    if phy_mode = '0' then
       if phy_start = '1' then
@@ -1153,6 +1159,7 @@ elsif pie_clk'event and pie_clk ='1'then
    elsif set_ulpi_phy_endtoggle = '1' then
       phy_endtoggle_r <= not phy_endtoggle_r;
    end if;
+end if;
 end if;
 
 end process utmi_ulpi_vendor_specific_clk_proc;
@@ -1538,12 +1545,14 @@ begin
 end process bus_event_fsm_comb_proc;
 
 
-bus_event_fsm_clk_proc : process (pie_clk,reset_n)
+bus_event_fsm_clk_proc : process (pie_clk)
 begin
+   if pie_clk'event and pie_clk='1' then
    if reset_n = '0' then
       bus_event_state_r <= BUS_EVENT_INIT;
-   elsif pie_clk'event and pie_clk='1' then
+   else
       bus_event_state_r <= bus_event_state_nxt;
+   end if;
    end if;
 end process bus_event_fsm_clk_proc;
 
@@ -1825,13 +1834,14 @@ end process bus_event_to_phy_comb_proc;
 -- Interface to the others modules
 -- BVE : created a clocked process to prevent possible glitches when these signals go to the synchronizer module
 
-bus_event_to_others_comb_proc : process (pie_clk,reset_n)
+bus_event_to_others_comb_proc : process (pie_clk)
 begin
+  if pie_clk'event and pie_clk='1' then
   if reset_n = '0' then
     pie_busreset <= '0';
     pie_suspend <=  '0';
     pie_lpm_suspend <= '0';
-  elsif pie_clk'event and pie_clk='1' then
+  else
     -- default values
     pie_busreset <= '0';
     pie_suspend <=  '0';
@@ -1855,6 +1865,7 @@ begin
         pie_lpm_suspend <= '0';
     end case;
   end if;
+  end if;
 end process bus_event_to_others_comb_proc;
 
 
@@ -1863,16 +1874,18 @@ pie_devicespeed <= '1' when dev_speed_r = USB_HIGH_SPEED else
 
 pie_isotoggle <= isotoggle_r;
 
-bus_event_decod_reg_clk_proc : process (pie_clk,reset_n)
+bus_event_decod_reg_clk_proc : process (pie_clk)
 begin
+   if pie_clk'event and pie_clk='1' then
    if reset_n = '0' then
       dev_speed_r <= USB_FULL_SPEED;
-   elsif pie_clk'event and pie_clk='1' then
+   else
       if set_dev_fs = '1' then
          dev_speed_r <= USB_FULL_SPEED;
       elsif set_dev_hs = '1' then
          dev_speed_r <= USB_HIGH_SPEED;
       end if;
+   end if;
    end if;
 end process bus_event_decod_reg_clk_proc;
 
@@ -3329,13 +3342,15 @@ begin
 end process packet_handling_fsm_comb_proc;
 
 
-packet_handling_fsm_clk_proc : process (pie_clk,reset_n)
+packet_handling_fsm_clk_proc : process (pie_clk)
 begin
+   if pie_clk'event and pie_clk='1' then
    if reset_n = '0' then
       packet_handling_state_r <= USB_PROT_IDLE;
 
-   elsif pie_clk'event and pie_clk='1' then
+   else
       packet_handling_state_r <= packet_handling_state_nxt;
+   end if;
    end if;
 end process packet_handling_fsm_clk_proc;
 
@@ -3483,7 +3498,7 @@ end process packet_handling_to_phy_comb_proc;
 usbreg_frame_number_toggle <= frame_number_toggle;
 
 -- packets and signals that need to be registered
-packet_reg_clk_proc : process (pie_clk,reset_n)
+packet_reg_clk_proc : process (pie_clk)
 variable v_offset_in_bits : natural range 0 to USB_DATAWIDTH-8;
 variable DevAddrEnabled   : boolean;
 variable var_address1     : std_logic_vector(6 downto 0);
@@ -3492,6 +3507,7 @@ variable var_epinfo_setup : std_logic;
 variable var_nb_physep    : std_logic_vector(4 downto 0);
 begin
 
+   if pie_clk'event and pie_clk='1' then
    if reset_n = '0' then
       rxactive_r <= '0';
       pid_r <= (others => '0');
@@ -3544,7 +3560,7 @@ begin
       pie_dev_selected_int <= 0;
       usb_token_length <= (others => '0');
 
-   elsif pie_clk'event and pie_clk='1' then
+   else
 
       if sop_start = '1' then
          sop_det_r <= '1';
@@ -3765,6 +3781,7 @@ begin
       end if;
 
    end if;
+   end if;
 end process packet_reg_clk_proc;
 
 pie_error   <= pie_error_r;
@@ -3925,17 +3942,18 @@ pie_rxdatavalid           <= rxdata_valid_r;
 pie_txdata_fetched        <= txdata_fetched;
 pie_rxdata                <= data_fifo_rx_r;
 
-counter_packet_clk_proc : process (pie_clk, reset_n)
+counter_packet_clk_proc : process (pie_clk)
 variable var_epinfo_nbytes : unsigned(11 downto 0);
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
 
    data_byte_cnt <= (others => '0');
    iso_transact_cnt_down  <= (others => '0');
    iso_mdata_cnt_up <= (others => '0');
 
-elsif pie_clk'event and pie_clk ='1'then
+else
 
    if data_byte_cnt_clear = '1' then
       data_byte_cnt <= (others => '0');
@@ -3978,6 +3996,7 @@ elsif pie_clk'event and pie_clk ='1'then
      iso_mdata_cnt_up  <= iso_mdata_cnt_up  + 1;
    end if;
 
+end if;
 end if;
 end process counter_packet_clk_proc;
 
@@ -4186,17 +4205,18 @@ end process counter_packet_clk_proc;
 -- Line Sate Debouncing (= LineSate if Line State has beed unchanged for more than 4 Low Speed bit times)
 -- LineState is debounced for > 2.5 us: 2.9us (60 MHz + 10 %) < debouncing time < 3.56 us (60 MHz - 10 %)
 --
-linestate_debouncing_proc: process (pie_clk, reset_n)
+linestate_debouncing_proc: process (pie_clk)
 
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
 
    ls_dbc <= LINESTATE_INCST;
    linestate_r <= LINESTATE_INCST;
    linestate_dbc_cnt <= 0;
 
-elsif pie_clk'event and pie_clk ='1'then
+else
 
    linestate_r <= linestate;
 
@@ -4211,6 +4231,7 @@ elsif pie_clk'event and pie_clk ='1'then
    end if;
 
 end if;
+end if;
 
 end process linestate_debouncing_proc;
 
@@ -4220,16 +4241,17 @@ end process linestate_debouncing_proc;
 -- 2 CLK cycles for FS/HS Bus speed for 8-bit interface  (UTMI_16_BIT_INTERFACE is false)
 
 
-linestate_filter_clk_proc: process (pie_clk, reset_n)
+linestate_filter_clk_proc: process (pie_clk)
 
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
    ls_filt <= LINESTATE_SE0;
    se0_filt_cnt       <= 0;
    se1_filt_cnt       <= 0;
 
-elsif pie_clk'event and pie_clk ='1'then
+else
 
    if linestate /= LINESTATE_SE0 and linestate /= LINESTATE_SE1 then
       ls_filt <= linestate;
@@ -4248,16 +4270,18 @@ elsif pie_clk'event and pie_clk ='1'then
    end if;
 
 end if;
+end if;
 
 end process linestate_filter_clk_proc;
 
 
 
 
-timer_bus_event_clk_proc : process (pie_clk, reset_n)
+timer_bus_event_clk_proc : process (pie_clk)
 
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
 
    timer_bus_event <= 0;
@@ -4266,7 +4290,7 @@ if reset_n = '0' then
    isotoggle_r <= '0';
    timer_sof     <= 0;
 
-elsif pie_clk'event and pie_clk ='1'then
+else
 
    timer_bus_event_timeout_r <= '0';
 
@@ -4318,6 +4342,7 @@ elsif pie_clk'event and pie_clk ='1'then
    end if;
 
 end if;
+end if;
 
 end process timer_bus_event_clk_proc;
 
@@ -4346,20 +4371,22 @@ end process timer_bus_event_comb_proc;
 
 
 
-timer_packet_handling_clk_proc: process (pie_clk, reset_n)
+timer_packet_handling_clk_proc: process (pie_clk)
 
 begin
 
+if pie_clk'event and pie_clk ='1'then
 if reset_n = '0' then
 
    timer_packet_handling_r <= 0;
 
-elsif pie_clk'event and pie_clk ='1'then
+else
    if reload_timer_packet_handling_nxt = '1' then
       timer_packet_handling_r <= timer_packet_handling_nxt;
    elsif timer_packet_handling_r/= 0 then
       timer_packet_handling_r <= timer_packet_handling_r -1;
    end if;
+end if;
 end if;
 
 end process timer_packet_handling_clk_proc;
@@ -4910,18 +4937,20 @@ else
 end if;
 end process ulpi_oper_fsm_comb_proc;
 
-ulpi_oper_fsm_clk_proc : process (pie_clk, reset_n)
+ulpi_oper_fsm_clk_proc : process (pie_clk)
 
 begin
+   if pie_clk'event and pie_clk='1' then
    if reset_n = '0' then
       ulpi_oper_state_r <= ULPI_OPER_RESET_PWR_INIT;
       ulpi_wakeup_sync <= '0';
-   elsif pie_clk'event and pie_clk='1' then
+   else
       ulpi_wakeup_sync <= '0';
       if ulpi_pwrctrl_wakeup = '1' and ulpi_dir_r = '1' then
         ulpi_wakeup_sync <= '1';
       end if;
       ulpi_oper_state_r <= ulpi_oper_state_nxt;
+   end if;
    end if;
 end process ulpi_oper_fsm_clk_proc;
 
@@ -4993,8 +5022,9 @@ begin
 
 end process ulpi_oper_decod_nxt_comb_proc;
 
-ulpi_reg_clk_proc : process(pie_clk,reset_n)
+ulpi_reg_clk_proc : process(pie_clk)
 begin
+   if pie_clk'event and pie_clk='1' then
    if reset_n = '0' then
       ulpi_rxactive_r <= '0';
       ulpi_rxerror_r <= '0';
@@ -5017,7 +5047,7 @@ begin
       ulpi_async_mode_r <= '0';
       ulpi_arb_reg_pending_r <= '0';
       ulpi_xreg_rdata_r <= (others => '0');
-   elsif pie_clk'event and pie_clk='1' then
+   else
       ulpi_pwrst_r <= '1';
       ulpi_pwrst_r_s <= ulpi_pwrst_r;
       -- end of power-on-reset information needs to be registered until ulpi_dir_int is de-asserted by the PHY
@@ -5114,6 +5144,7 @@ begin
       if set_ulpi_reg_rdata_vld = '1' and ulpi_ext_reg = '1' then
          ulpi_xreg_rdata_r <= ulpi_rxdata_r; -- read data needs to be hold until next phy_start pulse. ulpi_rxdata_r can have changed in the meantime
       end if;
+   end if;
    end if;
 end process ulpi_reg_clk_proc;
 

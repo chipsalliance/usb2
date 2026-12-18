@@ -123,14 +123,15 @@ ahb_control    <= ads_hsel       and ads_hready_in and ads_htrans(1);
 ahb_write_req  <= ahb_control    and ads_hwrite;
 ahb_read_req   <= ahb_control    and not(ads_hwrite);
 
-proc_ahb_main : process(ads_hclk, ads_hresetn)
+proc_ahb_main : process(ads_hclk)
 begin
+   if ads_hclk'event and ads_hclk = '1' then 
    if (ads_hresetn = '0') then
      write_on	  <= '0';
      missed_read  <= '0';
      stored_addr  <= (others => '0');
      stored_size  <= (others => '0');
-   elsif ads_hclk'event and ads_hclk = '1' then 
+   else
      -- if we want to read but stalling or ahb stalling and we have pending missed read
      if ((ahb_stall = '1' or  write_followed_by_read = '1') and ahb_read_req = '1') or 
         (ahb_stall  = '1' and missed_read = '1')                                    then
@@ -153,6 +154,7 @@ begin
        stored_size <= ads_hsize(1 downto 0); 
      end if;  
    end if;    
+   end if;
 end process proc_ahb_main;
 
 use_stored <= write_on or missed_read;
@@ -326,12 +328,13 @@ usb_q            <= ads_mem_q;
 ahb_stall        <= usb_cs;				  
 
 
-proc_read_data_available : process(ads_hclk, ads_hresetn) 
+proc_read_data_available : process(ads_hclk) 
 begin
+   if ads_hclk'event and ads_hclk = '1' then
    if (ads_hresetn = '0') then
      read_data_available <= '0';
      ads_mem_cs_int_d    <= '0';
-   elsif ads_hclk'event and ads_hclk = '1' then
+   else
      ads_mem_cs_int_d    <= ads_mem_cs_int;
      if ads_dma_req   = '1' and 
         ads_dma_write = '0' and 
@@ -340,6 +343,7 @@ begin
      else
        read_data_available <= '0';
      end if;
+   end if;
    end if;
 end process proc_read_data_available;
 

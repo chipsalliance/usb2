@@ -324,8 +324,9 @@ begin
       port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => phy_endtoggle, q_o(0) => sync_phy_endtoggle_ss);
   end generate;
 
-  proc_sync_usb : process (FsClk, Reset_N)
+  proc_sync_usb : process (FsClk)
   begin
+    if FsClk'event and FsClk = '1' then
     if Reset_N = '0' then
 
       sieint_txdatafetched_toggle <= '0';
@@ -342,7 +343,7 @@ begin
       pie_lowpower_n_s     <= '1';
 
 
-    elsif FsClk'event and FsClk = '1' then
+    else
       if sieint_txdatafetched = '1' then
         sieint_txdatafetched_toggle <= not(sieint_txdatafetched_toggle);
       end if;
@@ -361,6 +362,7 @@ begin
       TM_Suspend_s         <= TM_Suspend;
       pie_lowpower_n_s     <= pie_lowpower_n;
 
+    end if;
     end if;
   end process proc_sync_usb;
 
@@ -418,8 +420,9 @@ begin
     generic map (Width => 1)
     port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => usbreg_frame_number_toggle, q_o(0) => usbreg_frame_number_toggle_ss);
 
-  proc_sync_ahb : process (hclk, hrstn)
+  proc_sync_ahb : process (hclk)
   begin
+    if hclk'event and hclk = '1' then
     if hrstn = '0' then
       sync_sieint_txdatafetched_sss <= '0';
 
@@ -444,7 +447,7 @@ begin
       usbreg_frame_number_toggle_sss <= '0';
       sync_usbreg_frame_number       <= (others => '0');
 
-    elsif hclk'event and hclk = '1' then
+    else
 
       if sync_pie_lowpower_n_ss = '1' then
       -- vbus comparator signals are not available while phy is put into suspend. These signals need to be masked
@@ -477,6 +480,7 @@ begin
         sync_usbreg_frame_number <= usbreg_frame_number;
       end if;
 
+    end if;
     end if;
   end process proc_sync_ahb;
 
@@ -582,7 +586,9 @@ begin
   dischrg_vbus             <= usbreg_dischrg_vbus; -- no needed resynchronization as almost static signal.
 
   sync_sieint_error     <= sync_sieint_error_ss;
-  sync_sieint_errortype <= sieint_errortype;
+  -- hrstn stays low until the PIE has been reset; mask the unregistered
+  -- PIE passthroughs to their PIE reset values until then.
+  sync_sieint_errortype <= sieint_errortype when hrstn = '1' else (others => '0');
 
   sync_set_frameint     <= '1' when sync_isotoggle_ss  /=
                                     sync_isotoggle_sss else
@@ -596,7 +602,7 @@ begin
 
   phy_addr              <= usbreg_phy_addr;
   phy_wdata             <= usbreg_phy_wdata;
-  sync_phy_rdata        <= phy_rdata;
+  sync_phy_rdata        <= phy_rdata when hrstn = '1' else (others => '0');
   phy_write             <= usbreg_phy_write;
   phy_start             <= '1' when (C_ULPI_SUPPORT or C_UTMI_SUPPORT) and
                                     (sync_phy_start_ss  = '1')         and
@@ -618,7 +624,7 @@ begin
   sync_usbreg_lpm_hird_sw <= usbreg_lpm_hird_sw;
   sync_usbreg_lpm_nyet    <= usbreg_lpm_nyet; 
 
-  sync_pie_speed          <= pie_speed;
-  sync_sieint_lpm_hird_hw <= sieint_lpm_hird_hw;
+  sync_pie_speed          <= pie_speed when hrstn = '1' else "01"; -- FULL_SPEED
+  sync_sieint_lpm_hird_hw <= sieint_lpm_hird_hw when hrstn = '1' else (others => '0');
 
 end RTL;

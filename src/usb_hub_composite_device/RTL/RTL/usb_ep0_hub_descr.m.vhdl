@@ -478,13 +478,14 @@ begin
     end if;
   end process PROC_REG_READ;
 
-  PROC_REG_WRITE : process(sys_rst_n, sys_clk)
+  PROC_REG_WRITE : process(sys_clk)
   begin
+    if sys_clk'event and sys_clk = '1' then
     if sys_rst_n = '0' then
       ep0_mem                <= C_EP0_ROM;
       usb_self_powered_s     <= '0';
       usb_self_powered_lock  <= '0';
-    elsif sys_clk'event and sys_clk = '1' then
+    else
       usb_self_powered_s <= usb_self_powered;  
       if (usb_self_powered_edge = '1') then --Any edge detection on usb_self_powered_pin will change the state.
         usb_self_powered_lock <= usb_self_powered;
@@ -524,6 +525,7 @@ begin
       elsif C_UTMI_SUPPORT and not(C_ULPI_SUPPORT) then --Prevent that FW can select ULPI clock if ULPI is not supported.
         ep0_mem(C_HUB_PHY)(31) <= '0';	  
       end if;
+    end if;
     end if;
   end process PROC_REG_WRITE;
 

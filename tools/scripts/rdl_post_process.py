@@ -63,7 +63,7 @@ def scrub_line_by_line(fname):
             mod_lines+=line
             mod_cnt+=1
         elif (is_endmodule is not None):
-            reset_match = re.search(r'\bnegedge\s+([\w.]+)', mod_lines)
+            reset_match = re.search(r'\bif\s*\(\s*~\s*(hwif_in\.\w+)\s*\)', mod_lines)
             if reset_match is not None:
                 reset_expr = "!" + reset_match.group(1)
             else:

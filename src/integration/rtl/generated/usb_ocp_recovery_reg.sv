@@ -602,7 +602,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_IDENTIFICATION.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_IDENTIFICATION.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_IDENTIFICATION.value <= 1'h0;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_IDENTIFICATION.load_next) begin
@@ -623,7 +623,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_FORCED_RECOVERY.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_FORCED_RECOVERY.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_FORCED_RECOVERY.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_FORCED_RECOVERY.load_next) begin
@@ -644,7 +644,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_MGMT_RESET.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_MGMT_RESET.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_MGMT_RESET.value <= 1'h0;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_MGMT_RESET.load_next) begin
@@ -665,7 +665,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_DEVICE_RESET.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_DEVICE_RESET.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_DEVICE_RESET.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_DEVICE_RESET.load_next) begin
@@ -686,7 +686,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_DEVICE_STATUS.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_DEVICE_STATUS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_DEVICE_STATUS.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_DEVICE_STATUS.load_next) begin
@@ -707,7 +707,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_RECOVERY_MEM_ACCESS.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_RECOVERY_MEM_ACCESS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_RECOVERY_MEM_ACCESS.value <= 1'h0;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_RECOVERY_MEM_ACCESS.load_next) begin
@@ -728,7 +728,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_LOCAL_C_IMAGE.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_LOCAL_C_IMAGE.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_LOCAL_C_IMAGE.value <= 1'h0;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_LOCAL_C_IMAGE.load_next) begin
@@ -749,7 +749,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_PUSH_C_IMAGE.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_PUSH_C_IMAGE.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_PUSH_C_IMAGE.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_PUSH_C_IMAGE.load_next) begin
@@ -770,7 +770,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_INTERFACE_ISOLATION.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_INTERFACE_ISOLATION.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_INTERFACE_ISOLATION.value <= 1'h0;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_INTERFACE_ISOLATION.load_next) begin
@@ -791,7 +791,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_HARDWARE_STATUS.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_HARDWARE_STATUS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_HARDWARE_STATUS.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_HARDWARE_STATUS.load_next) begin
@@ -812,7 +812,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_VENDOR_COMMAND.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_VENDOR_COMMAND.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_VENDOR_COMMAND.value <= 1'h0;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_VENDOR_COMMAND.load_next) begin
@@ -833,7 +833,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_FLASHLESS_BOOT.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_FLASHLESS_BOOT.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_FLASHLESS_BOOT.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_FLASHLESS_BOOT.load_next) begin
@@ -854,7 +854,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_2.AGENT_CAPS_FIFO_CMS_SUPPORT.next = next_c;
         field_combo.PROT_CAP_2.AGENT_CAPS_FIFO_CMS_SUPPORT.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_2.AGENT_CAPS_FIFO_CMS_SUPPORT.value <= 1'h1;
         end else if(field_combo.PROT_CAP_2.AGENT_CAPS_FIFO_CMS_SUPPORT.load_next) begin
@@ -876,7 +876,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_3.NUM_OF_CMS_REGIONS.next = next_c;
         field_combo.PROT_CAP_3.NUM_OF_CMS_REGIONS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_3.NUM_OF_CMS_REGIONS.value <= 8'h1;
         end else if(field_combo.PROT_CAP_3.NUM_OF_CMS_REGIONS.load_next) begin
@@ -897,7 +897,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_3.MAX_RESP_TIME.next = next_c;
         field_combo.PROT_CAP_3.MAX_RESP_TIME.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_3.MAX_RESP_TIME.value <= 8'h0;
         end else if(field_combo.PROT_CAP_3.MAX_RESP_TIME.load_next) begin
@@ -918,7 +918,7 @@ module usb_ocp_recovery_reg (
         field_combo.PROT_CAP_3.HEARTBEAT_PERIOD.next = next_c;
         field_combo.PROT_CAP_3.HEARTBEAT_PERIOD.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.PROT_CAP_3.HEARTBEAT_PERIOD.value <= 8'h0;
         end else if(field_combo.PROT_CAP_3.HEARTBEAT_PERIOD.load_next) begin
@@ -940,7 +940,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_0.DESC_TYPE.next = next_c;
         field_combo.DEVICE_ID_0.DESC_TYPE.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_0.DESC_TYPE.value <= 8'h0;
         end else if(field_combo.DEVICE_ID_0.DESC_TYPE.load_next) begin
@@ -961,7 +961,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_0.VENDOR_SPECIFIC_STR_LENGTH.next = next_c;
         field_combo.DEVICE_ID_0.VENDOR_SPECIFIC_STR_LENGTH.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_0.VENDOR_SPECIFIC_STR_LENGTH.value <= 8'h0;
         end else if(field_combo.DEVICE_ID_0.VENDOR_SPECIFIC_STR_LENGTH.load_next) begin
@@ -982,7 +982,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_0.DATA_3_2.next = next_c;
         field_combo.DEVICE_ID_0.DATA_3_2.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_0.DATA_3_2.value <= 16'h0;
         end else if(field_combo.DEVICE_ID_0.DATA_3_2.load_next) begin
@@ -1003,7 +1003,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_1.DATA_7_4.next = next_c;
         field_combo.DEVICE_ID_1.DATA_7_4.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_1.DATA_7_4.value <= 32'h0;
         end else if(field_combo.DEVICE_ID_1.DATA_7_4.load_next) begin
@@ -1024,7 +1024,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_2.DATA_11_8.next = next_c;
         field_combo.DEVICE_ID_2.DATA_11_8.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_2.DATA_11_8.value <= 32'h0;
         end else if(field_combo.DEVICE_ID_2.DATA_11_8.load_next) begin
@@ -1045,7 +1045,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_3.DATA_15_12.next = next_c;
         field_combo.DEVICE_ID_3.DATA_15_12.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_3.DATA_15_12.value <= 32'h0;
         end else if(field_combo.DEVICE_ID_3.DATA_15_12.load_next) begin
@@ -1066,7 +1066,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_4.DATA_19_16.next = next_c;
         field_combo.DEVICE_ID_4.DATA_19_16.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_4.DATA_19_16.value <= 32'h0;
         end else if(field_combo.DEVICE_ID_4.DATA_19_16.load_next) begin
@@ -1087,7 +1087,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_ID_5.DATA_23_20.next = next_c;
         field_combo.DEVICE_ID_5.DATA_23_20.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_ID_5.DATA_23_20.value <= 32'h0;
         end else if(field_combo.DEVICE_ID_5.DATA_23_20.load_next) begin
@@ -1108,7 +1108,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_STATUS_0.DEV_STATUS.next = next_c;
         field_combo.DEVICE_STATUS_0.DEV_STATUS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_STATUS_0.DEV_STATUS.value <= 8'h1;
         end else if(field_combo.DEVICE_STATUS_0.DEV_STATUS.load_next) begin
@@ -1129,7 +1129,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_STATUS_0.REC_REASON_CODE.next = next_c;
         field_combo.DEVICE_STATUS_0.REC_REASON_CODE.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_STATUS_0.REC_REASON_CODE.value <= 16'h0;
         end else if(field_combo.DEVICE_STATUS_0.REC_REASON_CODE.load_next) begin
@@ -1150,7 +1150,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_STATUS_1.HEARTBEAT.next = next_c;
         field_combo.DEVICE_STATUS_1.HEARTBEAT.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_STATUS_1.HEARTBEAT.value <= 16'h0;
         end else if(field_combo.DEVICE_STATUS_1.HEARTBEAT.load_next) begin
@@ -1174,7 +1174,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_RESET.RESET_CTRL.next = next_c;
         field_combo.DEVICE_RESET.RESET_CTRL.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_RESET.RESET_CTRL.value <= 8'h0;
         end else if(field_combo.DEVICE_RESET.RESET_CTRL.load_next) begin
@@ -1198,7 +1198,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_RESET.FORCED_RECOVERY.next = next_c;
         field_combo.DEVICE_RESET.FORCED_RECOVERY.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_RESET.FORCED_RECOVERY.value <= 8'h0;
         end else if(field_combo.DEVICE_RESET.FORCED_RECOVERY.load_next) begin
@@ -1222,7 +1222,7 @@ module usb_ocp_recovery_reg (
         field_combo.DEVICE_RESET.IF_CTRL.next = next_c;
         field_combo.DEVICE_RESET.IF_CTRL.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.DEVICE_RESET.IF_CTRL.value <= 8'h0;
         end else if(field_combo.DEVICE_RESET.IF_CTRL.load_next) begin
@@ -1246,7 +1246,7 @@ module usb_ocp_recovery_reg (
         field_combo.RECOVERY_CTRL.CMS.next = next_c;
         field_combo.RECOVERY_CTRL.CMS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.RECOVERY_CTRL.CMS.value <= 8'h0;
         end else if(field_combo.RECOVERY_CTRL.CMS.load_next) begin
@@ -1270,7 +1270,7 @@ module usb_ocp_recovery_reg (
         field_combo.RECOVERY_CTRL.REC_IMG_SEL.next = next_c;
         field_combo.RECOVERY_CTRL.REC_IMG_SEL.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.RECOVERY_CTRL.REC_IMG_SEL.value <= 8'h0;
         end else if(field_combo.RECOVERY_CTRL.REC_IMG_SEL.load_next) begin
@@ -1294,7 +1294,7 @@ module usb_ocp_recovery_reg (
         field_combo.RECOVERY_CTRL.ACTIVATE_REC_IMG.next = next_c;
         field_combo.RECOVERY_CTRL.ACTIVATE_REC_IMG.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.RECOVERY_CTRL.ACTIVATE_REC_IMG.value <= 8'h0;
         end else if(field_combo.RECOVERY_CTRL.ACTIVATE_REC_IMG.load_next) begin
@@ -1316,7 +1316,7 @@ module usb_ocp_recovery_reg (
         field_combo.RECOVERY_STATUS.DEV_REC_STATUS.next = next_c;
         field_combo.RECOVERY_STATUS.DEV_REC_STATUS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.RECOVERY_STATUS.DEV_REC_STATUS.value <= 4'h0;
         end else if(field_combo.RECOVERY_STATUS.DEV_REC_STATUS.load_next) begin
@@ -1337,7 +1337,7 @@ module usb_ocp_recovery_reg (
         field_combo.RECOVERY_STATUS.REC_IMG_INDEX.next = next_c;
         field_combo.RECOVERY_STATUS.REC_IMG_INDEX.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.RECOVERY_STATUS.REC_IMG_INDEX.value <= 4'h0;
         end else if(field_combo.RECOVERY_STATUS.REC_IMG_INDEX.load_next) begin
@@ -1358,7 +1358,7 @@ module usb_ocp_recovery_reg (
         field_combo.RECOVERY_STATUS.VENDOR_SPECIFIC_STATUS.next = next_c;
         field_combo.RECOVERY_STATUS.VENDOR_SPECIFIC_STATUS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.RECOVERY_STATUS.VENDOR_SPECIFIC_STATUS.value <= 8'h0;
         end else if(field_combo.RECOVERY_STATUS.VENDOR_SPECIFIC_STATUS.load_next) begin
@@ -1379,7 +1379,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.TEMP_CRITICAL.next = next_c;
         field_combo.HW_STATUS.TEMP_CRITICAL.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.TEMP_CRITICAL.value <= 1'h0;
         end else if(field_combo.HW_STATUS.TEMP_CRITICAL.load_next) begin
@@ -1400,7 +1400,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.SOFT_ERR.next = next_c;
         field_combo.HW_STATUS.SOFT_ERR.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.SOFT_ERR.value <= 1'h0;
         end else if(field_combo.HW_STATUS.SOFT_ERR.load_next) begin
@@ -1421,7 +1421,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.FATAL_ERR.next = next_c;
         field_combo.HW_STATUS.FATAL_ERR.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.FATAL_ERR.value <= 1'h0;
         end else if(field_combo.HW_STATUS.FATAL_ERR.load_next) begin
@@ -1442,7 +1442,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.RESERVED_7_3.next = next_c;
         field_combo.HW_STATUS.RESERVED_7_3.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.RESERVED_7_3.value <= 5'h0;
         end else if(field_combo.HW_STATUS.RESERVED_7_3.load_next) begin
@@ -1463,7 +1463,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.VENDOR_HW_STATUS.next = next_c;
         field_combo.HW_STATUS.VENDOR_HW_STATUS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.VENDOR_HW_STATUS.value <= 8'h0;
         end else if(field_combo.HW_STATUS.VENDOR_HW_STATUS.load_next) begin
@@ -1484,7 +1484,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.CTEMP.next = next_c;
         field_combo.HW_STATUS.CTEMP.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.CTEMP.value <= 8'h0;
         end else if(field_combo.HW_STATUS.CTEMP.load_next) begin
@@ -1505,7 +1505,7 @@ module usb_ocp_recovery_reg (
         field_combo.HW_STATUS.VENDOR_HW_STATUS_LEN.next = next_c;
         field_combo.HW_STATUS.VENDOR_HW_STATUS_LEN.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.HW_STATUS.VENDOR_HW_STATUS_LEN.value <= 8'h0;
         end else if(field_combo.HW_STATUS.VENDOR_HW_STATUS_LEN.load_next) begin
@@ -1529,7 +1529,7 @@ module usb_ocp_recovery_reg (
         field_combo.INDIRECT_FIFO_CTRL_0.CMS.next = next_c;
         field_combo.INDIRECT_FIFO_CTRL_0.CMS.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.INDIRECT_FIFO_CTRL_0.CMS.value <= 8'h0;
         end else if(field_combo.INDIRECT_FIFO_CTRL_0.CMS.load_next) begin
@@ -1553,7 +1553,7 @@ module usb_ocp_recovery_reg (
         field_combo.INDIRECT_FIFO_CTRL_0.RESET.next = next_c;
         field_combo.INDIRECT_FIFO_CTRL_0.RESET.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.INDIRECT_FIFO_CTRL_0.RESET.value <= 8'h0;
         end else if(field_combo.INDIRECT_FIFO_CTRL_0.RESET.load_next) begin
@@ -1576,7 +1576,7 @@ module usb_ocp_recovery_reg (
         field_combo.INDIRECT_FIFO_CTRL_1.IMAGE_SIZE.next = next_c;
         field_combo.INDIRECT_FIFO_CTRL_1.IMAGE_SIZE.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.INDIRECT_FIFO_CTRL_1.IMAGE_SIZE.value <= 32'h0;
         end else if(field_combo.INDIRECT_FIFO_CTRL_1.IMAGE_SIZE.load_next) begin
@@ -1606,7 +1606,7 @@ module usb_ocp_recovery_reg (
         field_combo.VENDOR.VENDOR_DATA.next = next_c;
         field_combo.VENDOR.VENDOR_DATA.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.VENDOR.VENDOR_DATA.value <= 8'h0;
         end else if(field_combo.VENDOR.VENDOR_DATA.load_next) begin
@@ -1627,7 +1627,7 @@ module usb_ocp_recovery_reg (
         field_combo.CALIPTRA_CTRL.OCP_PATH_DISABLE.next = next_c;
         field_combo.CALIPTRA_CTRL.OCP_PATH_DISABLE.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.CALIPTRA_CTRL.OCP_PATH_DISABLE.value <= 1'h0;
         end else if(field_combo.CALIPTRA_CTRL.OCP_PATH_DISABLE.load_next) begin
@@ -1651,7 +1651,7 @@ module usb_ocp_recovery_reg (
         field_combo.CALIPTRA_CTRL.OCP_CLAIM_ABORT.next = next_c;
         field_combo.CALIPTRA_CTRL.OCP_CLAIM_ABORT.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.CALIPTRA_CTRL.OCP_CLAIM_ABORT.value <= 1'h0;
         end else if(field_combo.CALIPTRA_CTRL.OCP_CLAIM_ABORT.load_next) begin
@@ -1676,7 +1676,7 @@ module usb_ocp_recovery_reg (
         field_combo.CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL.next = next_c;
         field_combo.CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL.value <= 1'h0;
         end else if(field_combo.CALIPTRA_CTRL.OCP_PROTOCOL_ERROR_GENERAL.load_next) begin
@@ -1701,7 +1701,7 @@ module usb_ocp_recovery_reg (
         field_combo.CALIPTRA_STATUS.REGION_RESET.next = next_c;
         field_combo.CALIPTRA_STATUS.REGION_RESET.load_next = load_next_c;
     end
-    always_ff @(posedge clk or negedge hwif_in.rst_ni) begin
+    always_ff @(posedge clk) begin
         if(~hwif_in.rst_ni) begin
             field_storage.CALIPTRA_STATUS.REGION_RESET.value <= 1'h0;
         end else if(field_combo.CALIPTRA_STATUS.REGION_RESET.load_next) begin

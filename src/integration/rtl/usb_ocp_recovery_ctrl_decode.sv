@@ -286,7 +286,7 @@ module usb_ocp_recovery_ctrl_decode #(
   //---------------------------------------------------------------------------
   // Sequential
   //---------------------------------------------------------------------------
-  always_ff @(posedge clk or negedge rst_ni) begin
+  always_ff @(posedge clk) begin
     if (!rst_ni) begin
       state_q  <= S_IDLE;
       cmd_q    <= '0;
@@ -314,7 +314,7 @@ module usb_ocp_recovery_ctrl_decode #(
     end
   end
 
-  always_ff @(posedge clk or negedge rst_ni) begin
+  always_ff @(posedge clk) begin
     if (!rst_ni) begin
       protocol_error_vld  <= 1'b0;
       protocol_error_code <= OCP_PROTOCOL_ERROR_NONE;

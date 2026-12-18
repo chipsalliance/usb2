@@ -48,12 +48,13 @@ begin
 -- -----------------------------------------------------------------------
    reg_wdata <= hwdata;
 
-   proc_ahb_write : process (hresetn, hclk)
+   proc_ahb_write : process (hclk)
    begin
+     if (hclk'event and hclk = '1') then
      if (hresetn = '0') then
        reg_waddr <= (others => '0');
        reg_write <= '0';
-     elsif (hclk'event and hclk = '1') then
+     else
        if hsel       = '1' and 
           hready_glb = '1' and 
           htrans1    = '1' and 
@@ -65,6 +66,7 @@ begin
        if hwrite = '1' then
          reg_waddr(AHB_SLAVE_ADDR_WIDTH-1 downto 0) <= haddr(AHB_SLAVE_ADDR_WIDTH+1 downto 2);
        end if;
+     end if;
      end if;
    end process proc_ahb_write;
   
@@ -79,13 +81,15 @@ begin
 --   The reg_raddr must be delayed by one clock cycle such that the data
 --   is available at the same time when it needs to put on the AHB bus.
 -- -----------------------------------------------------------------------
-   proc_ahb_read : process (hresetn, hclk)
+   proc_ahb_read : process (hclk)
    begin
+     if (hclk'event and hclk = '1') then
      if (hresetn = '0') then
        reg_raddr <= (others => '0');
-     elsif (hclk'event and hclk = '1') then
+     else
        reg_raddr(AHB_SLAVE_ADDR_WIDTH-1 downto 0) <= haddr(AHB_SLAVE_ADDR_WIDTH+1 downto 2);
      end if;  
+     end if;
    end process proc_ahb_read;
        
 -- -----------------------------------------------------------------------
