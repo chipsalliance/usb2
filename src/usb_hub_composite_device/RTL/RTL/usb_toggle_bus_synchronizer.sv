@@ -37,7 +37,7 @@ module usb_toggle_bus_synchronizer #(
   if (SRC_RISE_ONLY) begin : gen_src_rise
     logic src_valid_q;
 
-    always_ff @(posedge src_clk or negedge src_rst_n) begin
+    always_ff @(posedge src_clk) begin
       if (!src_rst_n) begin
         src_valid_q <= 1'b0;
       end else begin
@@ -50,7 +50,7 @@ module usb_toggle_bus_synchronizer #(
     assign src_launch_o = src_valid_i;
   end
 
-  always_ff @(posedge src_clk or negedge src_rst_n) begin
+  always_ff @(posedge src_clk) begin
     if (!src_rst_n) begin
       src_toggle <= 1'b0;
     end else if (src_launch_o) begin
@@ -69,7 +69,7 @@ module usb_toggle_bus_synchronizer #(
 
   assign beat_event = toggle_sync ^ toggle_seen;
 
-  always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+  always_ff @(posedge dst_clk) begin
     if (!dst_rst_n) begin
       toggle_seen <= 1'b0;
       valid_pulse_o <= 1'b0;

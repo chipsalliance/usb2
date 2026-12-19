@@ -121,167 +121,171 @@ signal dataphase_length   : std_logic_vector(15 downto 0);
 
 begin
 
-  PROC_SETUP_DECODE : process(clk,rst_n)
+  PROC_SETUP_DECODE : process(clk)
   variable var_setup_masked : std_logic_vector(15 downto 0);
   variable var_device : integer range 0 to 127;
   begin
-    if rst_n = '0' then
-      setup_decode_state <= IDLE;
-      device             <= 0;
-      setup_mem_req      <= '0';
-      setup_mem_addr     <= (others => '0');
-      setup_check        <= (others => '0');
-      setup_request      <= (others => '0');
-      setup_last         <= '0';
-      setup_data_buffer  <= (others => '0');
-      match_lsb          <= '0';
-      ep0_in_active_int  <= '0';
-      ep0_out_active_int <= '0';
-      ep0_setupdone_int  <= (others => '0');
-      setup_bytes        <= (others => (others => '0'));
-      dataphase_length   <= (others => '0');
+    if rising_edge(clk) then
 
-      var_setup_masked   := (others => '0');
-      var_device         := 0;
+      if rst_n = '0' then
 
-    elsif rising_edge(clk) then
+        setup_decode_state <= IDLE;
+        device             <= 0;
+        setup_mem_req      <= '0';
+        setup_mem_addr     <= (others => '0');
+        setup_check        <= (others => '0');
+        setup_request      <= (others => '0');
+        setup_last         <= '0';
+        setup_data_buffer  <= (others => '0');
+        match_lsb          <= '0';
+        ep0_in_active_int  <= '0';
+        ep0_out_active_int <= '0';
+        ep0_setupdone_int  <= (others => '0');
+        setup_bytes        <= (others => (others => '0'));
+        dataphase_length   <= (others => '0');
 
-      ep0_setupdone_int  <= (others => '0');
+        var_setup_masked   := (others => '0');
+        var_device         := 0;
+
+      else
+
+        ep0_setupdone_int  <= (others => '0');
       
-      if setup_mem_gnt = '1' then
-        setup_mem_req <= '0';
-      end if;
+        if setup_mem_gnt = '1' then
+          setup_mem_req <= '0';
+        end if;
       
-      case setup_decode_state is
-        when IDLE                =>
-          ep0_in_active_int  <= '0';
-          ep0_out_active_int <= '0';
-          if usbreg_setup_to_decode(device) = '1' then
-            setup_decode_state <= READ_DEV_LINK;
-            setup_mem_req      <= '1';
-            setup_mem_addr     <= unsigned(C_DEV_LINK_START) - to_unsigned(C_NBDEV-1,12) + to_unsigned(device,12);
-          else
-            if device = C_NBDEV-1 then
-              device <= 0;
+        case setup_decode_state is
+          when IDLE                =>
+            ep0_in_active_int  <= '0';
+            ep0_out_active_int <= '0';
+            if usbreg_setup_to_decode(device) = '1' then
+              setup_decode_state <= READ_DEV_LINK;
+              setup_mem_req      <= '1';
+              setup_mem_addr     <= unsigned(C_DEV_LINK_START) - to_unsigned(C_NBDEV-1,12) + to_unsigned(device,12);
             else
-              device <= device + 1;
-            end if;
-          end if;
-          
-        when READ_DEV_LINK       =>
-          if ep0_mem_gnt = '1' then
-            setup_decode_state <= READ_SETUP_LSB;
-            setup_mem_req      <= '1';
-            setup_mem_addr     <= unsigned(ep0_mem_rdata_int(11 downto 0));
-          end if;
-          
-        when READ_SETUP_LSB      =>
-          if ep0_mem_gnt = '1' then
-            setup_check <= ep0_mem_rdata_int(31 downto 16);
-            if ep0_mem_rdata_int(15 downto 0) = setup_bytes(device)(15 downto 0) then
-              match_lsb <= '1';
-            else
-              match_lsb <= '0';
-            end if;
-            setup_decode_state <= READ_SETUP_MASK_LSB;
-            setup_mem_req      <= '1';
-            setup_mem_addr     <= setup_mem_addr + X"001";
-          end if;
-          
-        when READ_SETUP_MASK_LSB =>
-          if ep0_mem_gnt = '1' then
-            var_setup_masked := ep0_mem_rdata_int(31 downto 16) and setup_bytes(device)(31 downto 16);
-            setup_request     <= ep0_mem_rdata_int(6 downto 0);
-            setup_last        <= ep0_mem_rdata_int(7);
-            if ep0_mem_rdata_int(15 downto 14) = "00" then
-              setup_data_buffer <= std_logic_vector(to_unsigned(device,8));
-            else
-              setup_data_buffer <= ep0_mem_rdata_int(15 downto 8);
-            end if;
-            if (match_lsb = '1') and 
-               (var_setup_masked = setup_check) then
-              setup_decode_state    <= READ_SETUP_MSB;
-              setup_mem_req         <= '1';
-              setup_mem_addr        <= setup_mem_addr + X"001";
-            elsif ep0_mem_rdata_int(7) = '1' then -- LAST bit is set
-              setup_decode_state        <= SETUP_DONE;
-              ep0_setupdone_int(device) <= '1';
-              setup_request             <= (others => '0'); -- Clear setup_request such that nothing else is triggered
-            else
-              setup_decode_state    <= READ_SETUP_LSB;
-              setup_mem_req         <= '1';
-              setup_mem_addr        <= setup_mem_addr + X"003";
-            end if;
-          end if;
-          
-        when READ_SETUP_MSB      =>
-          if ep0_mem_gnt = '1' then
-            setup_check        <= ep0_mem_rdata_int(15 downto 0);
-            dataphase_length   <= ep0_mem_rdata_int(31 downto 16);
-            setup_decode_state <= READ_SETUP_MASK_MSB;
-            setup_mem_req      <= '1';
-            setup_mem_addr     <= setup_mem_addr + X"001";
-          end if;
-          
-        when READ_SETUP_MASK_MSB =>
-          if ep0_mem_gnt = '1' then
-            var_setup_masked := ep0_mem_rdata_int(15 downto 0) and setup_bytes(device)(47 downto 32);
-            if (match_lsb = '1') and 
-               (var_setup_masked = setup_check) then
-              setup_decode_state        <= SETUP_DONE;
-              ep0_setupdone_int(device) <= '1';
-              ep0_in_active_int         <= '1';
-              -- Enable OUT buffer when transfer is from device to host or when NBytes is greater than zero.
-              if (setup_bytes(device)(7) = '1') or ((setup_bytes(device)(63 downto 48) /= X"0000") and (dataphase_length /= X"0000")) then
-                ep0_out_active_int      <= '1';
+              if device = C_NBDEV-1 then
+                device <= 0;
+              else
+                device <= device + 1;
               end if;
-              if dataphase_length < setup_bytes(device)(63 downto 48) then
-                setup_bytes(device)(63 downto 48) <= dataphase_length;
-              end if;
-            elsif setup_last = '1' then -- LAST bit is set
-              setup_decode_state        <= SETUP_DONE;
-              ep0_setupdone_int(device) <= '1';
-              setup_request             <= (others => '0'); -- Clear setup_request such that nothing else is triggered
-                                                            -- Not setting the active bits for EP0 IN and OUT will return a STALL handshake
-            else
-              setup_decode_state    <= READ_SETUP_LSB;
-              setup_mem_req         <= '1';
-              setup_mem_addr        <= setup_mem_addr + X"001";
             end if;
-          end if;
+          
+          when READ_DEV_LINK       =>
+            if ep0_mem_gnt = '1' then
+              setup_decode_state <= READ_SETUP_LSB;
+              setup_mem_req      <= '1';
+              setup_mem_addr     <= unsigned(ep0_mem_rdata_int(11 downto 0));
+            end if;
+          
+          when READ_SETUP_LSB      =>
+            if ep0_mem_gnt = '1' then
+              setup_check <= ep0_mem_rdata_int(31 downto 16);
+              if ep0_mem_rdata_int(15 downto 0) = setup_bytes(device)(15 downto 0) then
+                match_lsb <= '1';
+              else
+                match_lsb <= '0';
+              end if;
+              setup_decode_state <= READ_SETUP_MASK_LSB;
+              setup_mem_req      <= '1';
+              setup_mem_addr     <= setup_mem_addr + X"001";
+            end if;
+          
+          when READ_SETUP_MASK_LSB =>
+            if ep0_mem_gnt = '1' then
+              var_setup_masked := ep0_mem_rdata_int(31 downto 16) and setup_bytes(device)(31 downto 16);
+              setup_request     <= ep0_mem_rdata_int(6 downto 0);
+              setup_last        <= ep0_mem_rdata_int(7);
+              if ep0_mem_rdata_int(15 downto 14) = "00" then
+                setup_data_buffer <= std_logic_vector(to_unsigned(device,8));
+              else
+                setup_data_buffer <= ep0_mem_rdata_int(15 downto 8);
+              end if;
+              if (match_lsb = '1') and 
+                 (var_setup_masked = setup_check) then
+                setup_decode_state    <= READ_SETUP_MSB;
+                setup_mem_req         <= '1';
+                setup_mem_addr        <= setup_mem_addr + X"001";
+              elsif ep0_mem_rdata_int(7) = '1' then -- LAST bit is set
+                setup_decode_state        <= SETUP_DONE;
+                ep0_setupdone_int(device) <= '1';
+                setup_request             <= (others => '0'); -- Clear setup_request such that nothing else is triggered
+              else
+                setup_decode_state    <= READ_SETUP_LSB;
+                setup_mem_req         <= '1';
+                setup_mem_addr        <= setup_mem_addr + X"003";
+              end if;
+            end if;
+          
+          when READ_SETUP_MSB      =>
+            if ep0_mem_gnt = '1' then
+              setup_check        <= ep0_mem_rdata_int(15 downto 0);
+              dataphase_length   <= ep0_mem_rdata_int(31 downto 16);
+              setup_decode_state <= READ_SETUP_MASK_MSB;
+              setup_mem_req      <= '1';
+              setup_mem_addr     <= setup_mem_addr + X"001";
+            end if;
+          
+          when READ_SETUP_MASK_MSB =>
+            if ep0_mem_gnt = '1' then
+              var_setup_masked := ep0_mem_rdata_int(15 downto 0) and setup_bytes(device)(47 downto 32);
+              if (match_lsb = '1') and 
+                 (var_setup_masked = setup_check) then
+                setup_decode_state        <= SETUP_DONE;
+                ep0_setupdone_int(device) <= '1';
+                ep0_in_active_int         <= '1';
+                -- Enable OUT buffer when transfer is from device to host or when NBytes is greater than zero.
+                if (setup_bytes(device)(7) = '1') or ((setup_bytes(device)(63 downto 48) /= X"0000") and (dataphase_length /= X"0000")) then
+                  ep0_out_active_int      <= '1';
+                end if;
+                if dataphase_length < setup_bytes(device)(63 downto 48) then
+                  setup_bytes(device)(63 downto 48) <= dataphase_length;
+                end if;
+              elsif setup_last = '1' then -- LAST bit is set
+                setup_decode_state        <= SETUP_DONE;
+                ep0_setupdone_int(device) <= '1';
+                setup_request             <= (others => '0'); -- Clear setup_request such that nothing else is triggered
+                                                              -- Not setting the active bits for EP0 IN and OUT will return a STALL handshake
+              else
+                setup_decode_state    <= READ_SETUP_LSB;
+                setup_mem_req         <= '1';
+                setup_mem_addr        <= setup_mem_addr + X"001";
+              end if;
+            end if;
         
-        when others              => --SETUP_DONE
-          setup_decode_state <= IDLE;
-          ep0_in_active_int  <= '0';
-          ep0_out_active_int <= '0';
-      end case;
+          when others              => --SETUP_DONE
+            setup_decode_state <= IDLE;
+            ep0_in_active_int  <= '0';
+            ep0_out_active_int <= '0';
+        end case;
 
-      --device index is extracted from the dma address (=> the buffer address offset of the ep config list)
-      var_device := to_integer(unsigned(upd_dma_addr(12 downto 6)));
-      if upd_dma_req = '1' and upd_dma_write = '1' and upd_dma_addr(14) = '1' then
-        if var_device < C_NBDEV then
-          if C_DATAWIDTH = 32 then   
-            if upd_dma_addr(2) = '0' then
-              setup_bytes(var_device)(31 downto  0) <= upd_dma_wdata(31 downto 0);
+        --device index is extracted from the dma address (=> the buffer address offset of the ep config list)
+        var_device := to_integer(unsigned(upd_dma_addr(12 downto 6)));
+        if upd_dma_req = '1' and upd_dma_write = '1' and upd_dma_addr(14) = '1' then
+          if var_device < C_NBDEV then
+            if C_DATAWIDTH = 32 then   
+              if upd_dma_addr(2) = '0' then
+                setup_bytes(var_device)(31 downto  0) <= upd_dma_wdata(31 downto 0);
+              else
+                setup_bytes(var_device)(63 downto 32) <= upd_dma_wdata(31 downto 0);
+              end if;
             else
-              setup_bytes(var_device)(63 downto 32) <= upd_dma_wdata(31 downto 0);
-            end if;
-          else
-            setup_bytes(var_device)(63 downto 0) <= upd_dma_wdata(63 downto 0);
-            if C_DATAWIDTH /= 64 then
-              assert false
-              report "Error : C_DATAWIDTH value not supported.";
+              setup_bytes(var_device)(63 downto 0) <= upd_dma_wdata(63 downto 0);
+              if C_DATAWIDTH /= 64 then
+                assert false
+                report "Error : C_DATAWIDTH value not supported.";
+              end if;
             end if;
           end if;
         end if;
+      
+        for i in 0 to C_NBDEV-1 loop
+          if ep0_setupdone_int(device) = '1' then
+            setup_bytes(device)(31 downto 0) <= setup_data;
+          end if;
+        end loop;
+      
       end if;
-      
-      for i in 0 to C_NBDEV-1 loop
-        if ep0_setupdone_int(device) = '1' then
-          setup_bytes(device)(31 downto 0) <= setup_data;
-        end if;
-      end loop;
-      
     end if;
   end process PROC_SETUP_DECODE;
 
@@ -394,29 +398,33 @@ begin
     end if;           
   end process PROC_STD_REQ_DECODE;
 
-  PROC_STD_REQ_CONFIG : process(clk,rst_n)
+  PROC_STD_REQ_CONFIG : process(clk)
   begin
-    if rst_n ='0' then
-      ep0_device_config_int   <= (others => '0');
-      ep0_remote_wake_enabled_int <= (others => '0');
-      usb_phy_test_mode <= (others => '0');
-    elsif rising_edge(clk) then
-      if ep0_new_config = '1' then
-        --Only single configuration is supported - must be configuration '1'. wValue contains configuration value
-        ep0_device_config_int(device) <= setup_bytes(device)(16); 
-      end if;
-      if set_remote_wake_enabled = '1' then
-        ep0_remote_wake_enabled_int(device) <= '1';
-      end if;
-      if clear_remote_wake_enabled = '1' then
-        ep0_remote_wake_enabled_int(device) <= '0';
-      end if;
-      if set_usb_phy_test_mode = '1' then
-        usb_phy_test_mode <= setup_bytes(device)(42 downto 40);
-      end if;
-      if sync_busreset = '1' or usbreg_dev_connect = '0' then
+    if rising_edge(clk) then
+
+      if rst_n ='0' then
+
         ep0_device_config_int   <= (others => '0');
         ep0_remote_wake_enabled_int <= (others => '0');
+        usb_phy_test_mode <= (others => '0');
+      else
+        if ep0_new_config = '1' then
+          --Only single configuration is supported - must be configuration '1'. wValue contains configuration value
+          ep0_device_config_int(device) <= setup_bytes(device)(16); 
+        end if;
+        if set_remote_wake_enabled = '1' then
+          ep0_remote_wake_enabled_int(device) <= '1';
+        end if;
+        if clear_remote_wake_enabled = '1' then
+          ep0_remote_wake_enabled_int(device) <= '0';
+        end if;
+        if set_usb_phy_test_mode = '1' then
+          usb_phy_test_mode <= setup_bytes(device)(42 downto 40);
+        end if;
+        if sync_busreset = '1' or usbreg_dev_connect = '0' then
+          ep0_device_config_int   <= (others => '0');
+          ep0_remote_wake_enabled_int <= (others => '0');
+        end if;
       end if;
     end if;
   end process PROC_STD_REQ_CONFIG;
@@ -468,22 +476,26 @@ begin
   ep0_mem_addr_int  <= '0' & upd_dma_addr(12 downto 2) when ep0_mem_access_state = USB_DATA else std_logic_vector(setup_mem_addr);
   ep0_mem_addr      <= ep0_mem_addr_int;
 
- PROC_EP0_MEM_ACCESS : process(clk,rst_n)
+ PROC_EP0_MEM_ACCESS : process(clk)
   begin
-    if rst_n = '0' then
-      ep0_mem_access_state <= USB_DATA;
-    elsif rising_edge(clk) then
-      if ep0_mem_gnt = '1' then
-        if ep0_mem_access_state = USB_DATA then
-          ep0_mem_access_state <= SETUP_DECODE;
-        elsif upd_dma_req = '1' then
-          ep0_mem_access_state <= USB_DATA;
-        end if;
+    if rising_edge(clk) then
+
+      if rst_n = '0' then
+
+        ep0_mem_access_state <= USB_DATA;
       else
-        if setup_mem_req = '0' then
-          ep0_mem_access_state <= USB_DATA;
-        elsif upd_dma_req = '0' then
-          ep0_mem_access_state <= SETUP_DECODE;
+        if ep0_mem_gnt = '1' then
+          if ep0_mem_access_state = USB_DATA then
+            ep0_mem_access_state <= SETUP_DECODE;
+          elsif upd_dma_req = '1' then
+            ep0_mem_access_state <= USB_DATA;
+          end if;
+        else
+          if setup_mem_req = '0' then
+            ep0_mem_access_state <= USB_DATA;
+          elsif upd_dma_req = '0' then
+            ep0_mem_access_state <= SETUP_DECODE;
+          end if;
         end if;
       end if;
     end if;   

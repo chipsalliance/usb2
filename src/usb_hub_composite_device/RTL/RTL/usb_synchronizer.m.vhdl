@@ -324,43 +324,47 @@ begin
       port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => phy_endtoggle, q_o(0) => sync_phy_endtoggle_ss);
   end generate;
 
-  proc_sync_usb : process (FsClk, Reset_N)
+  proc_sync_usb : process (FsClk)
   begin
-    if Reset_N = '0' then
+    if FsClk'event and FsClk = '1' then
 
-      sieint_txdatafetched_toggle <= '0';
-      endtransfer_payload_pie    <= (others => '0');
+      if Reset_N = '0' then
 
-      if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_start_sss   <= '0';
-      end if;
 
-      usbreg_phy_test_mode_toggle_sss <= '0';
+        sieint_txdatafetched_toggle <= '0';
+        endtransfer_payload_pie    <= (others => '0');
+
+        if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
+          sync_phy_start_sss   <= '0';
+        end if;
+
+        usbreg_phy_test_mode_toggle_sss <= '0';
       
-      LPM_TM_Suspend_s     <= false;
-      TM_Suspend_s         <= false;
-      pie_lowpower_n_s     <= '1';
+        LPM_TM_Suspend_s     <= false;
+        TM_Suspend_s         <= false;
+        pie_lowpower_n_s     <= '1';
 
 
-    elsif FsClk'event and FsClk = '1' then
-      if sieint_txdatafetched = '1' then
-        sieint_txdatafetched_toggle <= not(sieint_txdatafetched_toggle);
-      end if;
+      else
+        if sieint_txdatafetched = '1' then
+          sieint_txdatafetched_toggle <= not(sieint_txdatafetched_toggle);
+        end if;
 
-      if endtransfer_launch = '1' then
-        endtransfer_payload_pie <= sieint_success & sieint_sentNAK & sieint_rx_nbytes;
-      end if;
+        if endtransfer_launch = '1' then
+          endtransfer_payload_pie <= sieint_success & sieint_sentNAK & sieint_rx_nbytes;
+        end if;
 
-      if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_start_sss   <= sync_phy_start_ss;
-      end if;
+        if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
+          sync_phy_start_sss   <= sync_phy_start_ss;
+        end if;
 
-      usbreg_phy_test_mode_toggle_sss <= usbreg_phy_test_mode_toggle_ss;
+        usbreg_phy_test_mode_toggle_sss <= usbreg_phy_test_mode_toggle_ss;
       
-      LPM_TM_Suspend_s     <= LPM_TM_Suspend;
-      TM_Suspend_s         <= TM_Suspend;
-      pie_lowpower_n_s     <= pie_lowpower_n;
+        LPM_TM_Suspend_s     <= LPM_TM_Suspend;
+        TM_Suspend_s         <= TM_Suspend;
+        pie_lowpower_n_s     <= pie_lowpower_n;
 
+      end if;
     end if;
   end process proc_sync_usb;
 
@@ -418,65 +422,69 @@ begin
     generic map (Width => 1)
     port map (clk_i => hclk, rst_ni => hrstn, d_i(0) => usbreg_frame_number_toggle, q_o(0) => usbreg_frame_number_toggle_ss);
 
-  proc_sync_ahb : process (hclk, hrstn)
+  proc_sync_ahb : process (hclk)
   begin
-    if hrstn = '0' then
-      sync_sieint_txdatafetched_sss <= '0';
+    if hclk'event and hclk = '1' then
 
-      sync_sieint_setup_received_sss<= '0';
+      if hrstn = '0' then
 
-      sync_isotoggle_sss            <= '0';
+        sync_sieint_txdatafetched_sss <= '0';
 
-      sync_busreset_sss             <= '0';
+        sync_sieint_setup_received_sss<= '0';
 
-      sync_avalid_s          <= '0';
-      sync_avalid_ss         <= '0';
-      sync_sessend_s         <= '0';
-      sync_sessend_ss        <= '0';
+        sync_isotoggle_sss            <= '0';
 
-      if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_endtoggle_sss <= '0';
-      end if;
+        sync_busreset_sss             <= '0';
 
-      usbreg_phy_test_mode_s <= (others => '0');
-      usbreg_phy_test_mode_toggle <= '0';
+        sync_avalid_s          <= '0';
+        sync_avalid_ss         <= '0';
+        sync_sessend_s         <= '0';
+        sync_sessend_ss        <= '0';
+
+        if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
+          sync_phy_endtoggle_sss <= '0';
+        end if;
+
+        usbreg_phy_test_mode_s <= (others => '0');
+        usbreg_phy_test_mode_toggle <= '0';
       
-      usbreg_frame_number_toggle_sss <= '0';
-      sync_usbreg_frame_number       <= (others => '0');
+        usbreg_frame_number_toggle_sss <= '0';
+        sync_usbreg_frame_number       <= (others => '0');
 
-    elsif hclk'event and hclk = '1' then
+      else
 
-      if sync_pie_lowpower_n_ss = '1' then
-      -- vbus comparator signals are not available while phy is put into suspend. These signals need to be masked
-         sync_avalid_s   <= avalid;
-         sync_avalid_ss  <= sync_avalid_s;
-         sync_sessend_s  <= sessend;
-         sync_sessend_ss <= sync_sessend_s;
-      end if;
+        if sync_pie_lowpower_n_ss = '1' then
+        -- vbus comparator signals are not available while phy is put into suspend. These signals need to be masked
+           sync_avalid_s   <= avalid;
+           sync_avalid_ss  <= sync_avalid_s;
+           sync_sessend_s  <= sessend;
+           sync_sessend_ss <= sync_sessend_s;
+        end if;
 
-      sync_sieint_txdatafetched_sss <= sync_sieint_txdatafetched_ss;
+        sync_sieint_txdatafetched_sss <= sync_sieint_txdatafetched_ss;
 
-      sync_sieint_setup_received_sss<= sync_sieint_setup_received_ss;
+        sync_sieint_setup_received_sss<= sync_sieint_setup_received_ss;
 
-      sync_isotoggle_sss            <= sync_isotoggle_ss;
+        sync_isotoggle_sss            <= sync_isotoggle_ss;
 
-      sync_busreset_sss             <= sync_busreset_ss;
+        sync_busreset_sss             <= sync_busreset_ss;
 
-      if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
-        sync_phy_endtoggle_sss      <= sync_phy_endtoggle_ss;
-      end if;
+        if (C_ULPI_SUPPORT or C_UTMI_SUPPORT) then
+          sync_phy_endtoggle_sss      <= sync_phy_endtoggle_ss;
+        end if;
 
-      usbreg_phy_test_mode_s <= usbreg_phy_test_mode;
-      if usbreg_phy_test_mode_s /= usbreg_phy_test_mode then -- phy_test_mode has changed
-         usbreg_phy_test_mode_toggle <= not usbreg_phy_test_mode_toggle;
-      end if;
+        usbreg_phy_test_mode_s <= usbreg_phy_test_mode;
+        if usbreg_phy_test_mode_s /= usbreg_phy_test_mode then -- phy_test_mode has changed
+           usbreg_phy_test_mode_toggle <= not usbreg_phy_test_mode_toggle;
+        end if;
 
-      usbreg_frame_number_toggle_sss <= usbreg_frame_number_toggle_ss;
+        usbreg_frame_number_toggle_sss <= usbreg_frame_number_toggle_ss;
       
-      if usbreg_frame_number_toggle_ss /= usbreg_frame_number_toggle_sss then
-        sync_usbreg_frame_number <= usbreg_frame_number;
-      end if;
+        if usbreg_frame_number_toggle_ss /= usbreg_frame_number_toggle_sss then
+          sync_usbreg_frame_number <= usbreg_frame_number;
+        end if;
 
+      end if;
     end if;
   end process proc_sync_ahb;
 

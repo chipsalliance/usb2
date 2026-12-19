@@ -202,201 +202,205 @@ begin
       end if;    
   end process PROC_CLASS_STALL;
 
-  PROC_REQUEST_HANDLING : process(sys_clk, sys_rst_n)
+  PROC_REQUEST_HANDLING : process(sys_clk)
   variable var_port : integer range 0 to C_HUB_NB_PORTS-1;
   begin
-    if sys_rst_n = '0' then
-      hub_port_enable_int        <= (others => '0');
-      hub_port_suspend_int       <= (others => '0');
-      hub_port_suspend_change    <= (others => '0');
-      hub_port_l1_int            <= (others => '0');
-      hub_port_l1_change         <= (others => '0');
-      hub_port_reset_int         <= (others => '0');
-      hub_port_reset_change      <= (others => '0');
-      hub_port_connect_change    <= (others => '0');
-      hub_port_connect_d         <= (others => '0');
-      hub_port_lpm_rw_enable     <= (others => '0');
-      hub_port_lpm_hird_hw_array <= (others => (others => '0'));
-      data_index                 <= 0;
-    
-    elsif rising_edge(sys_clk) then
-      
-      hub_port_reset_int <= (others => '0');
-      hub_port_connect_d <= hub_port_connect;
-      
-      for i in 0 to C_HUB_NB_PORTS-1 loop
-        if hub_port_connect(i) /= hub_port_connect_d(i) then
-          hub_port_connect_change(i) <= '1';
-        end if;
-        if hub_port_enable_int(i) = '1' and hub_port_reset_int(i) = '1' then
-            hub_port_reset_change(i)   <= '1';
-        end if;    
-      end loop;
-    
-      if ep0_setupdone = '1' then
-        case ep0_request is
-          when C_CLASS_REQ_CLEAR_FEATURE_HUB =>
-            null; --C_HUB_LOCAL_POWER and C_HUB_OVER_CURRENT
-            
-          when C_CLASS_REQ_CLEAR_FEATURE_PORT =>
-            if to_integer(unsigned(ep0_clear_port)) > C_HUB_NB_PORTS then
-              null; -- A stall will be returned upon this request
-            elsif to_integer(unsigned(ep0_clear_port)) /= 0 then  --ClearPortFeature
-              var_port := to_integer(unsigned(ep0_clear_port)) - 1;
-              case to_integer(unsigned(ep0_wvalue)) is
-                when 0  | --Port_Connect
-                     3  | --Port_Overcurrent
-                     4  | --Port_Reset
-                     8  | --Port_Power
-                     9  | --Port_Low_speed
-                     17 | --C_Port_Enable
-                     19 | --C_Port_Overcurrent
-                     21 | --Port_Test
-                     22   --Port_Indicator
-                      =>
-                  null;
-                when 1 => --Port_Enable
-                  hub_port_enable_int(var_port)     <= '0';
-                when 2 => --Port_Suspend
-                  hub_port_suspend_int(var_port)    <= '0';
-                  -- USB 2.0 11.24.2.2: a functional no-op unless the port is suspended
-                  if hub_port_suspend_int(var_port) = '1' then
-                    hub_port_suspend_change(var_port) <= '1';
-                  end if;
-                when 10 => --Port_L1
-                  hub_port_l1_int(var_port)         <= '0';
-                  if hub_port_l1_int(var_port) = '1' then
-                    hub_port_l1_change(var_port) <= '1';
-                  end if;
-                when 16 => --C_Port_Connection
-                  hub_port_connect_change(var_port) <= '0';
-                when 18 => --C_Port_Suspend
-                  hub_port_suspend_change(var_port) <= '0';
-                when 20 => --C_Port_Reset
-                  hub_port_reset_change(var_port)   <= '0';
-                when 23 => --C_Port_L1
-                  hub_port_l1_change(var_port)      <= '0';
-                when others =>
-                  null;
-              end case;
-            end if;
-    
-          when C_CLASS_REQ_GET_STATUS_HUB =>
-            if to_integer(unsigned(ep0_windex(15 downto 0))) = 0 then --GetHubStatus
-              data_index <= to_integer(unsigned(ep0_windex));
-            end if;
+    if rising_edge(sys_clk) then
 
-          when C_CLASS_REQ_GET_STATUS_PORT =>
-            if to_integer(unsigned(ep0_windex(15 downto 0))) <= C_HUB_NB_PORTS then --GetPortStatus
-              data_index <= to_integer(unsigned(ep0_windex));
-            end if;
+      if sys_rst_n = '0' then
+
+        hub_port_enable_int        <= (others => '0');
+        hub_port_suspend_int       <= (others => '0');
+        hub_port_suspend_change    <= (others => '0');
+        hub_port_l1_int            <= (others => '0');
+        hub_port_l1_change         <= (others => '0');
+        hub_port_reset_int         <= (others => '0');
+        hub_port_reset_change      <= (others => '0');
+        hub_port_connect_change    <= (others => '0');
+        hub_port_connect_d         <= (others => '0');
+        hub_port_lpm_rw_enable     <= (others => '0');
+        hub_port_lpm_hird_hw_array <= (others => (others => '0'));
+        data_index                 <= 0;
     
-          when C_CLASS_REQ_SET_FEATURE_HUB =>
-            null; --C_HUB_LOCAL_POWER and C_HUB_OVER_CURRENT
+      else
+      
+        hub_port_reset_int <= (others => '0');
+        hub_port_connect_d <= hub_port_connect;
+      
+        for i in 0 to C_HUB_NB_PORTS-1 loop
+          if hub_port_connect(i) /= hub_port_connect_d(i) then
+            hub_port_connect_change(i) <= '1';
+          end if;
+          if hub_port_enable_int(i) = '1' and hub_port_reset_int(i) = '1' then
+              hub_port_reset_change(i)   <= '1';
+          end if;    
+        end loop;
+    
+        if ep0_setupdone = '1' then
+          case ep0_request is
+            when C_CLASS_REQ_CLEAR_FEATURE_HUB =>
+              null; --C_HUB_LOCAL_POWER and C_HUB_OVER_CURRENT
             
-          when C_CLASS_REQ_SET_FEATURE_PORT =>
-            if to_integer(unsigned(ep0_windex(7 downto 0))) > C_HUB_NB_PORTS then --Port number is located in bits 7..0 of wIndex
-              null; -- A stall will be returned upon this request
-            elsif to_integer(unsigned(ep0_windex(7 downto 0))) /= 0 then --SetPortFeature
-              var_port := to_integer(unsigned(ep0_windex(7 downto 0))) - 1;
-              case to_integer(unsigned(ep0_wvalue)) is
-                when 0  | --Port_Connect
-                     3  | --Port_Overcurrent
-                     8  | --Port_Power
-                     9  | --Port_Low_speed
-                     16 | --C_Port_Connection
-                     17 | --C_Port_Enable
-                     18 | --C_Port_Suspend
-                     19 | --C_Port_Overcurrent
-                     20 | --C_Port_Reset
-                     21 | --Port_Test
-                     22   --Port_Indicator
-                     =>
-                       null;
-                when 1 => --Port_Enable
-                        hub_port_enable_int(var_port)     <= '1';
-                when 2 => --Port_Suspend
-                        hub_port_suspend_int(var_port)    <= '1'; 
-                when 4 => --Port_Reset
-                        hub_port_reset_int(var_port)      <= '1';
-                        hub_port_enable_int(var_port)     <= '1';
-                        hub_port_suspend_int(var_port)    <= '0';
-                        hub_port_suspend_change(var_port) <= '0';
-                when others =>
-                  null;
-              end case;
-            end if;
-    
-          when C_CLASS_REQ_SET_AND_TEST =>
-            if to_integer(unsigned(ep0_windex(3 downto 0))) = 0 then
-              null; -- A stall will be returned upon this request
-            elsif to_integer(unsigned(ep0_windex(3 downto 0))) <= C_HUB_NB_PORTS then --SetandTestPortFeature
-              data_index <= to_integer(unsigned(ep0_windex(3 downto 0)));
-              var_port := to_integer(unsigned(ep0_windex(3 downto 0))) - 1;
-              if to_integer(unsigned(ep0_wvalue)) = 10 and   -- Feature selector = PORT_L1
-                 hub_port_enable_int(var_port)    = '1' and  -- Downstream port is enabled
-                 hub_port_l1_int(var_port)        = '0' then -- Port already in L1: functional no-op (LPM ECN 4.10.3)
-                if hub_lpm_sup(var_port) = '1' and
-                   hub_lpm_data_pending(var_port) = '0' and
-                   ep0_windex(7 downto 4) >= hub_port_lpm_hird_sw_array(var_port) then
-                  hub_port_l1_int(var_port)    <= '1'; -- C_PORT_L1 is set on L1 exit only (LPM ECN Table 4-10)
-                end if;
-                hub_port_lpm_rw_enable(var_port)     <= ep0_windex(15);
-                hub_port_lpm_hird_hw_array(var_port) <= ep0_windex(7 downto 4);
+            when C_CLASS_REQ_CLEAR_FEATURE_PORT =>
+              if to_integer(unsigned(ep0_clear_port)) > C_HUB_NB_PORTS then
+                null; -- A stall will be returned upon this request
+              elsif to_integer(unsigned(ep0_clear_port)) /= 0 then  --ClearPortFeature
+                var_port := to_integer(unsigned(ep0_clear_port)) - 1;
+                case to_integer(unsigned(ep0_wvalue)) is
+                  when 0  | --Port_Connect
+                       3  | --Port_Overcurrent
+                       4  | --Port_Reset
+                       8  | --Port_Power
+                       9  | --Port_Low_speed
+                       17 | --C_Port_Enable
+                       19 | --C_Port_Overcurrent
+                       21 | --Port_Test
+                       22   --Port_Indicator
+                        =>
+                    null;
+                  when 1 => --Port_Enable
+                    hub_port_enable_int(var_port)     <= '0';
+                  when 2 => --Port_Suspend
+                    hub_port_suspend_int(var_port)    <= '0';
+                    -- USB 2.0 11.24.2.2: a functional no-op unless the port is suspended
+                    if hub_port_suspend_int(var_port) = '1' then
+                      hub_port_suspend_change(var_port) <= '1';
+                    end if;
+                  when 10 => --Port_L1
+                    hub_port_l1_int(var_port)         <= '0';
+                    if hub_port_l1_int(var_port) = '1' then
+                      hub_port_l1_change(var_port) <= '1';
+                    end if;
+                  when 16 => --C_Port_Connection
+                    hub_port_connect_change(var_port) <= '0';
+                  when 18 => --C_Port_Suspend
+                    hub_port_suspend_change(var_port) <= '0';
+                  when 20 => --C_Port_Reset
+                    hub_port_reset_change(var_port)   <= '0';
+                  when 23 => --C_Port_L1
+                    hub_port_l1_change(var_port)      <= '0';
+                  when others =>
+                    null;
+                end case;
               end if;
-            end if;
-          
-          when others =>
-           null;
-
-        end case;
-  
-      end if;
-      if sync_busreset = '1' then
-        hub_port_enable_int     <= (others => '0');
-        hub_port_suspend_int	<= (others => '0');
-        hub_port_suspend_change <= (others => '0');
-        hub_port_l1_int         <= (others => '0');
-        hub_port_l1_change      <= (others => '0');
-        hub_port_reset_int      <= (others => '0');
-        hub_port_reset_change   <= (others => '0');
-        hub_port_connect_change <= (others => '0');
-        hub_port_connect_d      <= (others => '0');
-        data_index              <= 0;
-      end if;
     
-      for i in 0 to C_HUB_NB_PORTS-1 loop
-        if hub_port_connect(i) = '0' then
-          hub_port_enable_int(i)     <= '0';
-          hub_port_suspend_int(i)    <= '0';
-          hub_port_suspend_change(i) <= '0';
-          hub_port_l1_int(i)         <= '0';
-          hub_port_l1_change(i)      <= '0';
-          hub_port_reset_change(i)   <= '0';
-        elsif hub_port_enable_int(i) = '0' then
-          hub_port_suspend_int(i)    <= '0';
-          hub_port_suspend_change(i) <= '0';
-          hub_port_l1_int(i)         <= '0';
-          hub_port_l1_change(i)      <= '0';          
-          hub_port_reset_change(i)   <= '0';
+            when C_CLASS_REQ_GET_STATUS_HUB =>
+              if to_integer(unsigned(ep0_windex(15 downto 0))) = 0 then --GetHubStatus
+                data_index <= to_integer(unsigned(ep0_windex));
+              end if;
+
+            when C_CLASS_REQ_GET_STATUS_PORT =>
+              if to_integer(unsigned(ep0_windex(15 downto 0))) <= C_HUB_NB_PORTS then --GetPortStatus
+                data_index <= to_integer(unsigned(ep0_windex));
+              end if;
+    
+            when C_CLASS_REQ_SET_FEATURE_HUB =>
+              null; --C_HUB_LOCAL_POWER and C_HUB_OVER_CURRENT
+            
+            when C_CLASS_REQ_SET_FEATURE_PORT =>
+              if to_integer(unsigned(ep0_windex(7 downto 0))) > C_HUB_NB_PORTS then --Port number is located in bits 7..0 of wIndex
+                null; -- A stall will be returned upon this request
+              elsif to_integer(unsigned(ep0_windex(7 downto 0))) /= 0 then --SetPortFeature
+                var_port := to_integer(unsigned(ep0_windex(7 downto 0))) - 1;
+                case to_integer(unsigned(ep0_wvalue)) is
+                  when 0  | --Port_Connect
+                       3  | --Port_Overcurrent
+                       8  | --Port_Power
+                       9  | --Port_Low_speed
+                       16 | --C_Port_Connection
+                       17 | --C_Port_Enable
+                       18 | --C_Port_Suspend
+                       19 | --C_Port_Overcurrent
+                       20 | --C_Port_Reset
+                       21 | --Port_Test
+                       22   --Port_Indicator
+                       =>
+                         null;
+                  when 1 => --Port_Enable
+                          hub_port_enable_int(var_port)     <= '1';
+                  when 2 => --Port_Suspend
+                          hub_port_suspend_int(var_port)    <= '1'; 
+                  when 4 => --Port_Reset
+                          hub_port_reset_int(var_port)      <= '1';
+                          hub_port_enable_int(var_port)     <= '1';
+                          hub_port_suspend_int(var_port)    <= '0';
+                          hub_port_suspend_change(var_port) <= '0';
+                  when others =>
+                    null;
+                end case;
+              end if;
+    
+            when C_CLASS_REQ_SET_AND_TEST =>
+              if to_integer(unsigned(ep0_windex(3 downto 0))) = 0 then
+                null; -- A stall will be returned upon this request
+              elsif to_integer(unsigned(ep0_windex(3 downto 0))) <= C_HUB_NB_PORTS then --SetandTestPortFeature
+                data_index <= to_integer(unsigned(ep0_windex(3 downto 0)));
+                var_port := to_integer(unsigned(ep0_windex(3 downto 0))) - 1;
+                if to_integer(unsigned(ep0_wvalue)) = 10 and   -- Feature selector = PORT_L1
+                   hub_port_enable_int(var_port)    = '1' and  -- Downstream port is enabled
+                   hub_port_l1_int(var_port)        = '0' then -- Port already in L1: functional no-op (LPM ECN 4.10.3)
+                  if hub_lpm_sup(var_port) = '1' and
+                     hub_lpm_data_pending(var_port) = '0' and
+                     ep0_windex(7 downto 4) >= hub_port_lpm_hird_sw_array(var_port) then
+                    hub_port_l1_int(var_port)    <= '1'; -- C_PORT_L1 is set on L1 exit only (LPM ECN Table 4-10)
+                  end if;
+                  hub_port_lpm_rw_enable(var_port)     <= ep0_windex(15);
+                  hub_port_lpm_hird_hw_array(var_port) <= ep0_windex(7 downto 4);
+                end if;
+              end if;
+          
+            when others =>
+             null;
+
+          end case;
+  
         end if;
-        if hub_port_remotewakeup(i) = '1' then
-          hub_port_suspend_int(i) <= '0';
-          if hub_port_suspend_int(i) = '1' and
-             hub_port_connect(i) = '1' and hub_port_enable_int(i) = '1' and
-             sync_busreset = '0' then
-            hub_port_suspend_change(i) <= '1';
+        if sync_busreset = '1' then
+          hub_port_enable_int     <= (others => '0');
+          hub_port_suspend_int	<= (others => '0');
+          hub_port_suspend_change <= (others => '0');
+          hub_port_l1_int         <= (others => '0');
+          hub_port_l1_change      <= (others => '0');
+          hub_port_reset_int      <= (others => '0');
+          hub_port_reset_change   <= (others => '0');
+          hub_port_connect_change <= (others => '0');
+          hub_port_connect_d      <= (others => '0');
+          data_index              <= 0;
+        end if;
+    
+        for i in 0 to C_HUB_NB_PORTS-1 loop
+          if hub_port_connect(i) = '0' then
+            hub_port_enable_int(i)     <= '0';
+            hub_port_suspend_int(i)    <= '0';
+            hub_port_suspend_change(i) <= '0';
+            hub_port_l1_int(i)         <= '0';
+            hub_port_l1_change(i)      <= '0';
+            hub_port_reset_change(i)   <= '0';
+          elsif hub_port_enable_int(i) = '0' then
+            hub_port_suspend_int(i)    <= '0';
+            hub_port_suspend_change(i) <= '0';
+            hub_port_l1_int(i)         <= '0';
+            hub_port_l1_change(i)      <= '0';          
+            hub_port_reset_change(i)   <= '0';
           end if;
-        end if;
-        if hub_port_lpmremotewakeup(i) = '1' then
-          hub_port_l1_int(i) <= '0';
-          if hub_port_l1_int(i) = '1' and
-             hub_port_connect(i) = '1' and hub_port_enable_int(i) = '1' and
-             sync_busreset = '0' then
-            hub_port_l1_change(i) <= '1';
+          if hub_port_remotewakeup(i) = '1' then
+            hub_port_suspend_int(i) <= '0';
+            if hub_port_suspend_int(i) = '1' and
+               hub_port_connect(i) = '1' and hub_port_enable_int(i) = '1' and
+               sync_busreset = '0' then
+              hub_port_suspend_change(i) <= '1';
+            end if;
           end if;
-        end if;
-      end loop;
+          if hub_port_lpmremotewakeup(i) = '1' then
+            hub_port_l1_int(i) <= '0';
+            if hub_port_l1_int(i) = '1' and
+               hub_port_connect(i) = '1' and hub_port_enable_int(i) = '1' and
+               sync_busreset = '0' then
+              hub_port_l1_change(i) <= '1';
+            end if;
+          end if;
+        end loop;
+      end if;
     end if;
   end process PROC_REQUEST_HANDLING;
 
@@ -472,14 +476,18 @@ begin
 end process PROC_EPIN_ACTIVE;
 
 -- Generate a pulse at the start of the microframe to reload the data in the IN endpoint
-PROC_EPIN_ACTIVE_PULSE : process(sys_clk, sys_rst_n)
+PROC_EPIN_ACTIVE_PULSE : process(sys_clk)
 begin
-  if sys_rst_n = '0' then
-    hub_epin_enable_buffer <= '0';
-  elsif rising_edge(sys_clk) then
-    hub_epin_enable_buffer <= '0';
-    if pie_sof = '1' then
-      hub_epin_enable_buffer <= hub_epin_enable_buffer_lvl;
+  if rising_edge(sys_clk) then
+
+    if sys_rst_n = '0' then
+
+      hub_epin_enable_buffer <= '0';
+    else
+      hub_epin_enable_buffer <= '0';
+      if pie_sof = '1' then
+        hub_epin_enable_buffer <= hub_epin_enable_buffer_lvl;
+      end if;
     end if;
   end if;
 end process PROC_EPIN_ACTIVE_PULSE;

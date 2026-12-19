@@ -478,51 +478,55 @@ begin
     end if;
   end process PROC_REG_READ;
 
-  PROC_REG_WRITE : process(sys_rst_n, sys_clk)
+  PROC_REG_WRITE : process(sys_clk)
   begin
-    if sys_rst_n = '0' then
-      ep0_mem                <= C_EP0_ROM;
-      usb_self_powered_s     <= '0';
-      usb_self_powered_lock  <= '0';
-    elsif sys_clk'event and sys_clk = '1' then
-      usb_self_powered_s <= usb_self_powered;  
-      if (usb_self_powered_edge = '1') then --Any edge detection on usb_self_powered_pin will change the state.
-        usb_self_powered_lock <= usb_self_powered;
-        if usb_self_powered = '1' then
-          ep0_mem(C_ADDR_SP1)(31 downto 24) <= X"C0";
-          if C_HIGH_SPEED then
-            ep0_mem(C_ADDR_SP2)(31 downto 24) <= X"C0";
-          end if;
-        else
-          ep0_mem(C_ADDR_SP1)(31 downto 24) <= X"80";
-          if C_HIGH_SPEED then
-            ep0_mem(C_ADDR_SP2)(31 downto 24) <= X"80";
+    if sys_clk'event and sys_clk = '1' then
+
+      if sys_rst_n = '0' then
+
+        ep0_mem                <= C_EP0_ROM;
+        usb_self_powered_s     <= '0';
+        usb_self_powered_lock  <= '0';
+      else
+        usb_self_powered_s <= usb_self_powered;  
+        if (usb_self_powered_edge = '1') then --Any edge detection on usb_self_powered_pin will change the state.
+          usb_self_powered_lock <= usb_self_powered;
+          if usb_self_powered = '1' then
+            ep0_mem(C_ADDR_SP1)(31 downto 24) <= X"C0";
+            if C_HIGH_SPEED then
+              ep0_mem(C_ADDR_SP2)(31 downto 24) <= X"C0";
+            end if;
+          else
+            ep0_mem(C_ADDR_SP1)(31 downto 24) <= X"80";
+            if C_HIGH_SPEED then
+              ep0_mem(C_ADDR_SP2)(31 downto 24) <= X"80";
+            end if;
           end if;
         end if;
-      end if;
-      if (reg_write = '1')                                and
-         (hub_write_lock = '0'                        or 
-          to_integer(unsigned(reg_waddr)) = C_HUB_CS  or      --Hub Control and Status register is always writeable
-          to_integer(unsigned(reg_waddr)) = C_HUB_LPM or      --Hub LPM register is always writeable
-          to_integer(unsigned(reg_waddr)) = C_HUB_PHY   ) and --Hub PHY register is always writeable
-         (to_integer(unsigned(reg_waddr)) < C_NWORDS)     then
-        ep0_mem(to_integer(unsigned(reg_waddr))) <= reg_wdata;
-      end if;
-      if USB_EnableHub = '1' then --If the input signal USB_EnableHub is set to 1b, it overrules the hub register bits.
-        ep0_mem(C_HUB_CS)(0)  <= '1';
-        ep0_mem(C_HUB_CS)(16) <= '1';
-      end if;
-      if hub_phy_endtoggle = '1' then
-         ep0_mem(C_HUB_PHY)(23 downto 16) <= hub_phy_rdata;
-         ep0_mem(C_HUB_PHY)(25)           <= '0';
-      end if;
-      ep0_mem(C_HUB_CS)(23 downto 22) <= pie_speed;
-      ep0_mem(C_HUB_CS)(28)           <= hub_vbusdebounced;
-      ep0_mem(C_HUB_LPM)(3 downto 0)  <= hub_lpm_hird_hw;
-      if not(C_UTMI_SUPPORT) and C_ULPI_SUPPORT then --Prevent that FW can select UTMI clock if UTMI is not supported.
-        ep0_mem(C_HUB_PHY)(31) <= '1';
-      elsif C_UTMI_SUPPORT and not(C_ULPI_SUPPORT) then --Prevent that FW can select ULPI clock if ULPI is not supported.
-        ep0_mem(C_HUB_PHY)(31) <= '0';	  
+        if (reg_write = '1')                                and
+           (hub_write_lock = '0'                        or 
+            to_integer(unsigned(reg_waddr)) = C_HUB_CS  or      --Hub Control and Status register is always writeable
+            to_integer(unsigned(reg_waddr)) = C_HUB_LPM or      --Hub LPM register is always writeable
+            to_integer(unsigned(reg_waddr)) = C_HUB_PHY   ) and --Hub PHY register is always writeable
+           (to_integer(unsigned(reg_waddr)) < C_NWORDS)     then
+          ep0_mem(to_integer(unsigned(reg_waddr))) <= reg_wdata;
+        end if;
+        if USB_EnableHub = '1' then --If the input signal USB_EnableHub is set to 1b, it overrules the hub register bits.
+          ep0_mem(C_HUB_CS)(0)  <= '1';
+          ep0_mem(C_HUB_CS)(16) <= '1';
+        end if;
+        if hub_phy_endtoggle = '1' then
+           ep0_mem(C_HUB_PHY)(23 downto 16) <= hub_phy_rdata;
+           ep0_mem(C_HUB_PHY)(25)           <= '0';
+        end if;
+        ep0_mem(C_HUB_CS)(23 downto 22) <= pie_speed;
+        ep0_mem(C_HUB_CS)(28)           <= hub_vbusdebounced;
+        ep0_mem(C_HUB_LPM)(3 downto 0)  <= hub_lpm_hird_hw;
+        if not(C_UTMI_SUPPORT) and C_ULPI_SUPPORT then --Prevent that FW can select UTMI clock if UTMI is not supported.
+          ep0_mem(C_HUB_PHY)(31) <= '1';
+        elsif C_UTMI_SUPPORT and not(C_ULPI_SUPPORT) then --Prevent that FW can select ULPI clock if ULPI is not supported.
+          ep0_mem(C_HUB_PHY)(31) <= '0';	  
+        end if;
       end if;
     end if;
   end process PROC_REG_WRITE;

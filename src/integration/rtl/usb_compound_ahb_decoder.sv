@@ -204,7 +204,7 @@ module usb_compound_ahb_decoder
   // Address-to-data phase register boundary
   ////////////////////////////////////////////////////////////
 
-  always_ff @(posedge clk or negedge rst_n) begin : register_selection
+  always_ff @(posedge clk) begin : register_selection
     if (!rst_n) begin
       data_phase_select_q        <= RESP_IDLE;
       data_phase_csr_word_addr_q <= '0;

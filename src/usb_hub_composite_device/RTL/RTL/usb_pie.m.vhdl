@@ -978,93 +978,97 @@ pie_vbusvalid <= utmi_vbusvalid when phy_mode = '0' else
                  ulpi_vbusvalid_r;
 
 
-utmi_ulpi_clk_proc: process (pie_clk, reset_n)
+utmi_ulpi_clk_proc: process (pie_clk)
 
 begin
 
-if reset_n = '0' then
-   --utmi output signals
-   utmi_opmode <= "01";
-   utmi_xcvrselect <= '0';
-   utmi_termselect <= '0';
-   utmi_txvalid <= '0';
-   utmi_txdata <= (others => '0');
-   --utmi internal signals
-   txready_r <= '0';
-   utmi_rxdata_r             <= (others => '0');
-   utmi_rxvalid_r            <= '0';
-   utmi_rxactive_r           <= '0';
-   utmi_rxerror_r            <= '0';
-   utmi_linestate_r          <= "00";
-   -- ulpi internal signals
-   ulpi_dir_r <= '0';
-   ulpi_dir_r_s <= '0';
-   ulpi_nxt_r <= '0';
-   ulpi_rxdata_r <= (others => '0');
-   ulpi_opmode_r <= "01";
-   ulpi_xcvrselect_r <= '0';
-   ulpi_termselect_r <= '0';
-   ulpi_suspendm_r <= '0';
-   ulpi_txdata <= (others => '0');
-    -- ulpi external signal
-   ulpi_stp_r <= '1';
-elsif pie_clk'event and pie_clk ='1'then
-   txready_r <= txready;
-   if phy_mode = '1' then -- ULPI interface is selected
-      utmi_opmode <= "01";
-      utmi_xcvrselect <= '0';
-      utmi_termselect <= '0';
-      utmi_txvalid <= '0';
-      utmi_txdata <= (others => '0');
-      utmi_rxdata_r             <= (others => '0');
-      utmi_rxvalid_r            <= '0';
-      utmi_rxactive_r           <= '0';
-      utmi_rxerror_r            <= '0';
-      utmi_linestate_r          <= "00";
-      ulpi_stp_r <= ulpi_stp_nxt;
-      ulpi_dir_r <= ulpi_dir_int;
-      ulpi_dir_r_s <= ulpi_dir_r;
-      ulpi_nxt_r <= ulpi_nxt_int;
-      ulpi_rxdata_r <= ulpi_rxdata;
-      if packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET or packet_handling_state_r = USB_PROT_TX_TEST_PACKET then
-         if ulpi_nxt_int ='1' then  -- IN HS/FS mode, ulpi_txdata must only change when ulpi_nxt_int is high
-            ulpi_txdata <= ulpi_txdata_nxt_i;
-         end if;
-      else
-         ulpi_txdata <= ulpi_txdata_nxt_i;
-      end if;
-      ulpi_opmode_r <= opmode_nxt;
-      ulpi_xcvrselect_r <= xcvrselect_nxt;
-      ulpi_termselect_r <= termselect_nxt;
-      ulpi_suspendm_r <= suspendm_nxt;
-   else  -- UTMI interface is selected
-      utmi_opmode <= opmode_nxt;
-      utmi_xcvrselect <= xcvrselect_nxt;
-      utmi_termselect <= termselect_nxt;
-      utmi_rxdata_r             <= utmi_rxdata;
-      utmi_rxvalid_r            <= utmi_rxvalid;
-      utmi_rxactive_r           <= utmi_rxactive;
-      utmi_rxerror_r            <= utmi_rxerror;
-      utmi_linestate_r          <= utmi_linestate;
-      utmi_txvalid <= txvalid_nxt;
-      if packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET or packet_handling_state_r = USB_PROT_TX_TEST_PACKET then
-         if txready ='1' then  -- IN HS/FS mode, utmi_txdata must only change when txready is high
-            utmi_txdata <= txdata_nxt;
-         end if;
-      else
-         utmi_txdata <= txdata_nxt;
-      end if;
-      ulpi_dir_r <= '0';
-      ulpi_dir_r_s <= '0';
-      ulpi_nxt_r <= '0';
-      ulpi_rxdata_r <= (others => '0');
-      ulpi_txdata <= (others => '0');
-      ulpi_opmode_r <= "01";
-      ulpi_xcvrselect_r <= '0';
-      ulpi_termselect_r <= '0';
-      ulpi_suspendm_r <= '1';
-      ulpi_stp_r <= '1';
-   end if;
+if pie_clk'event and pie_clk ='1' then
+
+  if reset_n = '0' then
+
+     --utmi output signals
+     utmi_opmode <= "01";
+     utmi_xcvrselect <= '0';
+     utmi_termselect <= '0';
+     utmi_txvalid <= '0';
+     utmi_txdata <= (others => '0');
+     --utmi internal signals
+     txready_r <= '0';
+     utmi_rxdata_r             <= (others => '0');
+     utmi_rxvalid_r            <= '0';
+     utmi_rxactive_r           <= '0';
+     utmi_rxerror_r            <= '0';
+     utmi_linestate_r          <= "00";
+     -- ulpi internal signals
+     ulpi_dir_r <= '0';
+     ulpi_dir_r_s <= '0';
+     ulpi_nxt_r <= '0';
+     ulpi_rxdata_r <= (others => '0');
+     ulpi_opmode_r <= "01";
+     ulpi_xcvrselect_r <= '0';
+     ulpi_termselect_r <= '0';
+     ulpi_suspendm_r <= '0';
+     ulpi_txdata <= (others => '0');
+      -- ulpi external signal
+     ulpi_stp_r <= '1';
+  else
+     txready_r <= txready;
+     if phy_mode = '1' then -- ULPI interface is selected
+        utmi_opmode <= "01";
+        utmi_xcvrselect <= '0';
+        utmi_termselect <= '0';
+        utmi_txvalid <= '0';
+        utmi_txdata <= (others => '0');
+        utmi_rxdata_r             <= (others => '0');
+        utmi_rxvalid_r            <= '0';
+        utmi_rxactive_r           <= '0';
+        utmi_rxerror_r            <= '0';
+        utmi_linestate_r          <= "00";
+        ulpi_stp_r <= ulpi_stp_nxt;
+        ulpi_dir_r <= ulpi_dir_int;
+        ulpi_dir_r_s <= ulpi_dir_r;
+        ulpi_nxt_r <= ulpi_nxt_int;
+        ulpi_rxdata_r <= ulpi_rxdata;
+        if packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET or packet_handling_state_r = USB_PROT_TX_TEST_PACKET then
+           if ulpi_nxt_int ='1' then  -- IN HS/FS mode, ulpi_txdata must only change when ulpi_nxt_int is high
+              ulpi_txdata <= ulpi_txdata_nxt_i;
+           end if;
+        else
+           ulpi_txdata <= ulpi_txdata_nxt_i;
+        end if;
+        ulpi_opmode_r <= opmode_nxt;
+        ulpi_xcvrselect_r <= xcvrselect_nxt;
+        ulpi_termselect_r <= termselect_nxt;
+        ulpi_suspendm_r <= suspendm_nxt;
+     else  -- UTMI interface is selected
+        utmi_opmode <= opmode_nxt;
+        utmi_xcvrselect <= xcvrselect_nxt;
+        utmi_termselect <= termselect_nxt;
+        utmi_rxdata_r             <= utmi_rxdata;
+        utmi_rxvalid_r            <= utmi_rxvalid;
+        utmi_rxactive_r           <= utmi_rxactive;
+        utmi_rxerror_r            <= utmi_rxerror;
+        utmi_linestate_r          <= utmi_linestate;
+        utmi_txvalid <= txvalid_nxt;
+        if packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET or packet_handling_state_r = USB_PROT_TX_TEST_PACKET then
+           if txready ='1' then  -- IN HS/FS mode, utmi_txdata must only change when txready is high
+              utmi_txdata <= txdata_nxt;
+           end if;
+        else
+           utmi_txdata <= txdata_nxt;
+        end if;
+        ulpi_dir_r <= '0';
+        ulpi_dir_r_s <= '0';
+        ulpi_nxt_r <= '0';
+        ulpi_rxdata_r <= (others => '0');
+        ulpi_txdata <= (others => '0');
+        ulpi_opmode_r <= "01";
+        ulpi_xcvrselect_r <= '0';
+        ulpi_termselect_r <= '0';
+        ulpi_suspendm_r <= '1';
+        ulpi_stp_r <= '1';
+     end if;
+  end if;
 end if;
 
 end process utmi_ulpi_clk_proc;
@@ -1136,23 +1140,27 @@ begin
 end process utmi_ulpi_vendor_specific_comb_proc;
 
 
-utmi_ulpi_vendor_specific_clk_proc: process (pie_clk, reset_n)
+utmi_ulpi_vendor_specific_clk_proc: process (pie_clk)
 
 begin
 
-if reset_n = '0' then
+if pie_clk'event and pie_clk ='1' then
 
-   phy_endtoggle_r <= '0';
+  if reset_n = '0' then
 
-elsif pie_clk'event and pie_clk ='1'then
 
-   if phy_mode = '0' then
-      if phy_start = '1' then
-         phy_endtoggle_r <= not phy_endtoggle_r;
-      end if;
-   elsif set_ulpi_phy_endtoggle = '1' then
-      phy_endtoggle_r <= not phy_endtoggle_r;
-   end if;
+     phy_endtoggle_r <= '0';
+
+  else
+
+     if phy_mode = '0' then
+        if phy_start = '1' then
+           phy_endtoggle_r <= not phy_endtoggle_r;
+        end if;
+     elsif set_ulpi_phy_endtoggle = '1' then
+        phy_endtoggle_r <= not phy_endtoggle_r;
+     end if;
+  end if;
 end if;
 
 end process utmi_ulpi_vendor_specific_clk_proc;
@@ -1538,12 +1546,16 @@ begin
 end process bus_event_fsm_comb_proc;
 
 
-bus_event_fsm_clk_proc : process (pie_clk,reset_n)
+bus_event_fsm_clk_proc : process (pie_clk)
 begin
-   if reset_n = '0' then
-      bus_event_state_r <= BUS_EVENT_INIT;
-   elsif pie_clk'event and pie_clk='1' then
-      bus_event_state_r <= bus_event_state_nxt;
+   if pie_clk'event and pie_clk='1' then
+
+     if reset_n = '0' then
+
+        bus_event_state_r <= BUS_EVENT_INIT;
+     else
+        bus_event_state_r <= bus_event_state_nxt;
+     end if;
    end if;
 end process bus_event_fsm_clk_proc;
 
@@ -1825,35 +1837,39 @@ end process bus_event_to_phy_comb_proc;
 -- Interface to the others modules
 -- BVE : created a clocked process to prevent possible glitches when these signals go to the synchronizer module
 
-bus_event_to_others_comb_proc : process (pie_clk,reset_n)
+bus_event_to_others_comb_proc : process (pie_clk)
 begin
-  if reset_n = '0' then
-    pie_busreset <= '0';
-    pie_suspend <=  '0';
-    pie_lpm_suspend <= '0';
-  elsif pie_clk'event and pie_clk='1' then
-    -- default values
-    pie_busreset <= '0';
-    pie_suspend <=  '0';
-    pie_lpm_suspend <= '0';
+  if pie_clk'event and pie_clk='1' then
 
-    case bus_event_state_r is
+    if reset_n = '0' then
 
-      when BUS_EVENT_SUSPEND =>
-        pie_suspend <= '1';
+      pie_busreset <= '0';
+      pie_suspend <=  '0';
+      pie_lpm_suspend <= '0';
+    else
+      -- default values
+      pie_busreset <= '0';
+      pie_suspend <=  '0';
+      pie_lpm_suspend <= '0';
 
-      when BUS_EVENT_WF_ENDCHIRP_HS|BUS_EVENT_WF_EOR_FS =>
-        pie_busreset <= '1';
+      case bus_event_state_r is
 
-      when BUS_EVENT_LPM_SUSPEND_L1 =>
-        pie_lpm_suspend <= '1';
+        when BUS_EVENT_SUSPEND =>
+          pie_suspend <= '1';
 
-      when others =>
-        -- default values
-        pie_busreset <= '0';
-        pie_suspend <=  '0';
-        pie_lpm_suspend <= '0';
-    end case;
+        when BUS_EVENT_WF_ENDCHIRP_HS|BUS_EVENT_WF_EOR_FS =>
+          pie_busreset <= '1';
+
+        when BUS_EVENT_LPM_SUSPEND_L1 =>
+          pie_lpm_suspend <= '1';
+
+        when others =>
+          -- default values
+          pie_busreset <= '0';
+          pie_suspend <=  '0';
+          pie_lpm_suspend <= '0';
+      end case;
+    end if;
   end if;
 end process bus_event_to_others_comb_proc;
 
@@ -1863,16 +1879,20 @@ pie_devicespeed <= '1' when dev_speed_r = USB_HIGH_SPEED else
 
 pie_isotoggle <= isotoggle_r;
 
-bus_event_decod_reg_clk_proc : process (pie_clk,reset_n)
+bus_event_decod_reg_clk_proc : process (pie_clk)
 begin
-   if reset_n = '0' then
-      dev_speed_r <= USB_FULL_SPEED;
-   elsif pie_clk'event and pie_clk='1' then
-      if set_dev_fs = '1' then
-         dev_speed_r <= USB_FULL_SPEED;
-      elsif set_dev_hs = '1' then
-         dev_speed_r <= USB_HIGH_SPEED;
-      end if;
+   if pie_clk'event and pie_clk='1' then
+
+     if reset_n = '0' then
+
+        dev_speed_r <= USB_FULL_SPEED;
+     else
+        if set_dev_fs = '1' then
+           dev_speed_r <= USB_FULL_SPEED;
+        elsif set_dev_hs = '1' then
+           dev_speed_r <= USB_HIGH_SPEED;
+        end if;
+     end if;
    end if;
 end process bus_event_decod_reg_clk_proc;
 
@@ -3329,13 +3349,17 @@ begin
 end process packet_handling_fsm_comb_proc;
 
 
-packet_handling_fsm_clk_proc : process (pie_clk,reset_n)
+packet_handling_fsm_clk_proc : process (pie_clk)
 begin
-   if reset_n = '0' then
-      packet_handling_state_r <= USB_PROT_IDLE;
+   if pie_clk'event and pie_clk='1' then
 
-   elsif pie_clk'event and pie_clk='1' then
-      packet_handling_state_r <= packet_handling_state_nxt;
+     if reset_n = '0' then
+
+        packet_handling_state_r <= USB_PROT_IDLE;
+
+     else
+        packet_handling_state_r <= packet_handling_state_nxt;
+     end if;
    end if;
 end process packet_handling_fsm_clk_proc;
 
@@ -3483,7 +3507,7 @@ end process packet_handling_to_phy_comb_proc;
 usbreg_frame_number_toggle <= frame_number_toggle;
 
 -- packets and signals that need to be registered
-packet_reg_clk_proc : process (pie_clk,reset_n)
+packet_reg_clk_proc : process (pie_clk)
 variable v_offset_in_bits : natural range 0 to USB_DATAWIDTH-8;
 variable DevAddrEnabled   : boolean;
 variable var_address1     : std_logic_vector(6 downto 0);
@@ -3492,278 +3516,282 @@ variable var_epinfo_setup : std_logic;
 variable var_nb_physep    : std_logic_vector(4 downto 0);
 begin
 
-   if reset_n = '0' then
-      rxactive_r <= '0';
-      pid_r <= (others => '0');
-      rxdata_r <= (others => '0'); -- TO BE CHECKED: could be replaced by data_fifo_r
-      ep_r <= (others => '0');
-      epinfo_req_r            <= '0';
-      epinfo_epnr_r           <= (others => '0');
-      epinfo_epdir_r          <= '0';
-      epinfo_setup_r          <= '0';
-      epinfo_setup_ok_r       <= '0';
-      var_epinfo_setup        := '0';
-      usbaddress_r            <= (others => '0');
-      ignore_data_r           <= '0';
-      toggle_mismatch_r       <= '0';
-      crc16_result_r          <= (others => '1'); -- crc intermediate result must be registered
-      -- initial crc16_result_r = PRELOAD CRC
-      req_handshake_r  <= '0';
-      data_fifo_r <= (others => '0');
-      data_fifo_rx_r <= (others => '0');
-      frame_number_toggle <= '0';
-      usbreg_frame_number <= (others => '0');
-      rxdata_valid_r <= '0';
-      pie_success_int <= '0';
-      pie_endtransfer <= '0';
-      pie_error_r <= '0';
-      pie_errortype <= (others => '0');
-      pie_sentNAK <= '0';
-      txdata_req_r <= '0';
-      keepprevdata_r <= '0';
-      data_fifo_previous_byte_r <= (others => '0');
-      iso_in_pending_r <= '0';
-      iso_out_pending_r <= '0';
-      pie_rx_nbytes <= (others => '0');
-      wf_ext_token_packet_r <= '0';
-      lpm_hird_hw_r <= (others => '0');
-      linkstate_r <= (others => '0');
-      bremotewake_r  <= '0';
-      pie_lpm_remotewake_enable <= '0';
-      pie_lpm_hird_hw   <= (others => '0');
-      lpm_wf_l1_state_r <= '0';
-      lpm_init_valid_r <= '0';
-      moved_to_tx_d  <= '0';
-      moved_to_tx_dd  <= '0';
-      moved_to_tx_ddd  <= '0';
-      sop_det_r <= '0';
-      rx_ok_r    <= '0';
-      DevAddrEnabled := FALSE;
-      var_address1 := (others => '0'); 
-      var_address2 := (others => '0'); 
-      pie_dev_selected_int <= 0;
-      usb_token_length <= (others => '0');
+   if pie_clk'event and pie_clk='1' then
 
-   elsif pie_clk'event and pie_clk='1' then
+     if reset_n = '0' then
 
-      if sop_start = '1' then
-         sop_det_r <= '1';
-      elsif clear_sop_det = '1' then
-         sop_det_r <= '0';
-      end if;
+        rxactive_r <= '0';
+        pid_r <= (others => '0');
+        rxdata_r <= (others => '0'); -- TO BE CHECKED: could be replaced by data_fifo_r
+        ep_r <= (others => '0');
+        epinfo_req_r            <= '0';
+        epinfo_epnr_r           <= (others => '0');
+        epinfo_epdir_r          <= '0';
+        epinfo_setup_r          <= '0';
+        epinfo_setup_ok_r       <= '0';
+        var_epinfo_setup        := '0';
+        usbaddress_r            <= (others => '0');
+        ignore_data_r           <= '0';
+        toggle_mismatch_r       <= '0';
+        crc16_result_r          <= (others => '1'); -- crc intermediate result must be registered
+        -- initial crc16_result_r = PRELOAD CRC
+        req_handshake_r  <= '0';
+        data_fifo_r <= (others => '0');
+        data_fifo_rx_r <= (others => '0');
+        frame_number_toggle <= '0';
+        usbreg_frame_number <= (others => '0');
+        rxdata_valid_r <= '0';
+        pie_success_int <= '0';
+        pie_endtransfer <= '0';
+        pie_error_r <= '0';
+        pie_errortype <= (others => '0');
+        pie_sentNAK <= '0';
+        txdata_req_r <= '0';
+        keepprevdata_r <= '0';
+        data_fifo_previous_byte_r <= (others => '0');
+        iso_in_pending_r <= '0';
+        iso_out_pending_r <= '0';
+        pie_rx_nbytes <= (others => '0');
+        wf_ext_token_packet_r <= '0';
+        lpm_hird_hw_r <= (others => '0');
+        linkstate_r <= (others => '0');
+        bremotewake_r  <= '0';
+        pie_lpm_remotewake_enable <= '0';
+        pie_lpm_hird_hw   <= (others => '0');
+        lpm_wf_l1_state_r <= '0';
+        lpm_init_valid_r <= '0';
+        moved_to_tx_d  <= '0';
+        moved_to_tx_dd  <= '0';
+        moved_to_tx_ddd  <= '0';
+        sop_det_r <= '0';
+        rx_ok_r    <= '0';
+        DevAddrEnabled := FALSE;
+        var_address1 := (others => '0'); 
+        var_address2 := (others => '0'); 
+        pie_dev_selected_int <= 0;
+        usb_token_length <= (others => '0');
 
-      rxactive_r <= rxactive;
-      rx_ok_r    <= rx_ok;
-      moved_to_tx_d <= moved_to_tx;
-      moved_to_tx_dd <= moved_to_tx_d;
-      moved_to_tx_ddd <= moved_to_tx_dd;
-      -- IN Packet handling:
-       -- if USB_DATAWIDTH=128 bits,MAX_DATA_BYTE_CNT_LSB = 15, only 4 lsb of data_byte_cnt must be = 0b1111
-       -- txready set at '1' is taken into accound via data_byte_cnt -- > avoid double pulses on txdata_req in HS when bitstuffing
-      if (packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET) and
-         to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0))= MAX_DATA_BYTE_CNT_LSB-1 and
-         ("000" &  data_byte_cnt) < (packetsize-2) and txready = '1' then
-      -- DOC: txdata_req_r <= '1' if data_byte_cnt = 15, 31, 47,... for USB_DATAWIDTH_IN_BYTES=16
-         txdata_req_r <= '1'; -- a full word of width "USB_DATAWIDTH" is requested by the PIE
-      else
-         txdata_req_r <= '0';
-      end if;
-      if  clear_req_handshake = '1' then
-         req_handshake_r  <= '0';
-      elsif set_req_handshake = '1' then
-         req_handshake_r  <= '1';
-      end if;
-      if rxerror = '0' and rxactive = '1' and rxvalid = '1' then
-         rxdata_r <= rxdata;  -- used to build a received data bus of 16 bits
-      end if;
-      if new_pid_vld = '1' then
-         pid_r <= rxdata(3 downto 0);
-      end if;
-      if new_token_byte2_vld = '1' then
-         --fct_addr_r <= rxdata(6 downto 0); -- is registered with the next byte coming in (if new_inoutsetup_vld ='1'..)
-         ep_r(0)    <= rxdata(7);
-      end if;
-      if new_token_byte3_vld = '1' then
-         --crc5                <= rxdata(7 downto 3);
-         ep_r(3 downto 1)    <= rxdata(2 downto 0);
-      end if;
-      if new_sof_vld= '1' then
-         frame_number_toggle <= not(frame_number_toggle);
-         usbreg_frame_number <= rxdata_16(10 downto 0);
-	 usb_token_length    <= token_length_counter;
-      end if;
-      -- EXT TOKEN & LPM
-      ------------------
-      if clear_wf_ext_token_packet = '1'then
-         wf_ext_token_packet_r <= '0';
-      elsif set_wf_ext_token_packet = '1' then
-         wf_ext_token_packet_r <= '1' ;
-      end if;
-      if new_ext_token_byte2_vld = '1' then
-         linkstate_r <= rxdata(3 downto 0);
-         lpm_hird_hw_r <= rxdata(7 downto 4);
-      end if;
-      if new_ext_token_byte3_vld = '1' then
-         bremotewake_r        <= rxdata(0);
-      end if;
-      if clear_lpm_wf_l1_state = '1' then
-         lpm_wf_l1_state_r           <= '0';
-      elsif set_lpm_wf_l1_state = '1' then
-         lpm_wf_l1_state_r           <= '1';
-      end if;
-      if clear_lpm_init_valid = '1' then
-         lpm_init_valid_r <= '0';
-      elsif set_lpm_init_valid = '1' then
-         lpm_init_valid_r <= '1';
-      end if;
-      if set_lpm_l1_state = '1' then
-         pie_lpm_remotewake_enable <= bremotewake_r; -- values must be updated only when a ACK will be returned, and device is moving to LPM L1 State
-         pie_lpm_hird_hw           <= lpm_hird_hw_r;
-      end if;
+     else
 
-      if new_inoutsetup_vld ='1' then
-        -- Request information from the dma handler when:
-        -- USB device is enabled AND
-        -- received token (rxdata_16(6 downto 0) has an address =  usbreg_usbaddress or usbreg_usbaddress_tmp AND
-        -- endpoint nr of the token (rxdata_16(10 downto 7)) is smaller than or equal to the highest ep that is implemented
-        
-        DevAddrEnabled      := FALSE;
-        var_nb_physep       := (others => '0');
-        for i in C_NBDEV-1 downto 0 loop --In case FW makes a mistake and USB addresses are the same, make sure to select DEV0.
-          for j in 0 to 6 loop
-            var_address1(j) := usbreg_usbaddress(i*7+j);
-            var_address2(j) := usbreg_usbaddress_tmp(i*7+j);
-          end loop;
-          if (var_address1 = rxdata_16(6 downto 0)  or 
-              var_address2 = rxdata_16(6 downto 0)) and
-              usbreg_deviceenabled(i) = '1'           then
-            DevAddrEnabled  := TRUE;
-            var_nb_physep   := sys_nbphysep(5*i+4 downto 5*i);
-            pie_dev_selected_int <= i;
+        if sop_start = '1' then
+           sop_det_r <= '1';
+        elsif clear_sop_det = '1' then
+           sop_det_r <= '0';
+        end if;
 
-          end if;
-        end loop;
-
-        if DevAddrEnabled and
-           (unsigned(rxdata_16(10 downto 7)) <= unsigned(var_nb_physep(4 downto 1))) then
-           epinfo_req_r   <= '1'; -- this register value is transmitted to the dma handler and is also used in the others states of protocol FSM
-           -- to indicate if ep/address are valid
-           epinfo_epnr_r  <=  rxdata_16(10 downto 7);
-           if pid_r = PID_IN then
-              epinfo_epdir_r <= '1';               -- '1' : IN direction / '0' : OUT direction
-           else
-              epinfo_epdir_r <= '0';
-           end if;
-           if pid_r = PID_SETUP then
-              epinfo_setup_r   <= '1';
-              var_epinfo_setup := '1';
-           else
-              epinfo_setup_r   <= '0';
-              var_epinfo_setup := '0';
-           end if;
-           usbaddress_r   <=  rxdata_16(6 downto 0);
+        rxactive_r <= rxactive;
+        rx_ok_r    <= rx_ok;
+        moved_to_tx_d <= moved_to_tx;
+        moved_to_tx_dd <= moved_to_tx_d;
+        moved_to_tx_ddd <= moved_to_tx_dd;
+        -- IN Packet handling:
+         -- if USB_DATAWIDTH=128 bits,MAX_DATA_BYTE_CNT_LSB = 15, only 4 lsb of data_byte_cnt must be = 0b1111
+         -- txready set at '1' is taken into accound via data_byte_cnt -- > avoid double pulses on txdata_req in HS when bitstuffing
+        if (packet_handling_state_r = USB_PROT_IN_TX_DATA_PACKET) and
+           to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0))= MAX_DATA_BYTE_CNT_LSB-1 and
+           ("000" &  data_byte_cnt) < (packetsize-2) and txready = '1' then
+        -- DOC: txdata_req_r <= '1' if data_byte_cnt = 15, 31, 47,... for USB_DATAWIDTH_IN_BYTES=16
+           txdata_req_r <= '1'; -- a full word of width "USB_DATAWIDTH" is requested by the PIE
         else
+           txdata_req_r <= '0';
+        end if;
+        if  clear_req_handshake = '1' then
+           req_handshake_r  <= '0';
+        elsif set_req_handshake = '1' then
+           req_handshake_r  <= '1';
+        end if;
+        if rxerror = '0' and rxactive = '1' and rxvalid = '1' then
+           rxdata_r <= rxdata;  -- used to build a received data bus of 16 bits
+        end if;
+        if new_pid_vld = '1' then
+           pid_r <= rxdata(3 downto 0);
+        end if;
+        if new_token_byte2_vld = '1' then
+           --fct_addr_r <= rxdata(6 downto 0); -- is registered with the next byte coming in (if new_inoutsetup_vld ='1'..)
+           ep_r(0)    <= rxdata(7);
+        end if;
+        if new_token_byte3_vld = '1' then
+           --crc5                <= rxdata(7 downto 3);
+           ep_r(3 downto 1)    <= rxdata(2 downto 0);
+        end if;
+        if new_sof_vld= '1' then
+           frame_number_toggle <= not(frame_number_toggle);
+           usbreg_frame_number <= rxdata_16(10 downto 0);
+  	 usb_token_length    <= token_length_counter;
+        end if;
+        -- EXT TOKEN & LPM
+        ------------------
+        if clear_wf_ext_token_packet = '1'then
+           wf_ext_token_packet_r <= '0';
+        elsif set_wf_ext_token_packet = '1' then
+           wf_ext_token_packet_r <= '1' ;
+        end if;
+        if new_ext_token_byte2_vld = '1' then
+           linkstate_r <= rxdata(3 downto 0);
+           lpm_hird_hw_r <= rxdata(7 downto 4);
+        end if;
+        if new_ext_token_byte3_vld = '1' then
+           bremotewake_r        <= rxdata(0);
+        end if;
+        if clear_lpm_wf_l1_state = '1' then
+           lpm_wf_l1_state_r           <= '0';
+        elsif set_lpm_wf_l1_state = '1' then
+           lpm_wf_l1_state_r           <= '1';
+        end if;
+        if clear_lpm_init_valid = '1' then
+           lpm_init_valid_r <= '0';
+        elsif set_lpm_init_valid = '1' then
+           lpm_init_valid_r <= '1';
+        end if;
+        if set_lpm_l1_state = '1' then
+           pie_lpm_remotewake_enable <= bremotewake_r; -- values must be updated only when a ACK will be returned, and device is moving to LPM L1 State
+           pie_lpm_hird_hw           <= lpm_hird_hw_r;
+        end if;
+
+        if new_inoutsetup_vld ='1' then
+          -- Request information from the dma handler when:
+          -- USB device is enabled AND
+          -- received token (rxdata_16(6 downto 0) has an address =  usbreg_usbaddress or usbreg_usbaddress_tmp AND
+          -- endpoint nr of the token (rxdata_16(10 downto 7)) is smaller than or equal to the highest ep that is implemented
+        
+          DevAddrEnabled      := FALSE;
+          var_nb_physep       := (others => '0');
+          for i in C_NBDEV-1 downto 0 loop --In case FW makes a mistake and USB addresses are the same, make sure to select DEV0.
+            for j in 0 to 6 loop
+              var_address1(j) := usbreg_usbaddress(i*7+j);
+              var_address2(j) := usbreg_usbaddress_tmp(i*7+j);
+            end loop;
+            if (var_address1 = rxdata_16(6 downto 0)  or 
+                var_address2 = rxdata_16(6 downto 0)) and
+                usbreg_deviceenabled(i) = '1'           then
+              DevAddrEnabled  := TRUE;
+              var_nb_physep   := sys_nbphysep(5*i+4 downto 5*i);
+              pie_dev_selected_int <= i;
+
+            end if;
+          end loop;
+
+          if DevAddrEnabled and
+             (unsigned(rxdata_16(10 downto 7)) <= unsigned(var_nb_physep(4 downto 1))) then
+             epinfo_req_r   <= '1'; -- this register value is transmitted to the dma handler and is also used in the others states of protocol FSM
+             -- to indicate if ep/address are valid
+             epinfo_epnr_r  <=  rxdata_16(10 downto 7);
+             if pid_r = PID_IN then
+                epinfo_epdir_r <= '1';               -- '1' : IN direction / '0' : OUT direction
+             else
+                epinfo_epdir_r <= '0';
+             end if;
+             if pid_r = PID_SETUP then
+                epinfo_setup_r   <= '1';
+                var_epinfo_setup := '1';
+             else
+                epinfo_setup_r   <= '0';
+                var_epinfo_setup := '0';
+             end if;
+             usbaddress_r   <=  rxdata_16(6 downto 0);
+          else
+             epinfo_req_r <= '0';
+          end if;
+        end if;
+        if clear_epinfo_req = '1' then
            epinfo_req_r <= '0';
         end if;
-      end if;
-      if clear_epinfo_req = '1' then
-         epinfo_req_r <= '0';
-      end if;
-      if set_ignore_data = '1' then
-         ignore_data_r <= '1';
-      elsif clear_ignore_data = '1'then
-         ignore_data_r <= '0';
-      end if;
-      if set_toggle_mismatch = '1' then
-         toggle_mismatch_r <= '1';
-      elsif clear_toggle_mismatch = '1'then
-         toggle_mismatch_r <= '0';
-      end if;
-      if crc16_eval_rx = '1' then
-         crc16_result_r <= crc16_result_rx;
-      elsif crc16_eval_tx = '1' then
-         crc16_result_r <= crc16_result_tx;
-      elsif packet_handling_state_r = USB_PROT_IDLE then
-         crc16_result_r <= (others => '1');
-      end if;
+        if set_ignore_data = '1' then
+           ignore_data_r <= '1';
+        elsif clear_ignore_data = '1'then
+           ignore_data_r <= '0';
+        end if;
+        if set_toggle_mismatch = '1' then
+           toggle_mismatch_r <= '1';
+        elsif clear_toggle_mismatch = '1'then
+           toggle_mismatch_r <= '0';
+        end if;
+        if crc16_eval_rx = '1' then
+           crc16_result_r <= crc16_result_rx;
+        elsif crc16_eval_tx = '1' then
+           crc16_result_r <= crc16_result_tx;
+        elsif packet_handling_state_r = USB_PROT_IDLE then
+           crc16_result_r <= (others => '1');
+        end if;
 
 
-      -- USB DATA FIFO : Same FIFO is used for both transmitting and receiving (assumption: never happened at the same time)
-      -- width of USB_DATA_WIDTH
-      --
-      -- if USB_DATAWIDTH=128 bits,USB_DATAWIDTH_IN_BYTES = 16, max v_offset_in_bits= 120, only 4 lsb of data_byte_cnt are used
-      v_offset_in_bits:= 8*(to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0)));
-      if clear_data_fifo = '1' then
-        data_fifo_r <= (others => '0');
-        -- filling of the data fifo from USB (byte per byte)
-        -- if data_byte_cnt = 19 and USB_DATAWIDTH_IN_BYTES=16, v_offset_in_bits returns 24
-        -- if data_byte_cnt = 16 and USB_DATAWIDTH_IN_BYTES=16, v_offset_in_bits returns 0
-      elsif data_fifo_fill_rx = '1' then
-         data_fifo_r(v_offset_in_bits + 7 downto v_offset_in_bits) <= rxdata;
-       -- filling of the data fifo from DMA
-      elsif data_fifo_fill_tx = '1' then
-         data_fifo_r <= epinfo_txdata; -- the complete data_fifo_r is filled in one clock pulse (epinfo_txdata_valid is set)
-         -- MSByte of datafifo_r is stored, used for corner case (txready =0 (bitstuffing)and txdatafetched =1)
-         data_fifo_previous_byte_r <= data_fifo_r(USB_DATAWIDTH-1 downto USB_DATAWIDTH -8);
-      end if;
+        -- USB DATA FIFO : Same FIFO is used for both transmitting and receiving (assumption: never happened at the same time)
+        -- width of USB_DATA_WIDTH
+        --
+        -- if USB_DATAWIDTH=128 bits,USB_DATAWIDTH_IN_BYTES = 16, max v_offset_in_bits= 120, only 4 lsb of data_byte_cnt are used
+        v_offset_in_bits:= 8*(to_integer(data_byte_cnt(log2(USB_DATAWIDTH_IN_BYTES)-1 downto 0)));
+        if clear_data_fifo = '1' then
+          data_fifo_r <= (others => '0');
+          -- filling of the data fifo from USB (byte per byte)
+          -- if data_byte_cnt = 19 and USB_DATAWIDTH_IN_BYTES=16, v_offset_in_bits returns 24
+          -- if data_byte_cnt = 16 and USB_DATAWIDTH_IN_BYTES=16, v_offset_in_bits returns 0
+        elsif data_fifo_fill_rx = '1' then
+           data_fifo_r(v_offset_in_bits + 7 downto v_offset_in_bits) <= rxdata;
+         -- filling of the data fifo from DMA
+        elsif data_fifo_fill_tx = '1' then
+           data_fifo_r <= epinfo_txdata; -- the complete data_fifo_r is filled in one clock pulse (epinfo_txdata_valid is set)
+           -- MSByte of datafifo_r is stored, used for corner case (txready =0 (bitstuffing)and txdatafetched =1)
+           data_fifo_previous_byte_r <= data_fifo_r(USB_DATAWIDTH-1 downto USB_DATAWIDTH -8);
+        end if;
 
-      rxdata_valid_r <= rxdata_valid ; -- pulse must be set at the same time data is available
-      if rxdata_valid = '1' then
-         data_fifo_rx_r <= data_fifo_r;
-      end if;
+        rxdata_valid_r <= rxdata_valid ; -- pulse must be set at the same time data is available
+        if rxdata_valid = '1' then
+           data_fifo_rx_r <= data_fifo_r;
+        end if;
 
-      if clear_pie_success = '1'then
-         pie_success_int <= '0'; -- pie_success should be updated together with pie_endtransfer rising edge.
-      elsif set_pie_success= '1' then
-         pie_success_int <= '1'; -- pie_success should be updated together with pie_endtransfer rising edge.
-      end if;
-      if clear_pie_endtransfer = '1' then
-         pie_endtransfer <= '0';
-      elsif set_pie_endtransfer = '1' then
-         pie_endtransfer <= '1';
-      end if;
+        if clear_pie_success = '1'then
+           pie_success_int <= '0'; -- pie_success should be updated together with pie_endtransfer rising edge.
+        elsif set_pie_success= '1' then
+           pie_success_int <= '1'; -- pie_success should be updated together with pie_endtransfer rising edge.
+        end if;
+        if clear_pie_endtransfer = '1' then
+           pie_endtransfer <= '0';
+        elsif set_pie_endtransfer = '1' then
+           pie_endtransfer <= '1';
+        end if;
 
-      if set_pie_error = '1' and pie_error_r = '0' then
-         pie_error_r <= '1';
-         pie_errortype <= errortype;
-      elsif clear_pie_error = '1' then
-         pie_error_r <= '0';
-         pie_errortype <= (others => '0');
-      end if;
-      if clear_pie_sentNAK = '1' then
-         pie_sentNAK <= '0';
-      elsif set_pie_sentNAK = '1' then
-         pie_sentNAK <= '1';
-      end if;
-      if txready='0' and txdata_req_r = '1' then
-         keepprevdata_r <= '1';
-      elsif txready='1' then  -- in FS keepprevdata_r will stay high until, next txready pulse, in HS mode,
-      -- keepprevdata_r is high only for 1 clock cycle (bit stuffing at the same time as fetching data from dma handler)
-         keepprevdata_r <= '0';
-      end if;
+        if set_pie_error = '1' and pie_error_r = '0' then
+           pie_error_r <= '1';
+           pie_errortype <= errortype;
+        elsif clear_pie_error = '1' then
+           pie_error_r <= '0';
+           pie_errortype <= (others => '0');
+        end if;
+        if clear_pie_sentNAK = '1' then
+           pie_sentNAK <= '0';
+        elsif set_pie_sentNAK = '1' then
+           pie_sentNAK <= '1';
+        end if;
+        if txready='0' and txdata_req_r = '1' then
+           keepprevdata_r <= '1';
+        elsif txready='1' then  -- in FS keepprevdata_r will stay high until, next txready pulse, in HS mode,
+        -- keepprevdata_r is high only for 1 clock cycle (bit stuffing at the same time as fetching data from dma handler)
+           keepprevdata_r <= '0';
+        end if;
 
-      if clear_iso_in_pending = '1' then
-        iso_in_pending_r <= '0';
-      elsif set_iso_in_pending = '1' then
-        iso_in_pending_r <= '1';
-      end if;
+        if clear_iso_in_pending = '1' then
+          iso_in_pending_r <= '0';
+        elsif set_iso_in_pending = '1' then
+          iso_in_pending_r <= '1';
+        end if;
 
-      if clear_iso_out_pending = '1' then
-         iso_out_pending_r <= '0';
-      elsif set_iso_out_pending = '1' then
-         iso_out_pending_r <= '1';
-      end if;
+        if clear_iso_out_pending = '1' then
+           iso_out_pending_r <= '0';
+        elsif set_iso_out_pending = '1' then
+           iso_out_pending_r <= '1';
+        end if;
 
-      if set_rx_nbytes = '1' then
-         pie_rx_nbytes <= rx_nbytes;
-      end if;
+        if set_rx_nbytes = '1' then
+           pie_rx_nbytes <= rx_nbytes;
+        end if;
 
-      if (set_pie_success = '1') or (pie_success_int = '1' and clear_pie_endtransfer = '0') then
-        epinfo_setup_ok_r <= var_epinfo_setup;
-      else
-        epinfo_setup_ok_r <= '0';
-      end if;
+        if (set_pie_success = '1') or (pie_success_int = '1' and clear_pie_endtransfer = '0') then
+          epinfo_setup_ok_r <= var_epinfo_setup;
+        else
+          epinfo_setup_ok_r <= '0';
+        end if;
 
+     end if;
    end if;
 end process packet_reg_clk_proc;
 
@@ -3925,59 +3953,63 @@ pie_rxdatavalid           <= rxdata_valid_r;
 pie_txdata_fetched        <= txdata_fetched;
 pie_rxdata                <= data_fifo_rx_r;
 
-counter_packet_clk_proc : process (pie_clk, reset_n)
+counter_packet_clk_proc : process (pie_clk)
 variable var_epinfo_nbytes : unsigned(11 downto 0);
 begin
 
-if reset_n = '0' then
+if pie_clk'event and pie_clk ='1' then
 
-   data_byte_cnt <= (others => '0');
-   iso_transact_cnt_down  <= (others => '0');
-   iso_mdata_cnt_up <= (others => '0');
+  if reset_n = '0' then
 
-elsif pie_clk'event and pie_clk ='1'then
 
-   if data_byte_cnt_clear = '1' then
-      data_byte_cnt <= (others => '0');
-   elsif data_byte_cnt_incr = '1' then
-      if to_integer(data_byte_cnt) < MAX_DATA_BYTE_CNT - 1 then
-         data_byte_cnt <= data_byte_cnt +1;
-      end if;
-   end if;
-   -- ISO High bandwidth only
-   -- iso_transact_cnt_down is loaded with the maximum of transactions according to epinfo_bytes
-   -- count down decrements each time a data packet is received (USB_PROT_OUT_SETUP_RCV_DATA_PACKET)
-   -- or is transmitted (USB_PROT_IN_TX_CRC16_BYTE2/USB_PROT_BAD_IN_TX_CRC16_BYTE2)
-   -- this counter is used to check that number of token (IN or OUT) for the same iso HBW ep does not exceed the maximum of transactions per uframe
-   if clear_iso_transact_cnt_down  = '1' then
-      iso_transact_cnt_down  <= (others => '0');
-   elsif load_iso_transact_cnt_down  = '1' then
-      if unsigned(epinfo_nbytes) > to_unsigned(3072,15) then
-         -- This part is only triggered if epinfo_nbytes contains a value greater than 3072
-         iso_transact_cnt_down  <= "10"; -- 3 transactions only.
-      elsif unsigned(epinfo_nbytes(11 downto 0)) > to_unsigned(0,12) then
-         var_epinfo_nbytes      := unsigned(epinfo_nbytes(11 downto 0)) - to_unsigned(1,12);
-         iso_transact_cnt_down  <= var_epinfo_nbytes(11 downto 10);
-      else
-         iso_transact_cnt_down  <= "00";         
-      end if;
-   elsif decr_iso_transact_cnt_down  = '1' then
-     if iso_transact_cnt_down  /= "00" then -- decr_iso_transact_cnt_down  = '1' and iso_transact_cnt_down  = "00" should never happend
-        iso_transact_cnt_down  <= iso_transact_cnt_down  - 1;
+     data_byte_cnt <= (others => '0');
+     iso_transact_cnt_down  <= (others => '0');
+     iso_mdata_cnt_up <= (others => '0');
+
+  else
+
+     if data_byte_cnt_clear = '1' then
+        data_byte_cnt <= (others => '0');
+     elsif data_byte_cnt_incr = '1' then
+        if to_integer(data_byte_cnt) < MAX_DATA_BYTE_CNT - 1 then
+           data_byte_cnt <= data_byte_cnt +1;
+        end if;
      end if;
-   end if;
-   -- ISO OUT High bandwidth only
-   -- iso_mdata_cnt_up (incremented each time a valid MDATA pid is received in USB_PROT_OUT_SETUP_WF_RX_DATA_PID state)
-   -- this counter is used to check the number of MDATA transaction already received for the ongoing transfer (OUT ep only)
-   -- if counter = 0, next Data PID can only be DATA0 or MDATA
-   -- if counter = 1, next Data PID can only be DATA1 or MDATA
-   -- if counter = 2, next Data PID can only be DATA2
-   if clear_iso_mdata_cnt_up  = '1' then
-      iso_mdata_cnt_up  <= (others => '0');
-   elsif incr_iso_mdata_cnt_up  = '1' and iso_mdata_cnt_up < "11" then -- a maximum of 2 MDATA transactions is allowed for a transfer
-     iso_mdata_cnt_up  <= iso_mdata_cnt_up  + 1;
-   end if;
+     -- ISO High bandwidth only
+     -- iso_transact_cnt_down is loaded with the maximum of transactions according to epinfo_bytes
+     -- count down decrements each time a data packet is received (USB_PROT_OUT_SETUP_RCV_DATA_PACKET)
+     -- or is transmitted (USB_PROT_IN_TX_CRC16_BYTE2/USB_PROT_BAD_IN_TX_CRC16_BYTE2)
+     -- this counter is used to check that number of token (IN or OUT) for the same iso HBW ep does not exceed the maximum of transactions per uframe
+     if clear_iso_transact_cnt_down  = '1' then
+        iso_transact_cnt_down  <= (others => '0');
+     elsif load_iso_transact_cnt_down  = '1' then
+        if unsigned(epinfo_nbytes) > to_unsigned(3072,15) then
+           -- This part is only triggered if epinfo_nbytes contains a value greater than 3072
+           iso_transact_cnt_down  <= "10"; -- 3 transactions only.
+        elsif unsigned(epinfo_nbytes(11 downto 0)) > to_unsigned(0,12) then
+           var_epinfo_nbytes      := unsigned(epinfo_nbytes(11 downto 0)) - to_unsigned(1,12);
+           iso_transact_cnt_down  <= var_epinfo_nbytes(11 downto 10);
+        else
+           iso_transact_cnt_down  <= "00";         
+        end if;
+     elsif decr_iso_transact_cnt_down  = '1' then
+       if iso_transact_cnt_down  /= "00" then -- decr_iso_transact_cnt_down  = '1' and iso_transact_cnt_down  = "00" should never happend
+          iso_transact_cnt_down  <= iso_transact_cnt_down  - 1;
+       end if;
+     end if;
+     -- ISO OUT High bandwidth only
+     -- iso_mdata_cnt_up (incremented each time a valid MDATA pid is received in USB_PROT_OUT_SETUP_WF_RX_DATA_PID state)
+     -- this counter is used to check the number of MDATA transaction already received for the ongoing transfer (OUT ep only)
+     -- if counter = 0, next Data PID can only be DATA0 or MDATA
+     -- if counter = 1, next Data PID can only be DATA1 or MDATA
+     -- if counter = 2, next Data PID can only be DATA2
+     if clear_iso_mdata_cnt_up  = '1' then
+        iso_mdata_cnt_up  <= (others => '0');
+     elsif incr_iso_mdata_cnt_up  = '1' and iso_mdata_cnt_up < "11" then -- a maximum of 2 MDATA transactions is allowed for a transfer
+       iso_mdata_cnt_up  <= iso_mdata_cnt_up  + 1;
+     end if;
 
+  end if;
 end if;
 end process counter_packet_clk_proc;
 
@@ -4186,30 +4218,34 @@ end process counter_packet_clk_proc;
 -- Line Sate Debouncing (= LineSate if Line State has beed unchanged for more than 4 Low Speed bit times)
 -- LineState is debounced for > 2.5 us: 2.9us (60 MHz + 10 %) < debouncing time < 3.56 us (60 MHz - 10 %)
 --
-linestate_debouncing_proc: process (pie_clk, reset_n)
+linestate_debouncing_proc: process (pie_clk)
 
 begin
 
-if reset_n = '0' then
+if pie_clk'event and pie_clk ='1' then
 
-   ls_dbc <= LINESTATE_INCST;
-   linestate_r <= LINESTATE_INCST;
-   linestate_dbc_cnt <= 0;
+  if reset_n = '0' then
 
-elsif pie_clk'event and pie_clk ='1'then
 
-   linestate_r <= linestate;
+     ls_dbc <= LINESTATE_INCST;
+     linestate_r <= LINESTATE_INCST;
+     linestate_dbc_cnt <= 0;
 
-   if linestate /= linestate_r or init_linestate_dbc ='1' then
-      linestate_dbc_cnt <= 0;
-      ls_dbc <= LINESTATE_INCST;
-   elsif linestate_dbc_cnt < MAX_LINESTATE_DBC_CNT then
-      ls_dbc <= LINESTATE_INCST;
-      linestate_dbc_cnt <= linestate_dbc_cnt + 1;
-   else   -- linestate has been stable for MAX_LINESTATE_DBC_CNT pie_clk cycles
-      ls_dbc <= linestate_r;
-   end if;
+  else
 
+     linestate_r <= linestate;
+
+     if linestate /= linestate_r or init_linestate_dbc ='1' then
+        linestate_dbc_cnt <= 0;
+        ls_dbc <= LINESTATE_INCST;
+     elsif linestate_dbc_cnt < MAX_LINESTATE_DBC_CNT then
+        ls_dbc <= LINESTATE_INCST;
+        linestate_dbc_cnt <= linestate_dbc_cnt + 1;
+     else   -- linestate has been stable for MAX_LINESTATE_DBC_CNT pie_clk cycles
+        ls_dbc <= linestate_r;
+     end if;
+
+  end if;
 end if;
 
 end process linestate_debouncing_proc;
@@ -4220,33 +4256,37 @@ end process linestate_debouncing_proc;
 -- 2 CLK cycles for FS/HS Bus speed for 8-bit interface  (UTMI_16_BIT_INTERFACE is false)
 
 
-linestate_filter_clk_proc: process (pie_clk, reset_n)
+linestate_filter_clk_proc: process (pie_clk)
 
 begin
 
-if reset_n = '0' then
-   ls_filt <= LINESTATE_SE0;
-   se0_filt_cnt       <= 0;
-   se1_filt_cnt       <= 0;
+if pie_clk'event and pie_clk ='1' then
 
-elsif pie_clk'event and pie_clk ='1'then
+  if reset_n = '0' then
 
-   if linestate /= LINESTATE_SE0 and linestate /= LINESTATE_SE1 then
-      ls_filt <= linestate;
-      se0_filt_cnt <= 0;
-      se1_filt_cnt <= 0;
-   elsif linestate = LINESTATE_SE0 and se0_filt_cnt = MAX_SE0_FILT_CNT then
-      ls_filt <= linestate;   -- equivalent to linestate_filered <= SE0
-   elsif linestate = LINESTATE_SE1 and se1_filt_cnt = MAX_SE1_FILT_CNT then
-      ls_filt <= linestate;   -- equivalent to linestate_filered <= SE1
-   else
-     if linestate = LINESTATE_SE0 then
-      se0_filt_cnt <= se0_filt_cnt + 1; -- linestate_filtered
-     elsif linestate = LINESTATE_SE1 then 
-      se1_filt_cnt <= se1_filt_cnt + 1; -- linestate_filtered
+     ls_filt <= LINESTATE_SE0;
+     se0_filt_cnt       <= 0;
+     se1_filt_cnt       <= 0;
+
+  else
+
+     if linestate /= LINESTATE_SE0 and linestate /= LINESTATE_SE1 then
+        ls_filt <= linestate;
+        se0_filt_cnt <= 0;
+        se1_filt_cnt <= 0;
+     elsif linestate = LINESTATE_SE0 and se0_filt_cnt = MAX_SE0_FILT_CNT then
+        ls_filt <= linestate;   -- equivalent to linestate_filered <= SE0
+     elsif linestate = LINESTATE_SE1 and se1_filt_cnt = MAX_SE1_FILT_CNT then
+        ls_filt <= linestate;   -- equivalent to linestate_filered <= SE1
+     else
+       if linestate = LINESTATE_SE0 then
+        se0_filt_cnt <= se0_filt_cnt + 1; -- linestate_filtered
+       elsif linestate = LINESTATE_SE1 then 
+        se1_filt_cnt <= se1_filt_cnt + 1; -- linestate_filtered
+       end if;
      end if;
-   end if;
 
+  end if;
 end if;
 
 end process linestate_filter_clk_proc;
@@ -4254,69 +4294,73 @@ end process linestate_filter_clk_proc;
 
 
 
-timer_bus_event_clk_proc : process (pie_clk, reset_n)
+timer_bus_event_clk_proc : process (pie_clk)
 
 begin
 
-if reset_n = '0' then
+if pie_clk'event and pie_clk ='1' then
 
-   timer_bus_event <= 0;
-   timer_bus_event_timeout_r <= '0';
-   chirp_count <= 0;
-   isotoggle_r <= '0';
-   timer_sof     <= 0;
+  if reset_n = '0' then
 
-elsif pie_clk'event and pie_clk ='1'then
 
-   timer_bus_event_timeout_r <= '0';
+     timer_bus_event <= 0;
+     timer_bus_event_timeout_r <= '0';
+     chirp_count <= 0;
+     isotoggle_r <= '0';
+     timer_sof     <= 0;
 
-   if clear_timer_bus_event = '1' then
-      timer_bus_event <= 0;
-   elsif timer_bus_event =  MAX_BUS_EVENT_TIMER then  -- timeout occurs. unexpected behaviour
-      timer_bus_event_timeout_r <= '1';
-      timer_bus_event <= 0;
-   elsif  timer_bus_event_run = '1' then
-      timer_bus_event <= timer_bus_event + 1;
-   end if;
+  else
 
-   -- timer_sof (count down) is reinitialised if:
-   -- 1/ timer reaches 0 OR
-   -- 2/ if a SOF is correctly received OR
-   --
-   -- pie_isotoggle (isotoggle) signal is toggled :
-   --  1/ every time the timer expires (reaches 0) regardless a SOF is detected OR
-   --  2/ if a SOF is received in the half period of time preceding the expiration of the timer.
-   -- Check of the timer value when a SOF is received is done to avoid double toggling of
-   -- the signal if SOF is received a few clock cycles later than expected
-   if timer_sof = 0 then
-      isotoggle_r <= not isotoggle_r;
-      if dev_speed_r = USB_HIGH_SPEED then
-         timer_sof <= T_125us-1;
-      else
-         timer_sof <= T_1ms-1;
-      end if;
-   elsif new_sof_vld = '1' then
-      if dev_speed_r = USB_HIGH_SPEED then
-         if timer_sof < T_125us/2  then
-            isotoggle_r <= not isotoggle_r;
-         end if;
-         timer_sof <= T_125us-1;
-      else
-         if timer_sof < T_1ms/2 then
-            isotoggle_r <= not isotoggle_r;
-         end if;
-         timer_sof <= T_1ms-1;
-      end if;
-   else
-      timer_sof <= timer_sof - 1;
-   end if;
+     timer_bus_event_timeout_r <= '0';
 
-   if chirp_count_clear ='1' then
-      chirp_count <= 0;
-   elsif chirp_count_pls = '1' and chirp_count /=  MAX_CHIRP_COUNT-1 then
-      chirp_count <= chirp_count +1;
-   end if;
+     if clear_timer_bus_event = '1' then
+        timer_bus_event <= 0;
+     elsif timer_bus_event =  MAX_BUS_EVENT_TIMER then  -- timeout occurs. unexpected behaviour
+        timer_bus_event_timeout_r <= '1';
+        timer_bus_event <= 0;
+     elsif  timer_bus_event_run = '1' then
+        timer_bus_event <= timer_bus_event + 1;
+     end if;
 
+     -- timer_sof (count down) is reinitialised if:
+     -- 1/ timer reaches 0 OR
+     -- 2/ if a SOF is correctly received OR
+     --
+     -- pie_isotoggle (isotoggle) signal is toggled :
+     --  1/ every time the timer expires (reaches 0) regardless a SOF is detected OR
+     --  2/ if a SOF is received in the half period of time preceding the expiration of the timer.
+     -- Check of the timer value when a SOF is received is done to avoid double toggling of
+     -- the signal if SOF is received a few clock cycles later than expected
+     if timer_sof = 0 then
+        isotoggle_r <= not isotoggle_r;
+        if dev_speed_r = USB_HIGH_SPEED then
+           timer_sof <= T_125us-1;
+        else
+           timer_sof <= T_1ms-1;
+        end if;
+     elsif new_sof_vld = '1' then
+        if dev_speed_r = USB_HIGH_SPEED then
+           if timer_sof < T_125us/2  then
+              isotoggle_r <= not isotoggle_r;
+           end if;
+           timer_sof <= T_125us-1;
+        else
+           if timer_sof < T_1ms/2 then
+              isotoggle_r <= not isotoggle_r;
+           end if;
+           timer_sof <= T_1ms-1;
+        end if;
+     else
+        timer_sof <= timer_sof - 1;
+     end if;
+
+     if chirp_count_clear ='1' then
+        chirp_count <= 0;
+     elsif chirp_count_pls = '1' and chirp_count /=  MAX_CHIRP_COUNT-1 then
+        chirp_count <= chirp_count +1;
+     end if;
+
+  end if;
 end if;
 
 end process timer_bus_event_clk_proc;
@@ -4346,20 +4390,24 @@ end process timer_bus_event_comb_proc;
 
 
 
-timer_packet_handling_clk_proc: process (pie_clk, reset_n)
+timer_packet_handling_clk_proc: process (pie_clk)
 
 begin
 
-if reset_n = '0' then
+if pie_clk'event and pie_clk ='1' then
 
-   timer_packet_handling_r <= 0;
+  if reset_n = '0' then
 
-elsif pie_clk'event and pie_clk ='1'then
-   if reload_timer_packet_handling_nxt = '1' then
-      timer_packet_handling_r <= timer_packet_handling_nxt;
-   elsif timer_packet_handling_r/= 0 then
-      timer_packet_handling_r <= timer_packet_handling_r -1;
-   end if;
+
+     timer_packet_handling_r <= 0;
+
+  else
+     if reload_timer_packet_handling_nxt = '1' then
+        timer_packet_handling_r <= timer_packet_handling_nxt;
+     elsif timer_packet_handling_r/= 0 then
+        timer_packet_handling_r <= timer_packet_handling_r -1;
+     end if;
+  end if;
 end if;
 
 end process timer_packet_handling_clk_proc;
@@ -4910,18 +4958,22 @@ else
 end if;
 end process ulpi_oper_fsm_comb_proc;
 
-ulpi_oper_fsm_clk_proc : process (pie_clk, reset_n)
+ulpi_oper_fsm_clk_proc : process (pie_clk)
 
 begin
-   if reset_n = '0' then
-      ulpi_oper_state_r <= ULPI_OPER_RESET_PWR_INIT;
-      ulpi_wakeup_sync <= '0';
-   elsif pie_clk'event and pie_clk='1' then
-      ulpi_wakeup_sync <= '0';
-      if ulpi_pwrctrl_wakeup = '1' and ulpi_dir_r = '1' then
-        ulpi_wakeup_sync <= '1';
-      end if;
-      ulpi_oper_state_r <= ulpi_oper_state_nxt;
+   if pie_clk'event and pie_clk='1' then
+
+     if reset_n = '0' then
+
+        ulpi_oper_state_r <= ULPI_OPER_RESET_PWR_INIT;
+        ulpi_wakeup_sync <= '0';
+     else
+        ulpi_wakeup_sync <= '0';
+        if ulpi_pwrctrl_wakeup = '1' and ulpi_dir_r = '1' then
+          ulpi_wakeup_sync <= '1';
+        end if;
+        ulpi_oper_state_r <= ulpi_oper_state_nxt;
+     end if;
    end if;
 end process ulpi_oper_fsm_clk_proc;
 
@@ -4993,127 +5045,131 @@ begin
 
 end process ulpi_oper_decod_nxt_comb_proc;
 
-ulpi_reg_clk_proc : process(pie_clk,reset_n)
+ulpi_reg_clk_proc : process(pie_clk)
 begin
-   if reset_n = '0' then
-      ulpi_rxactive_r <= '0';
-      ulpi_rxerror_r <= '0';
-      ulpi_linestate_r <= "00";
-      ulpi_req_txcmd_fct_ctrl_reset_r <= '0';
-      ulpi_req_txcmd_fct_ctrl_wr_r <= '0';
-      ulpi_req_txcmd_fct_ctrl_susp_r <= '0';
-      ulpi_req_txcmd_otg_ctrl_wr_r <= '0';
-      ulpi_req_txcmd_int_stat_r <= '0';
-      ulpi_req_txcmd_dbg_r <= '0';
-      ulpi_req_xreg_wr_r <= '0';
-      ulpi_req_xreg_rd_r <= '0';
-      ulpi_tx_nopid_req_r <= '0';
-      ulpi_pwrst_r <= '0';
-      ulpi_pwrst_r_s <= '0';
-      ulpi_pwrst_det_r <= '0';
-      ulpi_arb_reg_r <= (others => '0');
-      ulpi_vbusvalid_r <= '0';
-      ulpi_req_low_power_mode_r <= '0';
-      ulpi_async_mode_r <= '0';
-      ulpi_arb_reg_pending_r <= '0';
-      ulpi_xreg_rdata_r <= (others => '0');
-   elsif pie_clk'event and pie_clk='1' then
-      ulpi_pwrst_r <= '1';
-      ulpi_pwrst_r_s <= ulpi_pwrst_r;
-      -- end of power-on-reset information needs to be registered until ulpi_dir_int is de-asserted by the PHY
-      if set_ulpi_pwrst_det = '1' then
-         ulpi_pwrst_det_r <= '1';
-      elsif clear_ulpi_pwrst_det = '1' then
-         ulpi_pwrst_det_r <= '0';
-      end if;
-      if set_new_rxcmd = '1' then  -- update of registers via a RXCMD byte
-         ulpi_rxactive_r <= ulpi_rxactive_cmd;
-         ulpi_rxerror_r <= ulpi_rxerror_cmd;
-         ulpi_linestate_r <= ulpi_linestate_cmd;
-         ulpi_vbusvalid_r <= ulpi_vbusvalid_cmd;
-      elsif set_ulpi_rxactive_line = '1' then  -- update of rxactive when dir was previously low
-         ulpi_rxactive_r <= '1';
-      elsif ulpi_dir_r = '0' and ulpi_dir_r_s = '1' then   -- falling edge of ulpi_dir_r
-         ulpi_rxactive_r <= '0';
-      end if;
-      -- ULPI 1.1 3.9.1: in Low Power Mode the PHY drives LineState on data(1:0).
-      -- Track it so a bus state that started in Low Power Mode (Resume K or reset SE0)
-      -- carries into Synchronous Mode; the PHY sends no RX CMD for it (ULPI 1.1 Figure 38).
-      if ulpi_async_mode_r = '1' and ulpi_dir_r = '1' and ulpi_turnaround = '0' then
-         ulpi_linestate_r <= ulpi_linestate_lpm;
-      end if;
-      if set_ulpi_req_txcmd_fct_ctrl_reset = '1' then
-         ulpi_req_txcmd_fct_ctrl_reset_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_RESET then
-         ulpi_req_txcmd_fct_ctrl_reset_r <= '0';
-      end if;
-      if set_ulpi_req_txcmd_fct_ctrl_wr = '1' or set_ulpi_req_txcmd_fct_ctrl_wr_oprst = '1' then
-         ulpi_req_txcmd_fct_ctrl_wr_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_WR then
-         ulpi_req_txcmd_fct_ctrl_wr_r <= '0';
-      end if;
-      if set_ulpi_req_txcmd_fct_ctrl_susp = '1' then
-        ulpi_req_txcmd_fct_ctrl_susp_r <= '1';
-      elsif (clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) or clear_ulpi_req_low_power_mode = '1' then
-         ulpi_req_txcmd_fct_ctrl_susp_r <= '0';
-      end if;
-      if set_ulpi_req_txcmd_otg_ctrl_wr_oprst = '1' then
-         ulpi_req_txcmd_otg_ctrl_wr_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_OTGCTRL_REG_WR then
-         ulpi_req_txcmd_otg_ctrl_wr_r <= '0';
-      end if;
-      if set_ulpi_req_txcmd_int_stat = '1' then
-         ulpi_req_txcmd_int_stat_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_INT_REG_RD then
-         ulpi_req_txcmd_int_stat_r <= '0';
-      end if;
-      if set_ulpi_req_txcmd_dbg = '1' then
-         ulpi_req_txcmd_dbg_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_DBG_REG_RD then
-         ulpi_req_txcmd_dbg_r <= '0';
-      end if;
-      if set_ulpi_req_xreg_wr = '1' then
-         ulpi_req_xreg_wr_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_XREG_WR then
-         ulpi_req_xreg_wr_r <= '0';
-      end if;
-      if set_ulpi_req_xreg_rd = '1' then
-          ulpi_req_xreg_rd_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_XREG_RD then
-          ulpi_req_xreg_rd_r <= '0';
-      end if;
-      if set_ulpi_arb_reg_pending = '1' then  -- pending register name needs to be memorized
-         ulpi_arb_reg_r <= ulpi_arb_reg_nxt;
-         ulpi_arb_reg_pending_r <= '1';
-      elsif clear_ulpi_req_txcmd = '1' or
-            (clear_ulpi_req_low_power_mode = '1' and
-             (ulpi_oper_state_r = ULPI_OPER_IDLE or
-              ulpi_oper_state_r = ULPI_OPER_CMD_RCV or
-              ulpi_oper_state_r = ULPI_OPER_PKT_RCV) and
-             ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
-         ulpi_arb_reg_r <= (others => '0');
-         ulpi_arb_reg_pending_r <= '0';
-      end if;
-      if set_ulpi_tx_nopid_req = '1' then
-         ulpi_tx_nopid_req_r <= '1';
-      elsif clear_ulpi_tx_nopid_req = '1' then
-         ulpi_tx_nopid_req_r <= '0';
-      end if;
-      -- low power mode specific (set has priority to clear):
-      if set_ulpi_req_low_power_mode = '1' then
-         ulpi_req_low_power_mode_r <= '1';
-      elsif clear_ulpi_req_low_power_mode = '1' then
-         ulpi_req_low_power_mode_r <= '0';
-      end if;
-      if set_ulpi_async_mode = '1' then
-         ulpi_async_mode_r <= '1';
-      elsif clear_ulpi_async_mode = '1' then
-         ulpi_async_mode_r <= '0';
-      end if;
-      -- ext registers access
-      if set_ulpi_reg_rdata_vld = '1' and ulpi_ext_reg = '1' then
-         ulpi_xreg_rdata_r <= ulpi_rxdata_r; -- read data needs to be hold until next phy_start pulse. ulpi_rxdata_r can have changed in the meantime
-      end if;
+   if pie_clk'event and pie_clk='1' then
+
+     if reset_n = '0' then
+
+        ulpi_rxactive_r <= '0';
+        ulpi_rxerror_r <= '0';
+        ulpi_linestate_r <= "00";
+        ulpi_req_txcmd_fct_ctrl_reset_r <= '0';
+        ulpi_req_txcmd_fct_ctrl_wr_r <= '0';
+        ulpi_req_txcmd_fct_ctrl_susp_r <= '0';
+        ulpi_req_txcmd_otg_ctrl_wr_r <= '0';
+        ulpi_req_txcmd_int_stat_r <= '0';
+        ulpi_req_txcmd_dbg_r <= '0';
+        ulpi_req_xreg_wr_r <= '0';
+        ulpi_req_xreg_rd_r <= '0';
+        ulpi_tx_nopid_req_r <= '0';
+        ulpi_pwrst_r <= '0';
+        ulpi_pwrst_r_s <= '0';
+        ulpi_pwrst_det_r <= '0';
+        ulpi_arb_reg_r <= (others => '0');
+        ulpi_vbusvalid_r <= '0';
+        ulpi_req_low_power_mode_r <= '0';
+        ulpi_async_mode_r <= '0';
+        ulpi_arb_reg_pending_r <= '0';
+        ulpi_xreg_rdata_r <= (others => '0');
+     else
+        ulpi_pwrst_r <= '1';
+        ulpi_pwrst_r_s <= ulpi_pwrst_r;
+        -- end of power-on-reset information needs to be registered until ulpi_dir_int is de-asserted by the PHY
+        if set_ulpi_pwrst_det = '1' then
+           ulpi_pwrst_det_r <= '1';
+        elsif clear_ulpi_pwrst_det = '1' then
+           ulpi_pwrst_det_r <= '0';
+        end if;
+        if set_new_rxcmd = '1' then  -- update of registers via a RXCMD byte
+           ulpi_rxactive_r <= ulpi_rxactive_cmd;
+           ulpi_rxerror_r <= ulpi_rxerror_cmd;
+           ulpi_linestate_r <= ulpi_linestate_cmd;
+           ulpi_vbusvalid_r <= ulpi_vbusvalid_cmd;
+        elsif set_ulpi_rxactive_line = '1' then  -- update of rxactive when dir was previously low
+           ulpi_rxactive_r <= '1';
+        elsif ulpi_dir_r = '0' and ulpi_dir_r_s = '1' then   -- falling edge of ulpi_dir_r
+           ulpi_rxactive_r <= '0';
+        end if;
+        -- ULPI 1.1 3.9.1: in Low Power Mode the PHY drives LineState on data(1:0).
+        -- Track it so a bus state that started in Low Power Mode (Resume K or reset SE0)
+        -- carries into Synchronous Mode; the PHY sends no RX CMD for it (ULPI 1.1 Figure 38).
+        if ulpi_async_mode_r = '1' and ulpi_dir_r = '1' and ulpi_turnaround = '0' then
+           ulpi_linestate_r <= ulpi_linestate_lpm;
+        end if;
+        if set_ulpi_req_txcmd_fct_ctrl_reset = '1' then
+           ulpi_req_txcmd_fct_ctrl_reset_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_RESET then
+           ulpi_req_txcmd_fct_ctrl_reset_r <= '0';
+        end if;
+        if set_ulpi_req_txcmd_fct_ctrl_wr = '1' or set_ulpi_req_txcmd_fct_ctrl_wr_oprst = '1' then
+           ulpi_req_txcmd_fct_ctrl_wr_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_WR then
+           ulpi_req_txcmd_fct_ctrl_wr_r <= '0';
+        end if;
+        if set_ulpi_req_txcmd_fct_ctrl_susp = '1' then
+          ulpi_req_txcmd_fct_ctrl_susp_r <= '1';
+        elsif (clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) or clear_ulpi_req_low_power_mode = '1' then
+           ulpi_req_txcmd_fct_ctrl_susp_r <= '0';
+        end if;
+        if set_ulpi_req_txcmd_otg_ctrl_wr_oprst = '1' then
+           ulpi_req_txcmd_otg_ctrl_wr_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_OTGCTRL_REG_WR then
+           ulpi_req_txcmd_otg_ctrl_wr_r <= '0';
+        end if;
+        if set_ulpi_req_txcmd_int_stat = '1' then
+           ulpi_req_txcmd_int_stat_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_INT_REG_RD then
+           ulpi_req_txcmd_int_stat_r <= '0';
+        end if;
+        if set_ulpi_req_txcmd_dbg = '1' then
+           ulpi_req_txcmd_dbg_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_DBG_REG_RD then
+           ulpi_req_txcmd_dbg_r <= '0';
+        end if;
+        if set_ulpi_req_xreg_wr = '1' then
+           ulpi_req_xreg_wr_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_XREG_WR then
+           ulpi_req_xreg_wr_r <= '0';
+        end if;
+        if set_ulpi_req_xreg_rd = '1' then
+            ulpi_req_xreg_rd_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' and ulpi_arb_reg_r = ULPI_ARB_XREG_RD then
+            ulpi_req_xreg_rd_r <= '0';
+        end if;
+        if set_ulpi_arb_reg_pending = '1' then  -- pending register name needs to be memorized
+           ulpi_arb_reg_r <= ulpi_arb_reg_nxt;
+           ulpi_arb_reg_pending_r <= '1';
+        elsif clear_ulpi_req_txcmd = '1' or
+              (clear_ulpi_req_low_power_mode = '1' and
+               (ulpi_oper_state_r = ULPI_OPER_IDLE or
+                ulpi_oper_state_r = ULPI_OPER_CMD_RCV or
+                ulpi_oper_state_r = ULPI_OPER_PKT_RCV) and
+               ulpi_arb_reg_r = ULPI_ARB_FCTCTRL_REG_SUSP) then
+           ulpi_arb_reg_r <= (others => '0');
+           ulpi_arb_reg_pending_r <= '0';
+        end if;
+        if set_ulpi_tx_nopid_req = '1' then
+           ulpi_tx_nopid_req_r <= '1';
+        elsif clear_ulpi_tx_nopid_req = '1' then
+           ulpi_tx_nopid_req_r <= '0';
+        end if;
+        -- low power mode specific (set has priority to clear):
+        if set_ulpi_req_low_power_mode = '1' then
+           ulpi_req_low_power_mode_r <= '1';
+        elsif clear_ulpi_req_low_power_mode = '1' then
+           ulpi_req_low_power_mode_r <= '0';
+        end if;
+        if set_ulpi_async_mode = '1' then
+           ulpi_async_mode_r <= '1';
+        elsif clear_ulpi_async_mode = '1' then
+           ulpi_async_mode_r <= '0';
+        end if;
+        -- ext registers access
+        if set_ulpi_reg_rdata_vld = '1' and ulpi_ext_reg = '1' then
+           ulpi_xreg_rdata_r <= ulpi_rxdata_r; -- read data needs to be hold until next phy_start pulse. ulpi_rxdata_r can have changed in the meantime
+        end if;
+     end if;
    end if;
 end process ulpi_reg_clk_proc;
 

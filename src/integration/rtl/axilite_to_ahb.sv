@@ -123,7 +123,7 @@ module axilite_to_ahb
     assign axi_w.wready  = ~w_pending_q  & (state_q == ST_IDLE);
 
     // Round-robin toggle: set on write completion, clear on read completion
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n)
             rr_last_was_write_q <= 1'b0;
         else if (state_q == ST_AXI_WR_RESP && axi_w.bvalid && axi_w.bready)
@@ -132,7 +132,7 @@ module axilite_to_ahb
             rr_last_was_write_q <= 1'b0;
     end
 
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             ar_pending_q <= 1'b0;
             ar_addr_q    <= '0;
@@ -146,7 +146,7 @@ module axilite_to_ahb
         end
     end
 
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             aw_pending_q <= 1'b0;
             aw_addr_q    <= '0;
@@ -162,7 +162,7 @@ module axilite_to_ahb
         end
     end
 
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             w_pending_q <= 1'b0;
             w_data_q    <= '0;
@@ -226,7 +226,7 @@ module axilite_to_ahb
         endcase
     end
 
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n)
             state_q <= ST_IDLE;
         else
@@ -236,7 +236,7 @@ module axilite_to_ahb
     // -----------------------------------------------------------
     // Capture AHB read data / response
     // -----------------------------------------------------------
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             rdata_q <= '0;
             rresp_q <= '0;
@@ -248,7 +248,7 @@ module axilite_to_ahb
 
     // AHB error response is a 2-cycle protocol: hresp=1 with hready=0
     // then hresp=1 with hready=1. Capture error on the final beat.
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (!rst_n) begin
             bresp_q <= '0;
         end else if (state_q == ST_AHB_WR_DATA && ahb_hreadyout) begin

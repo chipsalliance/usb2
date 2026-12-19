@@ -821,6 +821,13 @@ signal RG_BUSReset     : boolean;
 signal reset_n         : std_logic;
 signal sync_s_reset_n  : std_logic;
 signal sync_ss_reset_n : std_logic;
+signal pie_clk_free      : std_logic;
+signal pie_clk_free_func : std_logic;
+signal pie_clk_func      : std_logic;
+signal pie_rst_clk       : std_logic;
+signal pie_clk_rst_sel   : std_logic;
+signal utmi_clk_disable  : std_logic;
+signal clock_on_req      : std_logic;
 
 signal TM_Suspend: boolean;
 signal TM_IsoToggle: integer range 0 to 1;
@@ -1997,52 +2004,56 @@ usb_dma_1 : usb_dma
     end if;
   end process proc_hub_toggle_mux;
 
-  proc_hub_toggle_ff : process(hclk,hresetn)
+  proc_hub_toggle_ff : process(hclk)
   variable var_ep_position  : integer range 0 to C_NBPHYSEP;
   variable var_epnr         : integer range 0 to 31;
   variable var_dma_physepnr : integer range 0 to 31;
   begin
-    if hresetn = '0' then
-      hub_ep0_toggle <= (others => '0');
-      hub_ep_toggle  <= (others => '0');
-    elsif hclk'event and hclk = '1' then
-      if sync_busreset = '1' then
+    if hclk'event and hclk = '1' then
+
+      if hresetn = '0' then
+
         hub_ep0_toggle <= (others => '0');
-      elsif sync_pie_dev_selected < C_NBDEV then
-        if sync_sieint_setup_received = '1' then
-          hub_ep0_toggle(sync_pie_dev_selected*2)   <= '1';
-          hub_ep0_toggle(sync_pie_dev_selected*2+1) <= '1';
-        elsif dma_set_toggle = '1' and dma_physepnr < 2 then
-          hub_ep0_toggle(sync_pie_dev_selected*2 + dma_physepnr) <= '1';
-        elsif dma_clear_toggle = '1' and dma_physepnr < 2  then
-          hub_ep0_toggle(sync_pie_dev_selected*2 + dma_physepnr) <= '0';
-        end if;
-      end if;
-      if sync_busreset = '1' then
-        hub_ep_toggle <= (others => '0');
-      elsif sync_pie_dev_selected < C_NBDEV and dma_physepnr >= 2 then
-        var_ep_position := 0;
-        for i in 0 to C_NBDEV-1 loop
-          if i < sync_pie_dev_selected then
-            var_ep_position := var_ep_position + DEV_ARRAY(i).NBPHYSEP;
-          elsif i = sync_pie_dev_selected then
-             for j in 0 to DEV_ARRAY(i).NBPHYSEP loop
-               if DEV_ARRAY(i).EP(j).EPDIR = '0' then
-                 var_epnr := DEV_ARRAY(i).EP(j).EPNB*2;
-               else
-                 var_epnr := DEV_ARRAY(i).EP(j).EPNB*2+1;
-               end if;
-               var_dma_physepnr := dma_physepnr;
-               if var_dma_physepnr = var_epnr then
-                 if dma_set_toggle = '1' then
-                   hub_ep_toggle(var_ep_position+j) <= '1';
-                 elsif dma_clear_toggle = '1' then
-                   hub_ep_toggle(var_ep_position+j) <= '0';
-                 end if;
-               end if;
-             end loop;
+        hub_ep_toggle  <= (others => '0');
+      else
+        if sync_busreset = '1' then
+          hub_ep0_toggle <= (others => '0');
+        elsif sync_pie_dev_selected < C_NBDEV then
+          if sync_sieint_setup_received = '1' then
+            hub_ep0_toggle(sync_pie_dev_selected*2)   <= '1';
+            hub_ep0_toggle(sync_pie_dev_selected*2+1) <= '1';
+          elsif dma_set_toggle = '1' and dma_physepnr < 2 then
+            hub_ep0_toggle(sync_pie_dev_selected*2 + dma_physepnr) <= '1';
+          elsif dma_clear_toggle = '1' and dma_physepnr < 2  then
+            hub_ep0_toggle(sync_pie_dev_selected*2 + dma_physepnr) <= '0';
           end if;
-        end loop;
+        end if;
+        if sync_busreset = '1' then
+          hub_ep_toggle <= (others => '0');
+        elsif sync_pie_dev_selected < C_NBDEV and dma_physepnr >= 2 then
+          var_ep_position := 0;
+          for i in 0 to C_NBDEV-1 loop
+            if i < sync_pie_dev_selected then
+              var_ep_position := var_ep_position + DEV_ARRAY(i).NBPHYSEP;
+            elsif i = sync_pie_dev_selected then
+               for j in 0 to DEV_ARRAY(i).NBPHYSEP loop
+                 if DEV_ARRAY(i).EP(j).EPDIR = '0' then
+                   var_epnr := DEV_ARRAY(i).EP(j).EPNB*2;
+                 else
+                   var_epnr := DEV_ARRAY(i).EP(j).EPNB*2+1;
+                 end if;
+                 var_dma_physepnr := dma_physepnr;
+                 if var_dma_physepnr = var_epnr then
+                   if dma_set_toggle = '1' then
+                     hub_ep_toggle(var_ep_position+j) <= '1';
+                   elsif dma_clear_toggle = '1' then
+                     hub_ep_toggle(var_ep_position+j) <= '0';
+                   end if;
+                 end if;
+               end loop;
+            end if;
+          end loop;
+        end if;
       end if;
     end if;
   end process proc_hub_toggle_ff;
@@ -2397,31 +2408,35 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   hub_port_lpm_sup(1)          <= dev1_lpm_sup;
   hub_port_lpm_data_pending(1) <= dev1_lpm_nyet;
   
-  proc_hub_enable_q : process(hresetn,hclk)
+  proc_hub_enable_q : process(hclk)
   begin
-    if hresetn = '0' then
-      usb_dev_connect          <= '0';
-      usbreg_lpm_sup           <= '0';
-      usbreg_remotewakeup      <= '0';
-      usbreg_lpmremotewakeup   <= '0';
-      usb_phy_test_mode        <= (others => '0');
-    elsif hclk'event and hclk = '1' then
-      if hub_enable_q = '1' then
-        if sync_sieint_endtransfer = '1'    and sync_sieint_success      = '1' and
-           sync_sieint_epinfo_epnr = "0000" and sync_sieint_epinfo_epdir = '1' and
-           sync_pie_dev_selected = 0 then
-          usb_phy_test_mode    <= ep0_phy_test_mode;
-        end if;
-        usb_dev_connect        <= hub_connect;        
-        usbreg_lpm_sup         <= hub_lpm_sup;        
-        usbreg_remotewakeup    <= hub_remotewakeup;   
-        usbreg_lpmremotewakeup <= hub_lpmremotewakeup;
+    if hclk'event and hclk = '1' then
+
+      if hresetn = '0' then
+
+        usb_dev_connect          <= '0';
+        usbreg_lpm_sup           <= '0';
+        usbreg_remotewakeup      <= '0';
+        usbreg_lpmremotewakeup   <= '0';
+        usb_phy_test_mode        <= (others => '0');
       else
-        usb_phy_test_mode      <= usbreg_phy_test_mode;
-        usb_dev_connect        <= dev0_usbreg_dev_connect;
-        usbreg_lpm_sup         <= dev0_lpm_sup;
-        usbreg_remotewakeup    <= hub_port_remotewakeup(0);
-        usbreg_lpmremotewakeup <= hub_port_lpmremotewakeup(0);
+        if hub_enable_q = '1' then
+          if sync_sieint_endtransfer = '1'    and sync_sieint_success      = '1' and
+             sync_sieint_epinfo_epnr = "0000" and sync_sieint_epinfo_epdir = '1' and
+             sync_pie_dev_selected = 0 then
+            usb_phy_test_mode    <= ep0_phy_test_mode;
+          end if;
+          usb_dev_connect        <= hub_connect;        
+          usbreg_lpm_sup         <= hub_lpm_sup;        
+          usbreg_remotewakeup    <= hub_remotewakeup;   
+          usbreg_lpmremotewakeup <= hub_lpmremotewakeup;
+        else
+          usb_phy_test_mode      <= usbreg_phy_test_mode;
+          usb_dev_connect        <= dev0_usbreg_dev_connect;
+          usbreg_lpm_sup         <= dev0_lpm_sup;
+          usbreg_remotewakeup    <= hub_port_remotewakeup(0);
+          usbreg_lpmremotewakeup <= hub_port_lpmremotewakeup(0);
+        end if;
       end if;
     end if;
   end process proc_hub_enable_q;
@@ -2460,35 +2475,39 @@ usb_app_hw_hub_1 : usb_app_hw_hub
 
   dev1_portreset <= '1' when hub_port_reset(1) = '1' or sync_busreset = '1' else '0';
   
-  PROC_SETUP_TO_DECODE : process(hclk,hresetn)
+  PROC_SETUP_TO_DECODE : process(hclk)
   begin
-    if hresetn = '0' then
-      usbreg_setup_to_decode <= (others => '0');
-      reg_dev_addr           <= (others => '0');
-      reg_dev_addr_tmp       <= (others => '0');
-    elsif hclk = '1' and hclk'event then
-      if sync_sieint_setup_received = '1' and sync_pie_dev_selected < C_NBDEV then
-        usbreg_setup_to_decode(sync_pie_dev_selected) <= '1';
-        for i in 0 to 6 loop
-          reg_dev_addr(sync_pie_dev_selected*7+i)     <= sieint_usbaddress(i);
-          reg_dev_addr_tmp(sync_pie_dev_selected*7+i) <= sieint_usbaddress(i);
+    if hclk = '1' and hclk'event then
+
+      if hresetn = '0' then
+
+        usbreg_setup_to_decode <= (others => '0');
+        reg_dev_addr           <= (others => '0');
+        reg_dev_addr_tmp       <= (others => '0');
+      else
+        if sync_sieint_setup_received = '1' and sync_pie_dev_selected < C_NBDEV then
+          usbreg_setup_to_decode(sync_pie_dev_selected) <= '1';
+          for i in 0 to 6 loop
+            reg_dev_addr(sync_pie_dev_selected*7+i)     <= sieint_usbaddress(i);
+            reg_dev_addr_tmp(sync_pie_dev_selected*7+i) <= sieint_usbaddress(i);
+          end loop;
+        end if;
+        for i in 0 to C_NBDEV-1 loop
+          if ep0_setupdone(i) = '1' then
+            usbreg_setup_to_decode(i)    <= '0';
+            if ep0_new_address = '1' then
+              for j in 0 to 6 loop
+                reg_dev_addr_tmp(i*7+j) <= ep0_address(j);
+              end loop;
+            end if;
+          end if;
+          if sync_busreset = '1' then
+            usbreg_setup_to_decode <= (others => '0');
+            reg_dev_addr           <= (others => '0');
+            reg_dev_addr_tmp       <= (others => '0');
+          end if;
         end loop;
       end if;
-      for i in 0 to C_NBDEV-1 loop
-        if ep0_setupdone(i) = '1' then
-          usbreg_setup_to_decode(i)    <= '0';
-          if ep0_new_address = '1' then
-            for j in 0 to 6 loop
-              reg_dev_addr_tmp(i*7+j) <= ep0_address(j);
-            end loop;
-          end if;
-        end if;
-        if sync_busreset = '1' then
-          usbreg_setup_to_decode <= (others => '0');
-          reg_dev_addr           <= (others => '0');
-          reg_dev_addr_tmp       <= (others => '0');
-        end if;
-      end loop;
     end if;
   end process PROC_SETUP_TO_DECODE;
   
@@ -2544,47 +2563,86 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   -- Otherwise the hub register PHY mode selects it. If UTMI clock is not supported,
   -- usbreg_phy_mode is always 1 selecting ULPI clock.
   pie_clk_sel  <= scan_pie_clk_sel when scan_mode = '1' else usbreg_phy_mode;
+
+  -- During reset (functional mode), utmi_clk and ulpi_clk are mutually exclusive
+  -- (the unused PHY clock is tied low), while usbreg_phy_mode resets to 0 (UTMI).
+  -- Routing the active PHY clock during reset ensures synchronous-reset PIE
+  -- flops receive active clock edges in both UTMI-only and ULPI-only systems.
+  pie_rst_clk     <= utmi_clk or ulpi_clk;
+  pie_clk_rst_sel <= (not hresetn) when scan_mode = '0' else '0';
+
+  -- Ungated PHY clock mux for the PIE reset synchronizer so hresetn is
+  -- synchronized even while u_utmi_clk_gate has gated utmi_clk_int off.
+  u_pie_clk_free_func_mux : caliptra_prim_clock_mux2
+    port map (
+      clk0_i => utmi_clk,
+      clk1_i => ulpi_clk,
+      sel_i  => pie_clk_sel,
+      clk_o  => pie_clk_free_func
+    );
+
+  u_pie_clk_free_mux : caliptra_prim_clock_mux2
+    port map (
+      clk0_i => pie_clk_free_func,
+      clk1_i => pie_rst_clk,
+      sel_i  => pie_clk_rst_sel,
+      clk_o  => pie_clk_free
+    );
+
+  -- Force UTMI clock gate enabled whenever PIE reset is asserted so
+  -- synchronous-reset PIE-domain flops receive active clock edges.
+  utmi_clk_disable <= utmi_clk_not_ok_ss and reset_n;
+
   u_utmi_clk_gate : usb_and_icg
     port map (
       clk         => utmi_clk,
-      clk_disable => utmi_clk_not_ok_ss,
+      clk_disable => utmi_clk_disable,
       -- Tied low for functional operation. DFT scan insertion overrides the
       -- clock gate test enable, consistent with other Caliptra-SS clock gates.
       te          => '0',
       clk_cg      => utmi_clk_int
     );
   
-  u_pie_clk_mux : caliptra_prim_clock_mux2
+  u_pie_clk_func_mux : caliptra_prim_clock_mux2
     port map (
       clk0_i => utmi_clk_int,
       clk1_i => ulpi_clk,
       sel_i  => pie_clk_sel,
+      clk_o  => pie_clk_func
+    );
+
+  u_pie_clk_mux : caliptra_prim_clock_mux2
+    port map (
+      clk0_i => pie_clk_func,
+      clk1_i => pie_rst_clk,
+      sel_i  => pie_clk_rst_sel,
       clk_o  => pie_clk
     );
 
-  utmi_reset_detect_proc : process(hclk,hresetn)
+  utmi_reset_detect_proc : process(hclk)
   begin
-    if hresetn = '0' then
-      atx_reset_core       <= '0';
-      clk_counter_atx_core <= RESET_CYCLE;
-    elsif hclk'event and hclk = '1' then
-      if (clk_counter_atx_core > 0) then
-         clk_counter_atx_core <= clk_counter_atx_core -1;
-         atx_reset_core       <= '1';
+    if hclk'event and hclk = '1' then
+      if hresetn = '0' then
+        atx_reset_core       <= '0';
+        clk_counter_atx_core <= RESET_CYCLE;
       else
-         atx_reset_core       <= '0';
+        if (clk_counter_atx_core > 0) then
+           clk_counter_atx_core <= clk_counter_atx_core -1;
+           atx_reset_core       <= '1';
+        else
+           atx_reset_core       <= '0';
+        end if;
       end if;
-   end if;
+    end if;
   end process utmi_reset_detect_proc;
 
-  -- Reset resynchronization (ahb --> USB clock domain):
-  proc_pie_reset_gen : process(hresetn,pie_clk)
+  -- Reset synchronization (AHB --> USB PIE clock domain):
+  -- Two-stage synchronous synchronizer on the ungated PHY clock so both
+  -- assertion and deassertion of reset_n are synchronous to pie_clk.
+  proc_pie_reset_gen : process(pie_clk_free)
   begin
-    if hresetn = '0' then
-      sync_s_reset_n  <= '0';
-      sync_ss_reset_n <= '0';
-    elsif pie_clk'event and pie_clk = '1' then
-      sync_s_reset_n  <= sync_s_reset_n or not(sync_s_reset_n);
+    if pie_clk_free'event and pie_clk_free = '1' then
+      sync_s_reset_n  <= hresetn;
       sync_ss_reset_n <= sync_s_reset_n;
     end if;
   end process proc_pie_reset_gen;
@@ -2609,36 +2667,40 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     generic map (Width => 1)
     port map (clk_i => pie_clk, rst_ni => reset_n, d_i(0) => pie_vbusvalid, q_o(0) => pie_vbusvalid_r);
 
-  vbus_debounc_proc : process (pie_clk,reset_n)
+  vbus_debounc_proc : process (pie_clk)
   begin
-    if reset_n = '0' then
-       VBusDebounced             <= '0';
-       DebounceTimer             <=  0;
-       pie_isotoggle_r           <= '0';
-    elsif pie_clk'event and pie_clk = '1' then
-       pie_isotoggle_r <= pie_isotoggle;
-       if pie_vbusvalid_r = '1' or (DebounceTimer > 0) then
-          VBusDebounced <= '1';
-       else
-          VBusDebounced <= '0';
-       end if;
-       if pie_vbusvalid_r = '1' then
-          DebounceTimer <= VBUS_DEBOUNCE_TIME;
-       elsif pie_isotoggle = '1' xor pie_isotoggle_r = '1'  then -- every toggling of isotoggle signal
-          if (DebounceTimer > 0) then
-             DebounceTimer <= DebounceTimer -1;
-          end if;
-       end if;
+    if pie_clk'event and pie_clk = '1' then
+
+      if reset_n = '0' then
+
+         VBusDebounced             <= '0';
+         DebounceTimer             <=  0;
+         pie_isotoggle_r           <= '0';
+      else
+         pie_isotoggle_r <= pie_isotoggle;
+         if pie_vbusvalid_r = '1' or (DebounceTimer > 0) then
+            VBusDebounced <= '1';
+         else
+            VBusDebounced <= '0';
+         end if;
+         if pie_vbusvalid_r = '1' then
+            DebounceTimer <= VBUS_DEBOUNCE_TIME;
+         elsif pie_isotoggle = '1' xor pie_isotoggle_r = '1'  then -- every toggling of isotoggle signal
+            if (DebounceTimer > 0) then
+               DebounceTimer <= DebounceTimer -1;
+            end if;
+         end if;
+      end if;
     end if;
   end process vbus_debounc_proc;
 
-  clk_off_counter_proc : process (pie_clk, reset_n, scan_mode, set_clock_on)
+  clk_off_counter_proc : process (pie_clk)
   begin
-     if reset_n = '0' or (set_clock_on = '1' and scan_mode = '0') then
-      clk_off_counter   <= CLOCKOFF_CYCLE;
-      clock_on          <= '1';
-    elsif pie_clk'event and pie_clk = '1' then
-      if clk_off_counter = 0 then
+    if pie_clk'event and pie_clk = '1' then
+      if reset_n = '0' or (set_clock_on = '1' and scan_mode = '0') then
+        clk_off_counter <= CLOCKOFF_CYCLE;
+        clock_on        <= '1';
+      elsif clk_off_counter = 0 then
         clock_on        <= '0';
       else
         clk_off_counter <= clk_off_counter -1;
@@ -2646,15 +2708,17 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     end if;
   end process clk_off_counter_proc;
 
-  utmi_clk_ok_proc : process(utmi_clk, scan_mode, hresetn, sys_utmi_clkin_lock, clock_on)
+  utmi_clk_ok_proc : process(utmi_clk)
   begin
-    if hresetn = '0' or
-       ((sys_utmi_clkin_lock = '0' or clock_on = '0') and scan_mode = '0') then
-      utmi_clk_not_ok_s  <= '1';
-      utmi_clk_not_ok_ss <= '1';
-    elsif(utmi_clk'event and utmi_clk = '1') then
-      utmi_clk_not_ok_s  <= not(sys_utmi_clkin_lock and clock_on);
-      utmi_clk_not_ok_ss <= utmi_clk_not_ok_s;
+    if (utmi_clk'event and utmi_clk = '1') then
+      if reset_n = '0' then
+        -- Force UTMI clock enabled during reset so PIE-domain flops reset cleanly.
+        utmi_clk_not_ok_s  <= '0';
+        utmi_clk_not_ok_ss <= '0';
+      else
+        utmi_clk_not_ok_s  <= (not (sys_utmi_clkin_lock and clock_on_req)) and (not scan_mode);
+        utmi_clk_not_ok_ss <= utmi_clk_not_ok_s;
+      end if;
     end if;
   end process utmi_clk_ok_proc;
 
@@ -2686,17 +2750,21 @@ usb_app_hw_hub_1 : usb_app_hw_hub
   -- If there are equal, AHB counter counts down. Asynchronous datalines can be interpreted if clock_counter_ahb = 0 (data_line_low_power_en = '1')
   -- USB need clock (that allows to switch off AHB clock) can only be de-asserted when data_line_low_power_en = '1'
 
-  dataline_low_power_pie_clk_proc : process(pie_clk, reset_n)
+  dataline_low_power_pie_clk_proc : process(pie_clk)
   begin
-    if (reset_n = '0') then
-      clock_counter_usb <= 0 ;
-      ulpi_awake_s      <= '0';
-    elsif  (pie_clk'event and pie_clk='1') then
-      ulpi_awake_s      <= ulpi_awake;  
-      if clock_counter_usb = 0 or ulpi_awake = '1' then
-        clock_counter_usb <= CLOCK_COUNTER_USB_MAX;
+    if (pie_clk'event and pie_clk='1') then
+
+      if (reset_n = '0') then
+
+        clock_counter_usb <= 0 ;
+        ulpi_awake_s      <= '0';
       else
-        clock_counter_usb <= clock_counter_usb - 1;
+        ulpi_awake_s      <= ulpi_awake;  
+        if clock_counter_usb = 0 or ulpi_awake = '1' then
+          clock_counter_usb <= CLOCK_COUNTER_USB_MAX;
+        else
+          clock_counter_usb <= clock_counter_usb - 1;
+        end if;
       end if;
     end if;
   end process dataline_low_power_pie_clk_proc;
@@ -2710,47 +2778,57 @@ usb_app_hw_hub_1 : usb_app_hw_hub
     generic map (Width => 1)
     port map (clk_i => hclk, rst_ni => hresetn, d_i(0) => clock_counter_usb_bit3, q_o(0) => clock_counter_usb_msb_z);
 
-  dataline_low_power_ahb_clk_proc: process (hclk, hresetn)
+  dataline_low_power_ahb_clk_proc: process (hclk)
   begin
-    if (hresetn = '0') then
-      clock_counter_ahb        <= CLOCK_COUNTER_AHB_MAX;
-      clock_counter_usb_msb_zz <= '0';
-      dataline_low_power_en    <= '0';
-    elsif hclk'event and hclk = '1' then
-      clock_counter_usb_msb_zz <= clock_counter_usb_msb_z;
-      if ulpi_awake_ahb_ss = '1' then
-        clock_counter_ahb     <= CLOCK_COUNTER_AHB_MAX;
-        dataline_low_power_en <= '0';            
-      elsif clock_counter_ahb = 0 then
-        dataline_low_power_en <= '1';
-      elsif (clock_counter_usb_msb_z = clock_counter_usb_msb_zz ) then
-        clock_counter_ahb <= clock_counter_ahb -1;
+    if hclk'event and hclk = '1' then
+
+      if (hresetn = '0') then
+
+        clock_counter_ahb        <= CLOCK_COUNTER_AHB_MAX;
+        clock_counter_usb_msb_zz <= '0';
+        dataline_low_power_en    <= '0';
       else
-        clock_counter_ahb <= CLOCK_COUNTER_AHB_MAX;
+        clock_counter_usb_msb_zz <= clock_counter_usb_msb_z;
+        if ulpi_awake_ahb_ss = '1' then
+          clock_counter_ahb     <= CLOCK_COUNTER_AHB_MAX;
+          dataline_low_power_en <= '0';            
+        elsif clock_counter_ahb = 0 then
+          dataline_low_power_en <= '1';
+        elsif (clock_counter_usb_msb_z = clock_counter_usb_msb_zz ) then
+          clock_counter_ahb <= clock_counter_ahb -1;
+        else
+          clock_counter_ahb <= CLOCK_COUNTER_AHB_MAX;
+        end if;
       end if;
     end if;
   end process dataline_low_power_ahb_clk_proc;
 
   -- UTMI or ULPI:
-  WAKEUP_DETECTION : process (pie_clk, reset_n)
+  WAKEUP_DETECTION : process (pie_clk)
   begin
-    if reset_n = '0' then
-      dp_s         <= '0';
-      dm_s         <= '0';
-      ulpi_dir_s   <= '0';
-      ulpi_dir_ss  <= '0';
-    elsif pie_clk'event and pie_clk ='1' then
-      dp_s         <= dp;
-      dm_s         <= dm;
-      ulpi_dir_s   <= ulpi_dir;
-      ulpi_dir_ss  <= ulpi_dir_s;
+    if pie_clk'event and pie_clk ='1' then
+
+      if reset_n = '0' then
+
+        dp_s         <= '0';
+        dm_s         <= '0';
+        ulpi_dir_s   <= '0';
+        ulpi_dir_ss  <= '0';
+      else
+        dp_s         <= dp;
+        dm_s         <= dm;
+        ulpi_dir_s   <= ulpi_dir;
+        ulpi_dir_ss  <= ulpi_dir_s;
+      end if;
     end if;
   end process WAKEUP_DETECTION;
 
-  usb_needclk <= clock_on;
+  clock_on_req <= clock_on or set_clock_on;
+
+  usb_needclk <= clock_on_req;
   
   -- Only relevant for UTMI:
-  utmi_suspendm <= clock_on when phy_mode = '0' else '0';
+  utmi_suspendm <= clock_on_req when phy_mode = '0' else '0';
 
   ulpi_pwrctrl_wakeup <= set_clock_on_ulpi; --This is the asynchronous wakeup trigger for the ULPI PHY
 
@@ -2766,6 +2844,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
                             (sys_dev_wakeup_n = '0')                          or
                             (ulpi_int_lp = '1' and phy_mode = '1')            or
                             (usbreg_phy_start = '1')                          or
+                            (hresetn = '0')                                   or
                             (reset_n = '0')) --reset_n is derived from hrstn. It is asserted until the UTMI clock is on. 
                                              --After this, it is deasserted again
                   else '0';
@@ -2781,6 +2860,7 @@ usb_app_hw_hub_1 : usb_app_hw_hub
                                  (sys_dev_wakeup_n = '0')                       or
                                  (ulpi_int_lp = '1' and phy_mode = '1')         or
                                  (usbreg_phy_start = '1')                       or
+                                 (hresetn = '0')                                or
                                  (reset_n = '0')
 				)                                    
                            else '0';
