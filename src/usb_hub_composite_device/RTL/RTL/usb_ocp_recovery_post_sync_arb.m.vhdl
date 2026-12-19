@@ -448,25 +448,29 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       "100" when T_STATUS,
       "101" when T_PROT_STALL;
 
-    setup_debug_clk_proc : process (hclk, hresetn)
+    setup_debug_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        dev0_dbg_setup_generation_r <= (others => '0');
-        dev0_dbg_setup_owner_ocp_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           dev0_dbg_setup_generation_r <= (others => '0');
           dev0_dbg_setup_owner_ocp_r <= '0';
-        elsif (new_setup_c /= '0') or (ocp_claim_abort_i /= '0') or
-              ((fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1')) then
-          dev0_dbg_setup_generation_r <= dev0_dbg_setup_generation_r;
-          dev0_dbg_setup_owner_ocp_r <= dev0_dbg_setup_owner_ocp_r;
         else
-          -- Leaving MIRROR counts the completed current SETUP only once.
-          if (st = T_MIRROR) and (setup_complete_c = '1') and
-             (setup_valid_c = '1') then
-            dev0_dbg_setup_generation_r <= dev0_dbg_setup_generation_r + 1;
-            dev0_dbg_setup_owner_ocp_r <= setup_claim_c;
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+            dev0_dbg_setup_generation_r <= (others => '0');
+            dev0_dbg_setup_owner_ocp_r <= '0';
+          elsif (new_setup_c /= '0') or (ocp_claim_abort_i /= '0') or
+                ((fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1')) then
+            dev0_dbg_setup_generation_r <= dev0_dbg_setup_generation_r;
+            dev0_dbg_setup_owner_ocp_r <= dev0_dbg_setup_owner_ocp_r;
+          else
+            -- Leaving MIRROR counts the completed current SETUP only once.
+            if (st = T_MIRROR) and (setup_complete_c = '1') and
+               (setup_valid_c = '1') then
+              dev0_dbg_setup_generation_r <= dev0_dbg_setup_generation_r + 1;
+              dev0_dbg_setup_owner_ocp_r <= setup_claim_c;
+            end if;
           end if;
         end if;
       end if;
@@ -790,21 +794,25 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
 
     -- Report failed write DATA attempts, including retransmissions during
     -- IN STATUS, without changing the PIE discard or response path.
-    rx_crc_error_clk_proc : process (hclk, hresetn)
+    rx_crc_error_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        rx_crc_error_r <= '0';
-      elsif rising_edge(hclk) then
-        rx_crc_error_r <= '0';
-        if (sync_busreset = '0') and (ocp_teardown_c = '0')
-           and (wire_ocp_r = '1') and (sync_sieint_endtransfer_i = '1')
-           and (sync_sieint_success_i = '0')
-           and (sync_sieint_errortype_i = PIE_ERR_DATA_CRC)
-           and (sync_sieint_epinfo_epdir_i = '0')
-           and (sync_sieint_epinfo_setup_i = '0')
-           and (xfer_dir_in_r = '0') and (nbytes_r /= 0)
-           and ((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS)) then
-          rx_crc_error_r <= '1';
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
+          rx_crc_error_r <= '0';
+        else
+          rx_crc_error_r <= '0';
+          if (sync_busreset = '0') and (ocp_teardown_c = '0')
+             and (wire_ocp_r = '1') and (sync_sieint_endtransfer_i = '1')
+             and (sync_sieint_success_i = '0')
+             and (sync_sieint_errortype_i = PIE_ERR_DATA_CRC)
+             and (sync_sieint_epinfo_epdir_i = '0')
+             and (sync_sieint_epinfo_setup_i = '0')
+             and (xfer_dir_in_r = '0') and (nbytes_r /= 0)
+             and ((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS)) then
+            rx_crc_error_r <= '1';
+          end if;
         end if;
       end if;
     end process rx_crc_error_clk_proc;
@@ -920,257 +928,293 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       end case;
     end process fsm_next_proc;
 
-    state_clk_proc : process (hclk, hresetn)
+    state_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        st <= T_IDLE;
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           st <= T_IDLE;
         else
-          st <= st_next;
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
+            st <= T_IDLE;
+          else
+            st <= st_next;
+          end if;
         end if;
       end if;
     end process state_clk_proc;
 
-    setup_capture_clk_proc : process (hclk, hresetn)
+    setup_capture_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        cap_rxdata <= (others => '0');
-        cap_rx_nbytes <= (others => '0');
-        cap_done <= '0';
-        end_seen <= '0';
-        succ_seen <= '0';
-        xfer_dir_in_r <= '0';
-        nbytes_r <= (others => '0');
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
-          cap_done <= '0';
-          end_seen <= '0';
-          succ_seen <= '0';
-        elsif new_setup_c = '1' then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
+          cap_rxdata <= (others => '0');
           cap_rx_nbytes <= (others => '0');
           cap_done <= '0';
           end_seen <= '0';
           succ_seen <= '0';
-        elsif not ((fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1')) and
-              (st = T_MIRROR) then
-          if sync_sieint_rxdatavalid_i = '1' then
-            cap_rxdata <= sync_sieint_rxdata_i;
-            cap_done <= '1';
-            xfer_dir_in_r <= sync_sieint_rxdata_i(7);
-            nbytes_r <= unsigned(sync_sieint_rxdata_i(63 downto 48));
-          end if;
-          if sync_sieint_endtransfer_i = '1' then
-            cap_rx_nbytes <= sync_sieint_rx_nbytes_i;
-            end_seen <= '1';
-            if sync_sieint_success_i = '1' then
-              succ_seen <= '1';
+          xfer_dir_in_r <= '0';
+          nbytes_r <= (others => '0');
+        else
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
+            cap_done <= '0';
+            end_seen <= '0';
+            succ_seen <= '0';
+          elsif new_setup_c = '1' then
+            cap_rx_nbytes <= (others => '0');
+            cap_done <= '0';
+            end_seen <= '0';
+            succ_seen <= '0';
+          elsif not ((fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1')) and
+                (st = T_MIRROR) then
+            if sync_sieint_rxdatavalid_i = '1' then
+              cap_rxdata <= sync_sieint_rxdata_i;
+              cap_done <= '1';
+              xfer_dir_in_r <= sync_sieint_rxdata_i(7);
+              nbytes_r <= unsigned(sync_sieint_rxdata_i(63 downto 48));
+            end if;
+            if sync_sieint_endtransfer_i = '1' then
+              cap_rx_nbytes <= sync_sieint_rx_nbytes_i;
+              end_seen <= '1';
+              if sync_sieint_success_i = '1' then
+                succ_seen <= '1';
+              end if;
             end if;
           end if;
         end if;
       end if;
     end process setup_capture_clk_proc;
 
-    setup_publish_clk_proc : process (hclk, hresetn)
+    setup_publish_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        sp_sent <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           sp_sent <= '0';
         else
-          if setup_pkt_vld_c = '1' then
-            sp_sent <= '1';
-          end if;
-          if new_setup_c = '1' then
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
             sp_sent <= '0';
+          else
+            if setup_pkt_vld_c = '1' then
+              sp_sent <= '1';
+            end if;
+            if new_setup_c = '1' then
+              sp_sent <= '0';
+            end if;
           end if;
         end if;
       end if;
     end process setup_publish_clk_proc;
 
-    response_meta_clk_proc : process (hclk, hresetn)
+    response_meta_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        tx_response_bytes_r <= (others => '0');
-        tx_response_known_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           tx_response_bytes_r <= (others => '0');
           tx_response_known_r <= '0';
         else
-          if st = T_META_WAIT then
-            tx_response_bytes_r <= unsigned(ctrl_in_resp_bytes);
-            tx_response_known_r <= ctrl_in_resp_known;
-          end if;
-          if new_setup_c = '1' then
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
             tx_response_bytes_r <= (others => '0');
             tx_response_known_r <= '0';
+          else
+            if st = T_META_WAIT then
+              tx_response_bytes_r <= unsigned(ctrl_in_resp_bytes);
+              tx_response_known_r <= ctrl_in_resp_known;
+            end if;
+            if new_setup_c = '1' then
+              tx_response_bytes_r <= (others => '0');
+              tx_response_known_r <= '0';
+            end if;
           end if;
         end if;
       end if;
     end process response_meta_clk_proc;
 
-    data_toggle_clk_proc : process (hclk, hresetn)
+    data_toggle_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        in_data_toggle_r <= '1';
-        out_data_toggle_r <= '1';
-        zlp_phase_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
-          in_data_toggle_r <= '1';
-          out_data_toggle_r <= '1';
-          zlp_phase_r <= '0';
-        elsif (new_setup_c = '1') or (ep0_ocp_owner_r = '0') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           in_data_toggle_r <= '1';
           out_data_toggle_r <= '1';
           zlp_phase_r <= '0';
         else
-          if rx_data_good_c = '1' then
-            out_data_toggle_r <= not out_data_toggle_r;
-          end if;
-          -- Non-iso PIE IN success is asserted only on a received valid ACK.
-          -- Neither a duplicate OUT nor an IN STATUS advances this DATA bit.
-          if (st = T_DATA) and (xfer_dir_in_r = '1') and
-             (sync_sieint_epinfo_epdir_i = '1') and
-             (sync_sieint_epinfo_setup_i = '0') and
-             (rsp_snap_active_r = '1') and (st_end_c = '1') then
-            in_data_toggle_r <= not in_data_toggle_r;
-            if (zlp_phase_r = '0') and (zlp_owed_c = '1') then
-              zlp_phase_r <= '1';
-            else
-              zlp_phase_r <= '0';
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
+            in_data_toggle_r <= '1';
+            out_data_toggle_r <= '1';
+            zlp_phase_r <= '0';
+          elsif (new_setup_c = '1') or (ep0_ocp_owner_r = '0') then
+            in_data_toggle_r <= '1';
+            out_data_toggle_r <= '1';
+            zlp_phase_r <= '0';
+          else
+            if rx_data_good_c = '1' then
+              out_data_toggle_r <= not out_data_toggle_r;
+            end if;
+            -- Non-iso PIE IN success is asserted only on a received valid ACK.
+            -- Neither a duplicate OUT nor an IN STATUS advances this DATA bit.
+            if (st = T_DATA) and (xfer_dir_in_r = '1') and
+               (sync_sieint_epinfo_epdir_i = '1') and
+               (sync_sieint_epinfo_setup_i = '0') and
+               (rsp_snap_active_r = '1') and (st_end_c = '1') then
+              in_data_toggle_r <= not in_data_toggle_r;
+              if (zlp_phase_r = '0') and (zlp_owed_c = '1') then
+                zlp_phase_r <= '1';
+              else
+                zlp_phase_r <= '0';
+              end if;
             end if;
           end if;
         end if;
       end if;
     end process data_toggle_clk_proc;
 
-    fifo_reservation_clk_proc : process (hclk, hresetn)
+    fifo_reservation_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        fifo_reservation_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           fifo_reservation_r <= '0';
-        elsif (rx_backend_busy_c = '1') or (rx_data_good_c = '1') then
-          if rx_drain_done_r = '1' then
-            fifo_reservation_r <= '0';
-          end if;
         else
-          if (fifo_out_request_c = '1') and (fifo_reservation_r = '0') and
-             (fifo_admission_ok_c = '1') and
-             (rx_captured_beats_r =
-              to_unsigned(0, rx_captured_beats_r'length)) then
-            fifo_reservation_r <= '1';
-          end if;
-          if (rx_length_error_r = '1') or
-             (new_setup_c = '1') then
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
             fifo_reservation_r <= '0';
+          elsif (rx_backend_busy_c = '1') or (rx_data_good_c = '1') then
+            if rx_drain_done_r = '1' then
+              fifo_reservation_r <= '0';
+            end if;
+          else
+            if (fifo_out_request_c = '1') and (fifo_reservation_r = '0') and
+               (fifo_admission_ok_c = '1') and
+               (rx_captured_beats_r =
+                to_unsigned(0, rx_captured_beats_r'length)) then
+              fifo_reservation_r <= '1';
+            end if;
+            if (rx_length_error_r = '1') or
+               (new_setup_c = '1') then
+              fifo_reservation_r <= '0';
+            end if;
           end if;
         end if;
       end if;
     end process fifo_reservation_clk_proc;
 
-    setup_pending_clk_proc : process (hclk, hresetn)
+    setup_pending_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        setup_pending_r <= '0';
-        setup_pending_low_seen_r <= '0';
-        setup_dma_owner_r <= (others => '0');
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           setup_pending_r <= '0';
           setup_pending_low_seen_r <= '0';
           setup_dma_owner_r <= (others => '0');
-        elsif ocp_claim_abort_i = '1' then
-          null;
-        elsif new_setup_c = '1' then
-          setup_pending_r <= '1';
-          setup_pending_low_seen_r <= '0';
-          setup_dma_owner_r <= pie_dev_selected_i;
-        elsif setup_pending_r = '1' then
-          if (setup_dma_match_c = '1') and
-             (epinfo_sync_valid_dma = '0') then
-            setup_pending_low_seen_r <= '1';
-          elsif (setup_dma_match_c = '1') and
-                (setup_pending_low_seen_r = '1') then
+        else
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
             setup_pending_r <= '0';
             setup_pending_low_seen_r <= '0';
+            setup_dma_owner_r <= (others => '0');
+          elsif ocp_claim_abort_i = '1' then
+            null;
+          elsif new_setup_c = '1' then
+            setup_pending_r <= '1';
+            setup_pending_low_seen_r <= '0';
+            setup_dma_owner_r <= pie_dev_selected_i;
+          elsif setup_pending_r = '1' then
+            if (setup_dma_match_c = '1') and
+               (epinfo_sync_valid_dma = '0') then
+              setup_pending_low_seen_r <= '1';
+            elsif (setup_dma_match_c = '1') and
+                  (setup_pending_low_seen_r = '1') then
+              setup_pending_r <= '0';
+              setup_pending_low_seen_r <= '0';
+            end if;
           end if;
         end if;
       end if;
     end process setup_pending_clk_proc;
 
-    setup_success_mask_clk_proc : process (hclk, hresetn)
+    setup_success_mask_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        drop_setup_success_r <= '0';
-        drop_dma_valid_seen_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           drop_setup_success_r <= '0';
           drop_dma_valid_seen_r <= '0';
-        elsif ocp_claim_abort_i = '1' then
-          null;
         else
-          if (drop_setup_success_r = '1') and
-             (setup_dma_match_c = '1') and
-             (epinfo_sync_valid_dma = '1') then
-            drop_dma_valid_seen_r <= '1';
-          end if;
-          if (drop_setup_success_r = '1') and
-             (drop_dma_valid_seen_r = '1') and
-             (epinfo_sync_valid_dma = '0') then
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
             drop_setup_success_r <= '0';
             drop_dma_valid_seen_r <= '0';
-          end if;
-          if (new_setup_c = '0') and
-             not ((fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1')) and
-             (st = T_MIRROR) and
-             (sync_sieint_rxdatavalid_i = '1') and
-             (incoming_is_ocp_c = '1') then
-            drop_setup_success_r <= '1';
-            drop_dma_valid_seen_r <=
-              epinfo_sync_valid_dma and setup_dma_match_c;
+          elsif ocp_claim_abort_i = '1' then
+            null;
+          else
+            if (drop_setup_success_r = '1') and
+               (setup_dma_match_c = '1') and
+               (epinfo_sync_valid_dma = '1') then
+              drop_dma_valid_seen_r <= '1';
+            end if;
+            if (drop_setup_success_r = '1') and
+               (drop_dma_valid_seen_r = '1') and
+               (epinfo_sync_valid_dma = '0') then
+              drop_setup_success_r <= '0';
+              drop_dma_valid_seen_r <= '0';
+            end if;
+            if (new_setup_c = '0') and
+               not ((fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1')) and
+               (st = T_MIRROR) and
+               (sync_sieint_rxdatavalid_i = '1') and
+               (incoming_is_ocp_c = '1') then
+              drop_setup_success_r <= '1';
+              drop_dma_valid_seen_r <=
+                epinfo_sync_valid_dma and setup_dma_match_c;
+            end if;
           end if;
         end if;
       end if;
     end process setup_success_mask_clk_proc;
 
-    claim_clk_proc : process (hclk, hresetn)
+    claim_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        ep0_ocp_owner_r <= '0';
-        replacement_stall_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           ep0_ocp_owner_r <= '0';
           replacement_stall_r <= '0';
-        elsif new_setup_c = '1' then
-          if (st = T_PROT_STALL) or (replacement_stall_r = '1') then
-            replacement_stall_r <= '1';
-          else
-            replacement_stall_r <= '0';
-          end if;
-        elsif (fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1') then
-          ep0_ocp_owner_r <= '1';
-        elsif (st = T_MIRROR) and (setup_complete_c = '1') then
-          if (setup_valid_c = '1') and (setup_claim_c = '1') then
-            ep0_ocp_owner_r <= '1';
-            replacement_stall_r <= '0';
-          elsif setup_valid_c = '1' then
+        else
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
             ep0_ocp_owner_r <= '0';
             replacement_stall_r <= '0';
+          elsif new_setup_c = '1' then
+            if (st = T_PROT_STALL) or (replacement_stall_r = '1') then
+              replacement_stall_r <= '1';
+            else
+              replacement_stall_r <= '0';
+            end if;
+          elsif (fw_protocol_error_req_i = '1') and (ep0_ocp_owner_r = '1') then
+            ep0_ocp_owner_r <= '1';
+          elsif (st = T_MIRROR) and (setup_complete_c = '1') then
+            if (setup_valid_c = '1') and (setup_claim_c = '1') then
+              ep0_ocp_owner_r <= '1';
+              replacement_stall_r <= '0';
+            elsif setup_valid_c = '1' then
+              ep0_ocp_owner_r <= '0';
+              replacement_stall_r <= '0';
+            end if;
           end if;
         end if;
       end if;
@@ -1187,19 +1231,23 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
                                (epinfo_sync_valid_dma = '0') else '0';
 
     -- OCP owner. Device 0 teardown clears only this owner.
-    ocp_owner_clk_proc : process (hclk, hresetn)
+    ocp_owner_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        wire_ocp_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (ocp_teardown_c = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           wire_ocp_r <= '0';
-        elsif ocp_stage_accept_c = '1' then
-          wire_ocp_r <= '1';
-        elsif (sync_sieint_epinfo_req_i = '1') or
-              ((sync_sieint_endtransfer_i = '1') and
-               (wire_ocp_r = '1')) then
-          wire_ocp_r <= '0';
+        else
+          if (sync_busreset = '1') or (ocp_teardown_c = '1') then
+            wire_ocp_r <= '0';
+          elsif ocp_stage_accept_c = '1' then
+            wire_ocp_r <= '1';
+          elsif (sync_sieint_epinfo_req_i = '1') or
+                ((sync_sieint_endtransfer_i = '1') and
+                 (wire_ocp_r = '1')) then
+            wire_ocp_r <= '0';
+          end if;
         end if;
       end if;
     end process ocp_owner_clk_proc;
@@ -1207,59 +1255,58 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- DMA owner. Independent of Device 0 teardown so hub and Device 1
     -- traffic is unaffected. A new request takes priority over completion of
     -- the previous one in the same cycle.
-    dma_owner_clk_proc : process (hclk, hresetn)
+    dma_owner_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        wire_dma_r <= '0';
-        dma_valid_seen_r <= '0';
-      elsif rising_edge(hclk) then
-        if sync_busreset = '1' then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           wire_dma_r <= '0';
           dma_valid_seen_r <= '0';
-        elsif dma_req_forward_c = '1' then
-          wire_dma_r <= '1';
-          dma_valid_seen_r <= '0';
-        elsif (ocp_stage_accept_c = '1') or (dma_txn_done_c = '1') then
-          wire_dma_r <= '0';
-          dma_valid_seen_r <= '0';
-        elsif (wire_dma_r = '1') and (epinfo_sync_valid_dma = '1') then
-          dma_valid_seen_r <= '1';
+        else
+          if sync_busreset = '1' then
+            wire_dma_r <= '0';
+            dma_valid_seen_r <= '0';
+          elsif dma_req_forward_c = '1' then
+            wire_dma_r <= '1';
+            dma_valid_seen_r <= '0';
+          elsif (ocp_stage_accept_c = '1') or (dma_txn_done_c = '1') then
+            wire_dma_r <= '0';
+            dma_valid_seen_r <= '0';
+          elsif (wire_dma_r = '1') and (epinfo_sync_valid_dma = '1') then
+            dma_valid_seen_r <= '1';
+          end if;
         end if;
       end if;
     end process dma_owner_clk_proc;
 
-    dma_metadata_clk_proc : process (hclk, hresetn)
+    dma_metadata_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        dma_epnr_r <= (others => '0');
-        dma_epdir_r <= '0';
-        dma_setup_r <= '0';
-        dma_owner_r <= (others => '0');
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '0') and (dma_req_forward_c = '1') then
-          dma_epnr_r <= sync_sieint_epinfo_epnr_i;
-          dma_epdir_r <= sync_sieint_epinfo_epdir_i;
-          dma_setup_r <= sync_sieint_epinfo_setup_i;
-          dma_owner_r <= pie_dev_selected_i;
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
+          dma_epnr_r <= (others => '0');
+          dma_epdir_r <= '0';
+          dma_setup_r <= '0';
+          dma_owner_r <= (others => '0');
+        else
+          if (sync_busreset = '0') and (dma_req_forward_c = '1') then
+            dma_epnr_r <= sync_sieint_epinfo_epnr_i;
+            dma_epdir_r <= sync_sieint_epinfo_epdir_i;
+            dma_setup_r <= sync_sieint_epinfo_setup_i;
+            dma_owner_r <= pie_dev_selected_i;
+          end if;
         end if;
       end if;
     end process dma_metadata_clk_proc;
 
-    response_snapshot_clk_proc : process (hclk, hresetn)
+    response_snapshot_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        rsp_snap_valid_r <= '0';
-        rsp_snap_active_r <= '0';
-        rsp_snap_stall_r <= '0';
-        rsp_snap_disabled_r <= '0';
-        rsp_snap_toggle_r <= '0';
-        rsp_snap_nbytes_r <= (others => '0');
-        rsp_snap_maxpacket_r <= (others => '0');
-        rsp_snap_iso_r <= '0';
-        rsp_snap_ratefeedback_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           rsp_snap_valid_r <= '0';
           rsp_snap_active_r <= '0';
           rsp_snap_stall_r <= '0';
@@ -1270,8 +1317,8 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           rsp_snap_iso_r <= '0';
           rsp_snap_ratefeedback_r <= '0';
         else
-          if (sync_sieint_endtransfer_i = '1') and
-             (wire_ocp_r = '1') then
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
             rsp_snap_valid_r <= '0';
             rsp_snap_active_r <= '0';
             rsp_snap_stall_r <= '0';
@@ -1281,20 +1328,33 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
             rsp_snap_maxpacket_r <= (others => '0');
             rsp_snap_iso_r <= '0';
             rsp_snap_ratefeedback_r <= '0';
-          end if;
-          if (sync_sieint_epinfo_req_i = '1') and
-             (dev0_ep0_req_c = '1') and
-             (sync_sieint_epinfo_setup_i = '0') and
-             (ep0_ocp_owner_r = '1') then
-            rsp_snap_valid_r <= rsp_live_valid_c;
-            rsp_snap_active_r <= rsp_live_active_c;
-            rsp_snap_stall_r <= rsp_live_stall_c;
-            rsp_snap_disabled_r <= rsp_live_disabled_c;
-            rsp_snap_toggle_r <= rsp_live_toggle_c;
-            rsp_snap_nbytes_r <= rsp_live_nbytes_c;
-            rsp_snap_maxpacket_r <= rsp_live_maxpacket_c;
-            rsp_snap_iso_r <= rsp_live_iso_c;
-            rsp_snap_ratefeedback_r <= rsp_live_ratefeedback_c;
+          else
+            if (sync_sieint_endtransfer_i = '1') and
+               (wire_ocp_r = '1') then
+              rsp_snap_valid_r <= '0';
+              rsp_snap_active_r <= '0';
+              rsp_snap_stall_r <= '0';
+              rsp_snap_disabled_r <= '0';
+              rsp_snap_toggle_r <= '0';
+              rsp_snap_nbytes_r <= (others => '0');
+              rsp_snap_maxpacket_r <= (others => '0');
+              rsp_snap_iso_r <= '0';
+              rsp_snap_ratefeedback_r <= '0';
+            end if;
+            if (sync_sieint_epinfo_req_i = '1') and
+               (dev0_ep0_req_c = '1') and
+               (sync_sieint_epinfo_setup_i = '0') and
+               (ep0_ocp_owner_r = '1') then
+              rsp_snap_valid_r <= rsp_live_valid_c;
+              rsp_snap_active_r <= rsp_live_active_c;
+              rsp_snap_stall_r <= rsp_live_stall_c;
+              rsp_snap_disabled_r <= rsp_live_disabled_c;
+              rsp_snap_toggle_r <= rsp_live_toggle_c;
+              rsp_snap_nbytes_r <= rsp_live_nbytes_c;
+              rsp_snap_maxpacket_r <= rsp_live_maxpacket_c;
+              rsp_snap_iso_r <= rsp_live_iso_c;
+              rsp_snap_ratefeedback_r <= rsp_live_ratefeedback_c;
+            end if;
           end if;
         end if;
       end if;
@@ -1303,75 +1363,79 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- ------------------------------------------------------------------
     -- Complete Control-OUT packet store (clocked).
     -- ------------------------------------------------------------------
-    rxbuf_clk_proc : process (hclk, hresetn)
+    rxbuf_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        for i in 0 to RX_PACKET_BEATS-1 loop
-          rx_buf_r(i) <= (others => '0');
-        end loop;
-        rx_captured_beats_r <= (others => '0');
-        rx_word_index_r     <= (others => '0');
-        rx_total_words_r    <= (others => '0');
-        rx_total_bytes_r    <= (others => '0');
-        rx_validated_r      <= '0';
-        rx_drain_done_r     <= '0';
-        rx_length_error_r   <= '0';
-      elsif rising_edge(hclk) then
-        rx_drain_done_r <= '0';
-        rx_length_error_r <= '0';
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
+          for i in 0 to RX_PACKET_BEATS-1 loop
+            rx_buf_r(i) <= (others => '0');
+          end loop;
           rx_captured_beats_r <= (others => '0');
           rx_word_index_r     <= (others => '0');
           rx_total_words_r    <= (others => '0');
           rx_total_bytes_r    <= (others => '0');
           rx_validated_r      <= '0';
-        elsif rx_validated_r = '1' then
-          -- Ordinary wire supersession cannot alter accepted payload/cursor.
-          -- Emergency abort above suppresses valid and wins even on last word.
-          if ctrl_out_rdy = '1' then
-            if rx_last_word_c = '1' then
-              rx_drain_done_r <= '1';
-              -- Retain the completed packet totals until teardown/publication.
-              rx_validated_r <= '0';
-              rx_captured_beats_r <= (others => '0');
-              rx_word_index_r <= (others => '0');
-            else
-              rx_word_index_r <= rx_word_index_r + 1;
-            end if;
-          end if;
-        elsif (ep0_ocp_owner_r = '0') or (new_setup_c = '1') or
-              (setup_pkt_vld_c = '1') then
-          rx_captured_beats_r <= (others => '0');
-          rx_word_index_r     <= (others => '0');
-          rx_total_words_r    <= (others => '0');
-          rx_total_bytes_r    <= (others => '0');
-          rx_validated_r      <= '0';
+          rx_drain_done_r     <= '0';
+          rx_length_error_r   <= '0';
         else
-          -- One capture/accept path for every OUT destination, including a
-          -- final partial beat delivered on the successful EOP edge.
-          if (rx_capture_c = '1') and
-             (rx_captured_beats_r < to_unsigned(RX_PACKET_BEATS,
-                                                rx_captured_beats_r'length)) then
-            rx_buf_r(to_integer(rx_captured_beats_r)) <= sync_sieint_rxdata_i;
-            rx_captured_beats_r <= rx_captured_beats_r + 1;
-          end if;
-          if (sync_sieint_endtransfer_i = '1') and (wire_ocp_r = '1')
-             and (st = T_DATA) and (xfer_dir_in_r = '0')
-             and (out_data_toggle_r = '1')
-             and (sync_sieint_epinfo_epdir_i = '0')
-             and (sync_sieint_epinfo_setup_i = '0') then
-            if rx_data_good_c = '1' then
-              rx_total_bytes_r <= resize(nbytes_r, rx_total_bytes_r'length);
-              rx_total_words_r <= rx_expected_words_c;
-              rx_word_index_r <= (others => '0');
-              rx_validated_r <= '1';
-            else
-              if sync_sieint_success_i = '1' then
-                rx_length_error_r <= '1';
+          rx_drain_done_r <= '0';
+          rx_length_error_r <= '0';
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
+            rx_captured_beats_r <= (others => '0');
+            rx_word_index_r     <= (others => '0');
+            rx_total_words_r    <= (others => '0');
+            rx_total_bytes_r    <= (others => '0');
+            rx_validated_r      <= '0';
+          elsif rx_validated_r = '1' then
+            -- Ordinary wire supersession cannot alter accepted payload/cursor.
+            -- Emergency abort above suppresses valid and wins even on last word.
+            if ctrl_out_rdy = '1' then
+              if rx_last_word_c = '1' then
+                rx_drain_done_r <= '1';
+                -- Retain the completed packet totals until teardown/publication.
+                rx_validated_r <= '0';
+                rx_captured_beats_r <= (others => '0');
+                rx_word_index_r <= (others => '0');
+              else
+                rx_word_index_r <= rx_word_index_r + 1;
               end if;
-              rx_captured_beats_r <= (others => '0');
-              rx_validated_r <= '0';
+            end if;
+          elsif (ep0_ocp_owner_r = '0') or (new_setup_c = '1') or
+                (setup_pkt_vld_c = '1') then
+            rx_captured_beats_r <= (others => '0');
+            rx_word_index_r     <= (others => '0');
+            rx_total_words_r    <= (others => '0');
+            rx_total_bytes_r    <= (others => '0');
+            rx_validated_r      <= '0';
+          else
+            -- One capture/accept path for every OUT destination, including a
+            -- final partial beat delivered on the successful EOP edge.
+            if (rx_capture_c = '1') and
+               (rx_captured_beats_r < to_unsigned(RX_PACKET_BEATS,
+                                                  rx_captured_beats_r'length)) then
+              rx_buf_r(to_integer(rx_captured_beats_r)) <= sync_sieint_rxdata_i;
+              rx_captured_beats_r <= rx_captured_beats_r + 1;
+            end if;
+            if (sync_sieint_endtransfer_i = '1') and (wire_ocp_r = '1')
+               and (st = T_DATA) and (xfer_dir_in_r = '0')
+               and (out_data_toggle_r = '1')
+               and (sync_sieint_epinfo_epdir_i = '0')
+               and (sync_sieint_epinfo_setup_i = '0') then
+              if rx_data_good_c = '1' then
+                rx_total_bytes_r <= resize(nbytes_r, rx_total_bytes_r'length);
+                rx_total_words_r <= rx_expected_words_c;
+                rx_word_index_r <= (others => '0');
+                rx_validated_r <= '1';
+              else
+                if sync_sieint_success_i = '1' then
+                  rx_length_error_r <= '1';
+                end if;
+                rx_captured_beats_r <= (others => '0');
+                rx_validated_r <= '0';
+              end if;
             end if;
           end if;
         end if;
@@ -1381,20 +1445,13 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     -- ------------------------------------------------------------------
     -- Retained Control-IN packet store and replay cursor (clocked).
     -- ------------------------------------------------------------------
-    txbuf_clk_proc : process (hclk, hresetn)
+    txbuf_clk_proc : process (hclk)
       variable beat_v       : std_logic_vector(USB_DATAWIDTH-1 downto 0);
     begin
-      if hresetn = '0' then
-        tx_buf_r            <= (others => (others => '0'));
-        tx_fill_beats_r      <= 0;
-        tx_half_word_r       <= (others => '0');
-        tx_half_word_valid_r <= '0';
-        tx_producer_done_r   <= '0';
-        tx_bytes_sent_r      <= (others => '0');
-      elsif rising_edge(hclk) then
-        if (ep0_ocp_owner_r = '0') or (new_setup_c = '1')
-           or (ocp_claim_abort_i = '1') or (sync_busreset = '1')
-           or (dev0_local_reset_c = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           tx_buf_r            <= (others => (others => '0'));
           tx_fill_beats_r      <= 0;
           tx_half_word_r       <= (others => '0');
@@ -1402,48 +1459,59 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           tx_producer_done_r   <= '0';
           tx_bytes_sent_r      <= (others => '0');
         else
-          -- USB 2.0 Sec 8.5.3.3/8.6.4: no ACK retries the same DATA packet.
-          -- Never rewind on OUT/STATUS completion or alter the saved payload.
-          if (tx_in_data_c = '1') and (wire_ocp_r = '1') and
-             (sync_sieint_epinfo_epdir_i = '1') and
-             (sync_sieint_epinfo_setup_i = '0') and
-             (sync_sieint_endtransfer_i = '1') and
-             (sync_sieint_success_i = '0') then
-            tx_bytes_sent_r <= (others => '0');
-          elsif tx_advance_c = '1' then
-            tx_bytes_sent_r <= tx_bytes_sent_r +
-                               to_unsigned(BYTES_PER_BEAT, tx_bytes_sent_r'length);
-          end if;
-          if (ctrl_in_vld = '1') and (ctrl_in_rdy_c = '1') then
-            if ctrl_in_be /= "0000" then
-              beat_v := (others => '0');
-              if tx_half_word_valid_r = '1' then
-                beat_v(31 downto 0)  := tx_half_word_r;
-                beat_v(63 downto 32) := mask_word32(ctrl_in_data, ctrl_in_be);
+          if (ep0_ocp_owner_r = '0') or (new_setup_c = '1')
+             or (ocp_claim_abort_i = '1') or (sync_busreset = '1')
+             or (dev0_local_reset_c = '1') then
+            tx_buf_r            <= (others => (others => '0'));
+            tx_fill_beats_r      <= 0;
+            tx_half_word_r       <= (others => '0');
+            tx_half_word_valid_r <= '0';
+            tx_producer_done_r   <= '0';
+            tx_bytes_sent_r      <= (others => '0');
+          else
+            -- USB 2.0 Sec 8.5.3.3/8.6.4: no ACK retries the same DATA packet.
+            -- Never rewind on OUT/STATUS completion or alter the saved payload.
+            if (tx_in_data_c = '1') and (wire_ocp_r = '1') and
+               (sync_sieint_epinfo_epdir_i = '1') and
+               (sync_sieint_epinfo_setup_i = '0') and
+               (sync_sieint_endtransfer_i = '1') and
+               (sync_sieint_success_i = '0') then
+              tx_bytes_sent_r <= (others => '0');
+            elsif tx_advance_c = '1' then
+              tx_bytes_sent_r <= tx_bytes_sent_r +
+                                 to_unsigned(BYTES_PER_BEAT, tx_bytes_sent_r'length);
+            end if;
+            if (ctrl_in_vld = '1') and (ctrl_in_rdy_c = '1') then
+              if ctrl_in_be /= "0000" then
+                beat_v := (others => '0');
+                if tx_half_word_valid_r = '1' then
+                  beat_v(31 downto 0)  := tx_half_word_r;
+                  beat_v(63 downto 32) := mask_word32(ctrl_in_data, ctrl_in_be);
+                  tx_buf_r(tx_fill_beats_r) <= beat_v;
+                  tx_fill_beats_r <= tx_fill_beats_r + 1;
+                  tx_half_word_r <= (others => '0');
+                  tx_half_word_valid_r <= '0';
+                elsif ctrl_in_last = '1' then
+                  beat_v(31 downto 0) := mask_word32(ctrl_in_data, ctrl_in_be);
+                  tx_buf_r(tx_fill_beats_r) <= beat_v;
+                  tx_fill_beats_r <= tx_fill_beats_r + 1;
+                else
+                  tx_half_word_r <= mask_word32(ctrl_in_data, ctrl_in_be);
+                  tx_half_word_valid_r <= '1';
+                end if;
+              elsif (ctrl_in_last = '1') and (tx_half_word_valid_r = '1') then
+                -- The producer can terminate after an odd number of DWORDs.
+                -- Flush that half beat; an aligned terminator writes no entry.
+                beat_v := (others => '0');
+                beat_v(31 downto 0) := tx_half_word_r;
                 tx_buf_r(tx_fill_beats_r) <= beat_v;
                 tx_fill_beats_r <= tx_fill_beats_r + 1;
                 tx_half_word_r <= (others => '0');
                 tx_half_word_valid_r <= '0';
-              elsif ctrl_in_last = '1' then
-                beat_v(31 downto 0) := mask_word32(ctrl_in_data, ctrl_in_be);
-                tx_buf_r(tx_fill_beats_r) <= beat_v;
-                tx_fill_beats_r <= tx_fill_beats_r + 1;
-              else
-                tx_half_word_r <= mask_word32(ctrl_in_data, ctrl_in_be);
-                tx_half_word_valid_r <= '1';
               end if;
-            elsif (ctrl_in_last = '1') and (tx_half_word_valid_r = '1') then
-              -- The producer can terminate after an odd number of DWORDs.
-              -- Flush that half beat; an aligned terminator writes no entry.
-              beat_v := (others => '0');
-              beat_v(31 downto 0) := tx_half_word_r;
-              tx_buf_r(tx_fill_beats_r) <= beat_v;
-              tx_fill_beats_r <= tx_fill_beats_r + 1;
-              tx_half_word_r <= (others => '0');
-              tx_half_word_valid_r <= '0';
-            end if;
-            if ctrl_in_last = '1' then
-              tx_producer_done_r <= '1';
+              if ctrl_in_last = '1' then
+                tx_producer_done_r <= '1';
+              end if;
             end if;
           end if;
         end if;
@@ -1503,20 +1571,24 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     epinfo_sync_valid_o <= epinfo_sync_valid_r;
     epinfo_sync_txdata_valid_o <= epinfo_sync_txdata_valid_r;
 
-    epinfo_valid_clk_proc : process (hclk, hresetn)
+    epinfo_valid_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        epinfo_sync_valid_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_sieint_epinfo_req_i = '1') and
-           (sync_sieint_epinfo_setup_i = '1') then
-          epinfo_sync_valid_r <= epinfo_sync_valid_dma;
-        elsif ocp_stage_accept_c = '1' then
-          epinfo_sync_valid_r <= rsp_live_valid_c;
-        elsif wire_ocp_r = '1' then
-          epinfo_sync_valid_r <= rsp_snap_valid_r;
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
+          epinfo_sync_valid_r <= '0';
         else
-          epinfo_sync_valid_r <= epinfo_sync_valid_dma;
+          if (sync_sieint_epinfo_req_i = '1') and
+             (sync_sieint_epinfo_setup_i = '1') then
+            epinfo_sync_valid_r <= epinfo_sync_valid_dma;
+          elsif ocp_stage_accept_c = '1' then
+            epinfo_sync_valid_r <= rsp_live_valid_c;
+          elsif wire_ocp_r = '1' then
+            epinfo_sync_valid_r <= rsp_snap_valid_r;
+          else
+            epinfo_sync_valid_r <= epinfo_sync_valid_dma;
+          end if;
         end if;
       end if;
     end process epinfo_valid_clk_proc;
@@ -1558,20 +1630,24 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
           when (wire_ocp_r = '1') else
         epinfo_sync_txdata_dma;
 
-    tx_valid_clk_proc : process (hclk, hresetn)
+    tx_valid_clk_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        epinfo_sync_txdata_valid_r <= '0';
-      elsif rising_edge(hclk) then
-        if (sync_sieint_epinfo_req_i = '1') and
-           (sync_sieint_epinfo_setup_i = '1') then
-          epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
-        elsif ocp_stage_accept_c = '1' then
+      if rising_edge(hclk) then
+
+        if hresetn = '0' then
+
           epinfo_sync_txdata_valid_r <= '0';
-        elsif wire_ocp_r = '1' then
-          epinfo_sync_txdata_valid_r <= tx_beat_valid_c;
         else
-          epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
+          if (sync_sieint_epinfo_req_i = '1') and
+             (sync_sieint_epinfo_setup_i = '1') then
+            epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
+          elsif ocp_stage_accept_c = '1' then
+            epinfo_sync_txdata_valid_r <= '0';
+          elsif wire_ocp_r = '1' then
+            epinfo_sync_txdata_valid_r <= tx_beat_valid_c;
+          else
+            epinfo_sync_txdata_valid_r <= epinfo_sync_txdata_valid_dma;
+          end if;
         end if;
       end if;
     end process tx_valid_clk_proc;
@@ -1584,53 +1660,57 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       signal check_r, check_owner_r : boolean;
       signal valid_r, tx_valid_r, owner_r : std_logic;
     begin
-    response_valid_assertions_proc : process (hclk, hresetn)
+    response_valid_assertions_proc : process (hclk)
     begin
-      if hresetn = '0' then
-        check_r <= false;
-        check_owner_r <= false;
-        valid_r <= '0';
-        tx_valid_r <= '0';
-        owner_r <= '0';
-      elsif rising_edge(hclk) then
-        if check_r then
-          assert (epinfo_sync_valid_r = valid_r) and
-                 (epinfo_sync_txdata_valid_r = tx_valid_r)
-            report "post_sync_arb: request-edge response-valid priority mismatch"
-            severity failure;
-        end if;
-        if check_owner_r then
-          assert wire_ocp_r = owner_r
-            report "post_sync_arb: request did not update published response owner"
-            severity failure;
-        end if;
-        check_r <= true;
-        valid_r <= epinfo_sync_valid_dma;
-        tx_valid_r <= epinfo_sync_txdata_valid_dma;
-        if not ((sync_sieint_epinfo_req_i = '1') and
-                (sync_sieint_epinfo_setup_i = '1')) then
-          if ocp_stage_accept_c = '1' then
-            valid_r <= rsp_live_valid_c;
-            tx_valid_r <= '0';
-          elsif wire_ocp_r = '1' then
-            valid_r <= rsp_snap_valid_r;
-            tx_valid_r <= tx_beat_valid_c;
+      if rising_edge(hclk) then
+
+        if hresetn /= '1' then
+
+          check_r <= false;
+          check_owner_r <= false;
+          valid_r <= '0';
+          tx_valid_r <= '0';
+          owner_r <= '0';
+        else
+          if check_r then
+            assert (epinfo_sync_valid_r = valid_r) and
+                   (epinfo_sync_txdata_valid_r = tx_valid_r)
+              report "post_sync_arb: request-edge response-valid priority mismatch"
+              severity failure;
           end if;
-        end if;
-        check_owner_r <= sync_sieint_epinfo_req_i = '1';
-        owner_r <= '0';
-        if (ocp_stage_accept_c = '1') and (sync_busreset = '0') and
-           (ocp_teardown_c = '0') then
-          owner_r <= '1';
-        end if;
-        if sync_sieint_epinfo_req_i = '1' then
-          assert tx_advance_c = '0'
-            report "post_sync_arb: request advanced the retained IN cursor"
+          if check_owner_r then
+            assert wire_ocp_r = owner_r
+              report "post_sync_arb: request did not update published response owner"
+              severity failure;
+          end if;
+          check_r <= true;
+          valid_r <= epinfo_sync_valid_dma;
+          tx_valid_r <= epinfo_sync_txdata_valid_dma;
+          if not ((sync_sieint_epinfo_req_i = '1') and
+                  (sync_sieint_epinfo_setup_i = '1')) then
+            if ocp_stage_accept_c = '1' then
+              valid_r <= rsp_live_valid_c;
+              tx_valid_r <= '0';
+            elsif wire_ocp_r = '1' then
+              valid_r <= rsp_snap_valid_r;
+              tx_valid_r <= tx_beat_valid_c;
+            end if;
+          end if;
+          check_owner_r <= sync_sieint_epinfo_req_i = '1';
+          owner_r <= '0';
+          if (ocp_stage_accept_c = '1') and (sync_busreset = '0') and
+             (ocp_teardown_c = '0') then
+            owner_r <= '1';
+          end if;
+          if sync_sieint_epinfo_req_i = '1' then
+            assert tx_advance_c = '0'
+              report "post_sync_arb: request advanced the retained IN cursor"
+              severity failure;
+          end if;
+          assert to_integer(tx_bytes_sent_r) / BYTES_PER_BEAT < TX_PACKET_BEATS
+            report "post_sync_arb: retained IN read index exceeds packet storage"
             severity failure;
         end if;
-        assert to_integer(tx_bytes_sent_r) / BYTES_PER_BEAT < TX_PACKET_BEATS
-          report "post_sync_arb: retained IN read index exceeds packet storage"
-          severity failure;
       end if;
     end process response_valid_assertions_proc;
     end block response_valid_assertions_blk;
@@ -1639,76 +1719,80 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       signal expected_in_r : std_logic;
       signal expected_out_r : std_logic;
     begin
-    data_sequence_assertions_proc : process (hclk, hresetn)
+    data_sequence_assertions_proc : process (hclk)
       variable cleanup_v : boolean;
     begin
-      if hresetn = '0' then
-        expected_in_r <= '1';
-        expected_out_r <= '1';
-      elsif rising_edge(hclk) then
-        assert (in_data_toggle_r = expected_in_r) and
-               (out_data_toggle_r = expected_out_r)
-          report "post_sync_arb: DATA sequence changed without acceptance/ACK or cleanup"
-          severity failure;
-        cleanup_v := (sync_busreset = '1') or (ocp_teardown_c = '1') or
-                     (new_setup_c = '1') or (ep0_ocp_owner_r = '0');
-        if cleanup_v then
+      if rising_edge(hclk) then
+
+        if hresetn /= '1' then
+
           expected_in_r <= '1';
           expected_out_r <= '1';
         else
-          if rx_data_good_c = '1' then
-            assert (out_data_toggle_r = '1') and
-                   (sync_sieint_epinfo_epdir_i = '0') and
-                   (sync_sieint_epinfo_setup_i = '0') and
-                   (rx_backend_busy_c = '0')
-              report "post_sync_arb: repeated or wrong-direction OUT acceptance"
-              severity failure;
-            expected_out_r <= not expected_out_r;
-          end if;
-          if (st = T_DATA) and (xfer_dir_in_r = '1') and
-             (st_end_c = '1') and (sync_sieint_epinfo_epdir_i = '1') and
-             (sync_sieint_epinfo_setup_i = '0') and (rsp_snap_active_r = '1') then
-            expected_in_r <= not expected_in_r;
-          end if;
-          if ocp_stage_accept_c = '1' then
-            if sync_sieint_epinfo_epdir_i = '1' then
-              assert rsp_live_toggle_c = in_data_toggle_r
-                report "post_sync_arb: IN request selected OUT sequence"
+          assert (in_data_toggle_r = expected_in_r) and
+                 (out_data_toggle_r = expected_out_r)
+            report "post_sync_arb: DATA sequence changed without acceptance/ACK or cleanup"
+            severity failure;
+          cleanup_v := (sync_busreset = '1') or (ocp_teardown_c = '1') or
+                       (new_setup_c = '1') or (ep0_ocp_owner_r = '0');
+          if cleanup_v then
+            expected_in_r <= '1';
+            expected_out_r <= '1';
+          else
+            if rx_data_good_c = '1' then
+              assert (out_data_toggle_r = '1') and
+                     (sync_sieint_epinfo_epdir_i = '0') and
+                     (sync_sieint_epinfo_setup_i = '0') and
+                     (rx_backend_busy_c = '0')
+                report "post_sync_arb: repeated or wrong-direction OUT acceptance"
                 severity failure;
-            else
-              assert rsp_live_toggle_c = out_data_toggle_r
-                report "post_sync_arb: OUT request selected IN sequence"
-                severity failure;
+              expected_out_r <= not expected_out_r;
             end if;
-            if (st = T_STATUS) and
-               (((sync_sieint_epinfo_epdir_i = '1') and
-                 ((xfer_dir_in_r = '0') or (nbytes_r = 0))) or
-                ((sync_sieint_epinfo_epdir_i = '0') and
-                 (xfer_dir_in_r = '1') and (nbytes_r /= 0))) then
-              assert (rsp_live_toggle_c = '1') and
-                     (unsigned(rsp_live_nbytes_c) = 0)
-                report "post_sync_arb: STATUS did not retain DATA1 ZLP metadata"
-                severity failure;
+            if (st = T_DATA) and (xfer_dir_in_r = '1') and
+               (st_end_c = '1') and (sync_sieint_epinfo_epdir_i = '1') and
+               (sync_sieint_epinfo_setup_i = '0') and (rsp_snap_active_r = '1') then
+              expected_in_r <= not expected_in_r;
             end if;
-          end if;
-          if rx_duplicate_window_c = '1' then
-            assert (rx_capture_c = '0') and (rx_data_good_c = '0') and
-                   (fifo_out_request_c = '0')
-              report "post_sync_arb: duplicate OUT reopened capture/commit/reservation"
-              severity failure;
-            if rsp_live_stall_c = '0' then
-              assert (rsp_live_active_c = '1') and (rsp_live_toggle_c = '0') and
-                     (rsp_live_nbytes_c =
-                      std_logic_vector(resize(nbytes_r, TXNBYTES_BITS))) and
-                     (nbytes_r /= 0) and (rsp_live_maxpacket_c = "00")
-                report "post_sync_arb: duplicate OUT cannot reach PIE ACK/NYET discard"
-                severity failure;
+            if ocp_stage_accept_c = '1' then
+              if sync_sieint_epinfo_epdir_i = '1' then
+                assert rsp_live_toggle_c = in_data_toggle_r
+                  report "post_sync_arb: IN request selected OUT sequence"
+                  severity failure;
+              else
+                assert rsp_live_toggle_c = out_data_toggle_r
+                  report "post_sync_arb: OUT request selected IN sequence"
+                  severity failure;
+              end if;
+              if (st = T_STATUS) and
+                 (((sync_sieint_epinfo_epdir_i = '1') and
+                   ((xfer_dir_in_r = '0') or (nbytes_r = 0))) or
+                  ((sync_sieint_epinfo_epdir_i = '0') and
+                   (xfer_dir_in_r = '1') and (nbytes_r /= 0))) then
+                assert (rsp_live_toggle_c = '1') and
+                       (unsigned(rsp_live_nbytes_c) = 0)
+                  report "post_sync_arb: STATUS did not retain DATA1 ZLP metadata"
+                  severity failure;
+              end if;
             end if;
-            if (st = T_STATUS) and (ctrl_set_stall = '0') and
-               (fw_protocol_error_req_i = '0') then
-              assert st_next = T_STATUS
-                report "post_sync_arb: repeated OUT completion retired IN STATUS"
+            if rx_duplicate_window_c = '1' then
+              assert (rx_capture_c = '0') and (rx_data_good_c = '0') and
+                     (fifo_out_request_c = '0')
+                report "post_sync_arb: duplicate OUT reopened capture/commit/reservation"
                 severity failure;
+              if rsp_live_stall_c = '0' then
+                assert (rsp_live_active_c = '1') and (rsp_live_toggle_c = '0') and
+                       (rsp_live_nbytes_c =
+                        std_logic_vector(resize(nbytes_r, TXNBYTES_BITS))) and
+                       (nbytes_r /= 0) and (rsp_live_maxpacket_c = "00")
+                  report "post_sync_arb: duplicate OUT cannot reach PIE ACK/NYET discard"
+                  severity failure;
+              end if;
+              if (st = T_STATUS) and (ctrl_set_stall = '0') and
+                 (fw_protocol_error_req_i = '0') then
+                assert st_next = T_STATUS
+                  report "post_sync_arb: repeated OUT completion retired IN STATUS"
+                  severity failure;
+              end if;
             end if;
           end if;
         end if;
@@ -1716,7 +1800,7 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
     end process data_sequence_assertions_proc;
     end block data_sequence_assertions_blk;
 
-    in_replay_assertions_proc : process (hclk, hresetn)
+    in_replay_assertions_proc : process (hclk)
       variable captured_bytes_v : natural range 0 to TX_MAXBYTES+4;
       variable expect_store_hold_v : boolean;
       variable expect_cursor_v : boolean;
@@ -1728,129 +1812,137 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       variable expected_cursor_v : unsigned(6 downto 0);
       variable cleanup_v : boolean;
     begin
-      if hresetn = '0' then
-        captured_bytes_v := 0;
-        expect_store_hold_v := false;
-        expect_cursor_v := false;
-        saved_buf_v := (others => (others => '0'));
-        saved_fill_v := 0;
-        saved_done_v := '0';
-        saved_bytes_v := (others => '0');
-        saved_known_v := '0';
-        expected_cursor_v := (others => '0');
-      elsif rising_edge(hclk) then
-        if expect_store_hold_v then
-          assert (tx_buf_r = saved_buf_v) and (tx_fill_beats_r = saved_fill_v)
-                 and (tx_producer_done_r = saved_done_v)
-                 and (tx_response_bytes_r = saved_bytes_v)
-                 and (tx_response_known_r = saved_known_v)
-            report "post_sync_arb: completed IN snapshot changed before cleanup"
-            severity failure;
-        end if;
-        if expect_cursor_v then
-          assert tx_bytes_sent_r = expected_cursor_v
-            report "post_sync_arb: IN cursor fetch/rewind/hold mismatch"
-            severity failure;
-        end if;
-        cleanup_v := (ep0_ocp_owner_r = '0') or (new_setup_c = '1') or
-                     (ocp_claim_abort_i = '1') or (sync_busreset = '1') or
-                     (dev0_local_reset_c = '1');
-        if not cleanup_v then
-          if tx_producer_done_r = '1' then
-            assert (captured_bytes_v = to_integer(tx_response_bytes_r)) and
-                   (tx_half_word_valid_r = '0')
-              report "post_sync_arb: captured IN byte count disagrees with metadata"
-              severity failure;
-            assert ctrl_in_rdy_c = '0'
-              report "post_sync_arb: completed IN producer was restarted"
-              severity failure;
-          end if;
-          if tx_beat_valid_c = '1' then
-            assert (tx_producer_done_r = '1') and (tx_response_known_r = '1')
-                   and (tx_launch_ready_c = '1')
-                   and (to_unsigned(to_integer(tx_bytes_sent_r) / BYTES_PER_BEAT,
-                                    tx_bytes_sent_r'length) <
-                        to_unsigned(tx_fill_beats_r, tx_bytes_sent_r'length))
-              report "post_sync_arb: IN read before complete capture or past payload"
-              severity failure;
-          end if;
-          if (wire_ocp_r = '1') and (rsp_snap_active_r = '0') then
-            assert (tx_beat_valid_c = '0') and (tx_advance_c = '0')
-              report "post_sync_arb: inactive IN snapshot became active mid-request"
-              severity failure;
-          end if;
-          if (ctrl_in_vld = '1') and (ctrl_in_rdy_c = '1') then
-            assert ((ctrl_in_last = '0') and (ctrl_in_be = "1111")) or
-                   ((ctrl_in_last = '1') and
-                    ((ctrl_in_be = "0000") or (ctrl_in_be = "0001") or
-                     (ctrl_in_be = "0011") or (ctrl_in_be = "0111") or
-                     (ctrl_in_be = "1111")))
-              report "post_sync_arb: IN producer supplied a noncontiguous/early partial word"
-              severity failure;
-            for idx in 0 to 3 loop
-              if ctrl_in_be(idx) = '1' then
-                captured_bytes_v := captured_bytes_v + 1;
-              end if;
-            end loop;
-            assert captured_bytes_v <= TX_MAXBYTES
-              report "post_sync_arb: IN capture exceeds packet capacity"
-              severity failure;
-          end if;
-        else
+      if rising_edge(hclk) then
+
+        if hresetn /= '1' then
+
           captured_bytes_v := 0;
-        end if;
-        expect_store_hold_v := not cleanup_v and (tx_producer_done_r = '1')
-                               and (st /= T_META_WAIT);
-        saved_buf_v := tx_buf_r;
-        saved_fill_v := tx_fill_beats_r;
-        saved_done_v := tx_producer_done_r;
-        saved_bytes_v := tx_response_bytes_r;
-        saved_known_v := tx_response_known_r;
-        expect_cursor_v := true;
-        expected_cursor_v := tx_bytes_sent_r;
-        if cleanup_v or
-           ((tx_in_data_c = '1') and (wire_ocp_r = '1') and
-            (sync_sieint_epinfo_epdir_i = '1') and
-            (sync_sieint_epinfo_setup_i = '0') and
-            (sync_sieint_endtransfer_i = '1') and (sync_sieint_success_i = '0')) then
+          expect_store_hold_v := false;
+          expect_cursor_v := false;
+          saved_buf_v := (others => (others => '0'));
+          saved_fill_v := 0;
+          saved_done_v := '0';
+          saved_bytes_v := (others => '0');
+          saved_known_v := '0';
           expected_cursor_v := (others => '0');
-        elsif tx_advance_c = '1' then
-          expected_cursor_v := tx_bytes_sent_r +
-                               to_unsigned(BYTES_PER_BEAT, tx_bytes_sent_r'length);
+        else
+          if expect_store_hold_v then
+            assert (tx_buf_r = saved_buf_v) and (tx_fill_beats_r = saved_fill_v)
+                   and (tx_producer_done_r = saved_done_v)
+                   and (tx_response_bytes_r = saved_bytes_v)
+                   and (tx_response_known_r = saved_known_v)
+              report "post_sync_arb: completed IN snapshot changed before cleanup"
+              severity failure;
+          end if;
+          if expect_cursor_v then
+            assert tx_bytes_sent_r = expected_cursor_v
+              report "post_sync_arb: IN cursor fetch/rewind/hold mismatch"
+              severity failure;
+          end if;
+          cleanup_v := (ep0_ocp_owner_r = '0') or (new_setup_c = '1') or
+                       (ocp_claim_abort_i = '1') or (sync_busreset = '1') or
+                       (dev0_local_reset_c = '1');
+          if not cleanup_v then
+            if tx_producer_done_r = '1' then
+              assert (captured_bytes_v = to_integer(tx_response_bytes_r)) and
+                     (tx_half_word_valid_r = '0')
+                report "post_sync_arb: captured IN byte count disagrees with metadata"
+                severity failure;
+              assert ctrl_in_rdy_c = '0'
+                report "post_sync_arb: completed IN producer was restarted"
+                severity failure;
+            end if;
+            if tx_beat_valid_c = '1' then
+              assert (tx_producer_done_r = '1') and (tx_response_known_r = '1')
+                     and (tx_launch_ready_c = '1')
+                     and (to_unsigned(to_integer(tx_bytes_sent_r) / BYTES_PER_BEAT,
+                                      tx_bytes_sent_r'length) <
+                          to_unsigned(tx_fill_beats_r, tx_bytes_sent_r'length))
+                report "post_sync_arb: IN read before complete capture or past payload"
+                severity failure;
+            end if;
+            if (wire_ocp_r = '1') and (rsp_snap_active_r = '0') then
+              assert (tx_beat_valid_c = '0') and (tx_advance_c = '0')
+                report "post_sync_arb: inactive IN snapshot became active mid-request"
+                severity failure;
+            end if;
+            if (ctrl_in_vld = '1') and (ctrl_in_rdy_c = '1') then
+              assert ((ctrl_in_last = '0') and (ctrl_in_be = "1111")) or
+                     ((ctrl_in_last = '1') and
+                      ((ctrl_in_be = "0000") or (ctrl_in_be = "0001") or
+                       (ctrl_in_be = "0011") or (ctrl_in_be = "0111") or
+                       (ctrl_in_be = "1111")))
+                report "post_sync_arb: IN producer supplied a noncontiguous/early partial word"
+                severity failure;
+              for idx in 0 to 3 loop
+                if ctrl_in_be(idx) = '1' then
+                  captured_bytes_v := captured_bytes_v + 1;
+                end if;
+              end loop;
+              assert captured_bytes_v <= TX_MAXBYTES
+                report "post_sync_arb: IN capture exceeds packet capacity"
+                severity failure;
+            end if;
+          else
+            captured_bytes_v := 0;
+          end if;
+          expect_store_hold_v := not cleanup_v and (tx_producer_done_r = '1')
+                                 and (st /= T_META_WAIT);
+          saved_buf_v := tx_buf_r;
+          saved_fill_v := tx_fill_beats_r;
+          saved_done_v := tx_producer_done_r;
+          saved_bytes_v := tx_response_bytes_r;
+          saved_known_v := tx_response_known_r;
+          expect_cursor_v := true;
+          expected_cursor_v := tx_bytes_sent_r;
+          if cleanup_v or
+             ((tx_in_data_c = '1') and (wire_ocp_r = '1') and
+              (sync_sieint_epinfo_epdir_i = '1') and
+              (sync_sieint_epinfo_setup_i = '0') and
+              (sync_sieint_endtransfer_i = '1') and (sync_sieint_success_i = '0')) then
+            expected_cursor_v := (others => '0');
+          elsif tx_advance_c = '1' then
+            expected_cursor_v := tx_bytes_sent_r +
+                                 to_unsigned(BYTES_PER_BEAT, tx_bytes_sent_r'length);
+          end if;
         end if;
       end if;
     end process in_replay_assertions_proc;
 
-    setup_debug_assertions_proc : process (hclk, hresetn)
+    setup_debug_assertions_proc : process (hclk)
       variable expected_generation_v : unsigned(11 downto 0);
       variable expected_owner_v : std_logic;
     begin
-      if hresetn = '0' then
-        expected_generation_v := (others => '0');
-        expected_owner_v := '0';
-      elsif rising_edge(hclk) then
-        assert (dev0_dbg_setup_generation_r = expected_generation_v) and
-               (dev0_dbg_setup_owner_ocp_r = expected_owner_v)
-          report "post_sync_arb: accepted SETUP debug update/reset/retention mismatch"
-          severity failure;
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+      if rising_edge(hclk) then
+
+        if hresetn /= '1' then
+
           expected_generation_v := (others => '0');
           expected_owner_v := '0';
-        elsif (st = T_MIRROR) and (new_setup_c = '0') and
-              (setup_complete_c = '1') and (setup_valid_c = '1') and
-              (ocp_claim_abort_i = '0') and
-              not ((fw_protocol_error_req_i = '1') and
-                   (ep0_ocp_owner_r = '1')) then
-          assert st_next /= T_MIRROR
-            report "post_sync_arb: accepted SETUP did not retire MIRROR"
+        else
+          assert (dev0_dbg_setup_generation_r = expected_generation_v) and
+                 (dev0_dbg_setup_owner_ocp_r = expected_owner_v)
+            report "post_sync_arb: accepted SETUP debug update/reset/retention mismatch"
             severity failure;
-          expected_generation_v := expected_generation_v + 1;
-          expected_owner_v := setup_claim_c;
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+            expected_generation_v := (others => '0');
+            expected_owner_v := '0';
+          elsif (st = T_MIRROR) and (new_setup_c = '0') and
+                (setup_complete_c = '1') and (setup_valid_c = '1') and
+                (ocp_claim_abort_i = '0') and
+                not ((fw_protocol_error_req_i = '1') and
+                     (ep0_ocp_owner_r = '1')) then
+            assert st_next /= T_MIRROR
+              report "post_sync_arb: accepted SETUP did not retire MIRROR"
+              severity failure;
+            expected_generation_v := expected_generation_v + 1;
+            expected_owner_v := setup_claim_c;
+          end if;
         end if;
       end if;
     end process setup_debug_assertions_proc;
 
-    assertions_proc : process (hclk, hresetn)
+    assertions_proc : process (hclk)
       variable prev_st_v : t_trap_state;
       variable prev_non_ep0_end_v : boolean;
       variable prev_snap_valid_v : std_logic;
@@ -1877,393 +1969,397 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       variable prev_setup_dma_owner_v : std_logic_vector(1 downto 0);
       variable expect_dma_owner_v : boolean;
     begin
-      if hresetn = '0' then
-        prev_st_v                    := T_IDLE;
-        prev_non_ep0_end_v           := false;
-        prev_snap_valid_v            := '0';
-        prev_snap_active_v           := '0';
-        prev_snap_stall_v            := '0';
-        prev_snap_disabled_v         := '0';
-        prev_snap_toggle_v           := '0';
-        prev_snap_nbytes_v           := (others => '0');
-        prev_snap_maxpacket_v        := (others => '0');
-        prev_snap_iso_v              := '0';
-        prev_snap_ratefeedback_v     := '0';
-        prev_snap_hold_v             := false;
-        expect_drop_clear_v          := false;
-        expect_drop_hold_v           := false;
-        expect_pending_hold_v        := false;
-        expect_snapshot_clear_v      := false;
-        expect_replacement_stall_v   := false;
-        expect_fw_stall_v            := false;
-        prev_stall_release_v         := false;
-        expect_local_cleanup_v       := false;
-        expect_bus_reset_cleanup_v   := false;
-        expect_claim_hold_v          := false;
-        prev_drop_mask_v             := '0';
-        prev_setup_dma_owner_v       := (others => '0');
-        expect_dma_owner_v           := false;
-      elsif rising_edge(hclk) then
-          if (st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS) then
-            assert ep0_ocp_owner_r = '1'
-              report "post_sync_arb: claimed stage without OCP owner"
-              severity failure;
-          end if;
-          if st = T_DATA then
-            assert sp_sent = '1'
-              report "post_sync_arb: DATA before SETUP publication"
-              severity failure;
-          end if;
-          if (st = T_STATUS) and (xfer_dir_in_r = '0') and
-             (cap_rxdata(23 downto 16) = OCP_INDIRECT_FIFO_DATA) then
-            assert nbytes_r /= to_unsigned(0, nbytes_r'length)
-              report "post_sync_arb: zero-length FIFO request escaped decoder STALL"
-              severity failure;
-          end if;
-          if expect_drop_clear_v then
-            assert drop_setup_success_r = '0'
-              report "post_sync_arb: claimed SETUP mask survived first valid fall after valid_seen"
-              severity failure;
-          end if;
-          if expect_drop_hold_v and (sync_busreset = '0') and
-             (dev0_local_reset_c = '0') then
-            assert drop_setup_success_r = '1'
-              report "post_sync_arb: claimed SETUP mask retired before valid_seen fall"
-              severity failure;
-          end if;
-          if expect_pending_hold_v and (sync_busreset = '0') and
-             (dev0_local_reset_c = '0') then
-            assert setup_pending_r = '1'
-              report "post_sync_arb: SETUP pending retired before matched low-high"
-              severity failure;
-          end if;
-          if expect_snapshot_clear_v then
-            assert (rsp_snap_valid_r = '0') and
-                   (rsp_snap_active_r = '0') and
-                   (rsp_snap_stall_r = '0') and
-                   (rsp_snap_disabled_r = '0') and
-                   (rsp_snap_toggle_r = '0') and
-                   (rsp_snap_nbytes_r = (rsp_snap_nbytes_r'range => '0')) and
-                   (rsp_snap_maxpacket_r =
-                    (rsp_snap_maxpacket_r'range => '0')) and
-                   (rsp_snap_iso_r = '0') and
-                   (rsp_snap_ratefeedback_r = '0')
-              report "post_sync_arb: response snapshot bundle was not cleared atomically"
-              severity failure;
-          end if;
-          if expect_replacement_stall_v then
-            assert replacement_stall_r = '1'
-              report "post_sync_arb: corrupt replacement lost persistent protocol STALL"
-              severity failure;
-          end if;
-          if expect_fw_stall_v then
-            assert st = T_PROT_STALL
-              report "post_sync_arb: accepted firmware error did not enter protocol STALL"
-              severity failure;
-          end if;
-          if (prev_st_v = T_PROT_STALL) and (st /= T_PROT_STALL) then
-            assert prev_stall_release_v
-              report "post_sync_arb: persistent protocol STALL released illegally"
-              severity failure;
-          end if;
-          if expect_local_cleanup_v then
-            assert (st = T_IDLE) and (ep0_ocp_owner_r = '0') and
-                   (wire_ocp_r = '0')
-              report "post_sync_arb: local abort cleanup was incomplete"
-              severity failure;
-          end if;
-          if expect_bus_reset_cleanup_v then
-            assert (setup_pending_r = '0') and
-                   (drop_setup_success_r = '0') and
-                   (wire_dma_r = '0')
-              report "post_sync_arb: bus reset did not clear DMA tracking"
-              severity failure;
-          end if;
-          if expect_claim_hold_v then
-            assert ep0_ocp_owner_r = '1'
-              report "post_sync_arb: unrelated device traffic cleared Device 0 claim"
-              severity failure;
-          end if;
-          if (prev_drop_mask_v = '1') and (drop_setup_success_r = '0') then
-            assert prev_setup_dma_owner_v =
-                   std_logic_vector(to_unsigned(C_DEV0_SEL, 2))
-              report "post_sync_arb: SETUP mask retired for a non-Device 0 DMA owner"
-              severity failure;
-          end if;
-          if (drop_setup_success_r = '1') and
-             (wire_dma_r = '1') and
-             (setup_dma_match_c = '0') then
-            assert dma_success_c = sync_sieint_success_i
-              report "post_sync_arb: Device 0 SETUP mask suppressed unrelated DMA success"
-              severity failure;
-          end if;
-          if (drop_setup_success_r = '1') and
-             (setup_dma_match_c = '1') and
-             (sync_sieint_success_i = '1') then
-            assert dma_success_c = '0'
-              report "post_sync_arb: claimed Device 0 SETUP success was not suppressed"
-              severity failure;
-          end if;
-          assert not ((wire_dma_r = '1') and (wire_ocp_r = '1'))
-            report "post_sync_arb: DMA and OCP wire owners overlap"
-            severity failure;
-          if new_setup_c = '1' then
-            assert unsigned(pie_dev_selected_i) =
-                   to_unsigned(C_DEV0_SEL, pie_dev_selected_i'length)
-              report "post_sync_arb: accepted recovery SETUP was not owned by Device 0"
-              severity failure;
-            assert sync_sieint_epinfo_setup_i = '1'
-                   and sync_sieint_epinfo_epnr_i = "0000"
-              report "post_sync_arb: invalid mirrored SETUP classification"
-              severity failure;
-            assert (epinfo_sync_valid_dma = '0') and
-                   ((wire_dma_r = '0') or (dma_valid_seen_r = '1'))
-              report "post_sync_arb: mirrored SETUP overlapped an active DMA operation"
-              severity failure;
-            assert dma_req_forward_c = '1'
-              report "post_sync_arb: real SETUP request was not forwarded to DMA"
-              severity failure;
-          end if;
-          if expect_dma_owner_v then
-            assert wire_dma_r = '1'
-              report "post_sync_arb: hub/Device 1 request did not arm DMA owner"
-              severity failure;
-          end if;
-          if (unsigned(pie_dev_selected_i) = to_unsigned(C_HUB_SEL, 2)) or
-             (unsigned(pie_dev_selected_i) = to_unsigned(C_DEV1_SEL, 2)) then
-            if sync_sieint_epinfo_req_i = '1' then
-              assert (dma_req_forward_c = '1') and (ocp_stage_accept_c = '0') and
-                     ((setup_pkt_vld_c = '0') or (st = T_META_WAIT))
-                report "post_sync_arb: unrelated device traffic entered recovery"
+      if rising_edge(hclk) then
+
+        if hresetn /= '1' then
+
+          prev_st_v                    := T_IDLE;
+          prev_non_ep0_end_v           := false;
+          prev_snap_valid_v            := '0';
+          prev_snap_active_v           := '0';
+          prev_snap_stall_v            := '0';
+          prev_snap_disabled_v         := '0';
+          prev_snap_toggle_v           := '0';
+          prev_snap_nbytes_v           := (others => '0');
+          prev_snap_maxpacket_v        := (others => '0');
+          prev_snap_iso_v              := '0';
+          prev_snap_ratefeedback_v     := '0';
+          prev_snap_hold_v             := false;
+          expect_drop_clear_v          := false;
+          expect_drop_hold_v           := false;
+          expect_pending_hold_v        := false;
+          expect_snapshot_clear_v      := false;
+          expect_replacement_stall_v   := false;
+          expect_fw_stall_v            := false;
+          prev_stall_release_v         := false;
+          expect_local_cleanup_v       := false;
+          expect_bus_reset_cleanup_v   := false;
+          expect_claim_hold_v          := false;
+          prev_drop_mask_v             := '0';
+          prev_setup_dma_owner_v       := (others => '0');
+          expect_dma_owner_v           := false;
+        else
+            if (st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS) then
+              assert ep0_ocp_owner_r = '1'
+                report "post_sync_arb: claimed stage without OCP owner"
                 severity failure;
             end if;
-          end if;
-          if (new_setup_c = '1') or (setup_pending_r = '1') then
-            assert usbreg_setup_dma_c = '0'
-              report "post_sync_arb: SETUP busy exception was not held"
-              severity failure;
-          end if;
-          if sync_sieint_epinfo_setup_i = '1' then
-            assert ocp_stage_accept_c = '0'
-              report "post_sync_arb: SETUP was accepted as an OCP stage"
-              severity failure;
-          end if;
-          if (fw_protocol_error_req_i = '1') and (new_setup_c = '1') then
-            assert st_next = T_MIRROR
-              report "post_sync_arb: firmware protocol error preempted a new SETUP"
-              severity failure;
-          end if;
-          if (drop_setup_success_r = '1') and
-             (setup_dma_match_c = '1') then
-            assert dma_success_c = '0'
-              report "post_sync_arb: claimed SETUP success reached DMA"
-              severity failure;
-          end if;
-          if (incoming_is_ocp_c = '1') and
-             (sync_sieint_rxdatavalid_i = '1') then
-            assert dma_success_c = '0'
-              report "post_sync_arb: mask was not active at claimed SETUP sample"
-              severity failure;
-          end if;
-
-          -- Normal data/status phases require a complete SETUP. Firmware may
-          -- stall an old claim while a replacement SETUP is still incomplete.
-          assert not (((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS))
-                      and (cap_done = '0'))
-            report "post_sync_arb: data/status phase entered before SETUP capture complete"
-            severity error;
-
-          assert rx_captured_beats_r <=
-                 to_unsigned(RX_PACKET_BEATS, rx_captured_beats_r'length)
-            report "post_sync_arb: RX packet staging overflow"
-            severity failure;
-          if (rx_capture_c = '1') and
-             (rx_captured_beats_r =
-              to_unsigned(RX_PACKET_BEATS, rx_captured_beats_r'length)) then
-            assert rx_data_good_c = '0'
-              report "post_sync_arb: excess RX beat accepted as a complete payload"
-              severity failure;
-          end if;
-          assert not ((ctrl_out_vld_c = '1') and (rx_validated_r = '0'))
-            report "post_sync_arb: downstream write before successful validation"
-            severity failure;
-          if rx_drain_active_c = '1' then
-            assert ctrl_out_vld_c = '1'
-              report "post_sync_arb: internal bubble while draining packet"
-              severity failure;
-            assert (ctrl_out_last_c = '1') =
-                   (rx_word_index_r = (rx_total_words_r - 1))
-              report "post_sync_arb: incorrect staged packet drain word count"
-              severity failure;
-          end if;
-          if (rx_length_error_r = '1') or (setup_length_error_c = '1') then
-            assert ctrl_out_vld_c = '0'
-              report "post_sync_arb: length mismatch produced downstream write"
-              severity failure;
-          end if;
-          if (xfer_dir_in_r = '1') and (tx_response_known_r = '1')
-             and (tx_response_bytes_r =
-                  to_unsigned(TX_MAXBYTES, tx_response_bytes_r'length))
-             and (nbytes_r = resize(tx_response_bytes_r, nbytes_r'length)) then
-            assert zlp_owed_c = '0'
-              report "post_sync_arb: exact-length 64-byte IN incorrectly owes ZLP"
-              severity failure;
-          end if;
-          if (nbytes_r(15) = '1') and (xfer_dir_in_r = '0') and
-             (rx_backend_busy_c = '0') then
-            assert ctrl_out_vld_c = '0'
-              report "post_sync_arb: oversized OUT request reached downstream"
-              severity failure;
-          end if;
-          if (st = T_PROT_STALL)
-             and (sync_sieint_epinfo_setup_i = '0') then
-            if ocp_stage_accept_c = '1' then
-              assert (rsp_live_valid_c = '1') and
-                     (rsp_live_active_c = '0') and
-                     (rsp_live_stall_c = '1')
-                report "post_sync_arb: persistent protocol STALL live response invalid"
+            if st = T_DATA then
+              assert sp_sent = '1'
+                report "post_sync_arb: DATA before SETUP publication"
                 severity failure;
-            elsif wire_ocp_r = '1' then
-              assert (rsp_snap_valid_r = '1') and
+            end if;
+            if (st = T_STATUS) and (xfer_dir_in_r = '0') and
+               (cap_rxdata(23 downto 16) = OCP_INDIRECT_FIFO_DATA) then
+              assert nbytes_r /= to_unsigned(0, nbytes_r'length)
+                report "post_sync_arb: zero-length FIFO request escaped decoder STALL"
+                severity failure;
+            end if;
+            if expect_drop_clear_v then
+              assert drop_setup_success_r = '0'
+                report "post_sync_arb: claimed SETUP mask survived first valid fall after valid_seen"
+                severity failure;
+            end if;
+            if expect_drop_hold_v and (sync_busreset = '0') and
+               (dev0_local_reset_c = '0') then
+              assert drop_setup_success_r = '1'
+                report "post_sync_arb: claimed SETUP mask retired before valid_seen fall"
+                severity failure;
+            end if;
+            if expect_pending_hold_v and (sync_busreset = '0') and
+               (dev0_local_reset_c = '0') then
+              assert setup_pending_r = '1'
+                report "post_sync_arb: SETUP pending retired before matched low-high"
+                severity failure;
+            end if;
+            if expect_snapshot_clear_v then
+              assert (rsp_snap_valid_r = '0') and
                      (rsp_snap_active_r = '0') and
-                     (rsp_snap_stall_r = '1')
-                report "post_sync_arb: persistent protocol STALL snapshot invalid"
+                     (rsp_snap_stall_r = '0') and
+                     (rsp_snap_disabled_r = '0') and
+                     (rsp_snap_toggle_r = '0') and
+                     (rsp_snap_nbytes_r = (rsp_snap_nbytes_r'range => '0')) and
+                     (rsp_snap_maxpacket_r =
+                      (rsp_snap_maxpacket_r'range => '0')) and
+                     (rsp_snap_iso_r = '0') and
+                     (rsp_snap_ratefeedback_r = '0')
+                report "post_sync_arb: response snapshot bundle was not cleared atomically"
                 severity failure;
             end if;
-          end if;
-          if prev_non_ep0_end_v then
-            assert st = prev_st_v
-              report "post_sync_arb: non-EP0 completion advanced EP0 FSM"
+            if expect_replacement_stall_v then
+              assert replacement_stall_r = '1'
+                report "post_sync_arb: corrupt replacement lost persistent protocol STALL"
+                severity failure;
+            end if;
+            if expect_fw_stall_v then
+              assert st = T_PROT_STALL
+                report "post_sync_arb: accepted firmware error did not enter protocol STALL"
+                severity failure;
+            end if;
+            if (prev_st_v = T_PROT_STALL) and (st /= T_PROT_STALL) then
+              assert prev_stall_release_v
+                report "post_sync_arb: persistent protocol STALL released illegally"
+                severity failure;
+            end if;
+            if expect_local_cleanup_v then
+              assert (st = T_IDLE) and (ep0_ocp_owner_r = '0') and
+                     (wire_ocp_r = '0')
+                report "post_sync_arb: local abort cleanup was incomplete"
+                severity failure;
+            end if;
+            if expect_bus_reset_cleanup_v then
+              assert (setup_pending_r = '0') and
+                     (drop_setup_success_r = '0') and
+                     (wire_dma_r = '0')
+                report "post_sync_arb: bus reset did not clear DMA tracking"
+                severity failure;
+            end if;
+            if expect_claim_hold_v then
+              assert ep0_ocp_owner_r = '1'
+                report "post_sync_arb: unrelated device traffic cleared Device 0 claim"
+                severity failure;
+            end if;
+            if (prev_drop_mask_v = '1') and (drop_setup_success_r = '0') then
+              assert prev_setup_dma_owner_v =
+                     std_logic_vector(to_unsigned(C_DEV0_SEL, 2))
+                report "post_sync_arb: SETUP mask retired for a non-Device 0 DMA owner"
+                severity failure;
+            end if;
+            if (drop_setup_success_r = '1') and
+               (wire_dma_r = '1') and
+               (setup_dma_match_c = '0') then
+              assert dma_success_c = sync_sieint_success_i
+                report "post_sync_arb: Device 0 SETUP mask suppressed unrelated DMA success"
+                severity failure;
+            end if;
+            if (drop_setup_success_r = '1') and
+               (setup_dma_match_c = '1') and
+               (sync_sieint_success_i = '1') then
+              assert dma_success_c = '0'
+                report "post_sync_arb: claimed Device 0 SETUP success was not suppressed"
+                severity failure;
+            end if;
+            assert not ((wire_dma_r = '1') and (wire_ocp_r = '1'))
+              report "post_sync_arb: DMA and OCP wire owners overlap"
               severity failure;
-          end if;
-          if prev_snap_hold_v then
-            assert (rsp_snap_valid_r = prev_snap_valid_v)
-                   and (rsp_snap_active_r = prev_snap_active_v)
-                   and (rsp_snap_stall_r = prev_snap_stall_v)
-                   and (rsp_snap_nbytes_r = prev_snap_nbytes_v)
-                   and (rsp_snap_disabled_r = prev_snap_disabled_v)
-                   and (rsp_snap_toggle_r = prev_snap_toggle_v)
-                   and (rsp_snap_maxpacket_r = prev_snap_maxpacket_v)
-                   and (rsp_snap_iso_r = prev_snap_iso_v)
-                   and (rsp_snap_ratefeedback_r = prev_snap_ratefeedback_v)
-              report "post_sync_arb: response snapshot changed during transaction"
-              severity failure;
-          end if;
-          if (fifo_out_request_c = '1') and (fifo_reservation_r = '0')
-             and (fifo_capacity_ok_c = '1') then
-            assert unsigned(fifo_free_dwords_i) >= fifo_words_needed_c
-              report "post_sync_arb: FIFO reservation exceeds free capacity"
-              severity failure;
-          end if;
-          if (fifo_payload_available_i = '1') and
-             (fifo_out_request_c = '1') and (fifo_reservation_r = '0') then
-            assert (fifo_admission_ok_c = '0') and
-                   (rsp_live_active_c = '0')
-              report "post_sync_arb: published FIFO batch admitted a new OUT request"
-              severity failure;
-          end if;
-          if (ep0_ocp_owner_r = '1') and (xfer_dir_in_r = '0') and
-             (cap_rxdata(23 downto 16) = OCP_INDIRECT_FIFO_DATA) and
-             ((st = T_META_WAIT) or (st = T_DATA)) and
-             ((rx_total_words_r = to_unsigned(0, rx_total_words_r'length)) or
-              ((st = T_META_WAIT) and (sp_sent = '0'))) and
-             (rx_validated_r = '0') and (rx_drain_done_r = '0') and
-             ((ocp_claim_abort_i = '1') or (new_setup_c = '1')) and
-             (fifo_batch_reset_c = '0') then
-            assert fifo_batch_abort_c = '1'
-              report "post_sync_arb: incomplete FIFO cancellation missed notification"
-              severity failure;
-          end if;
-          assert setup_received_c = sync_sieint_setup_received_i
-            report "post_sync_arb: SETUP notification was not forwarded"
-            severity failure;
+            if new_setup_c = '1' then
+              assert unsigned(pie_dev_selected_i) =
+                     to_unsigned(C_DEV0_SEL, pie_dev_selected_i'length)
+                report "post_sync_arb: accepted recovery SETUP was not owned by Device 0"
+                severity failure;
+              assert sync_sieint_epinfo_setup_i = '1'
+                     and sync_sieint_epinfo_epnr_i = "0000"
+                report "post_sync_arb: invalid mirrored SETUP classification"
+                severity failure;
+              assert (epinfo_sync_valid_dma = '0') and
+                     ((wire_dma_r = '0') or (dma_valid_seen_r = '1'))
+                report "post_sync_arb: mirrored SETUP overlapped an active DMA operation"
+                severity failure;
+              assert dma_req_forward_c = '1'
+                report "post_sync_arb: real SETUP request was not forwarded to DMA"
+                severity failure;
+            end if;
+            if expect_dma_owner_v then
+              assert wire_dma_r = '1'
+                report "post_sync_arb: hub/Device 1 request did not arm DMA owner"
+                severity failure;
+            end if;
+            if (unsigned(pie_dev_selected_i) = to_unsigned(C_HUB_SEL, 2)) or
+               (unsigned(pie_dev_selected_i) = to_unsigned(C_DEV1_SEL, 2)) then
+              if sync_sieint_epinfo_req_i = '1' then
+                assert (dma_req_forward_c = '1') and (ocp_stage_accept_c = '0') and
+                       ((setup_pkt_vld_c = '0') or (st = T_META_WAIT))
+                  report "post_sync_arb: unrelated device traffic entered recovery"
+                  severity failure;
+              end if;
+            end if;
+            if (new_setup_c = '1') or (setup_pending_r = '1') then
+              assert usbreg_setup_dma_c = '0'
+                report "post_sync_arb: SETUP busy exception was not held"
+                severity failure;
+            end if;
+            if sync_sieint_epinfo_setup_i = '1' then
+              assert ocp_stage_accept_c = '0'
+                report "post_sync_arb: SETUP was accepted as an OCP stage"
+                severity failure;
+            end if;
+            if (fw_protocol_error_req_i = '1') and (new_setup_c = '1') then
+              assert st_next = T_MIRROR
+                report "post_sync_arb: firmware protocol error preempted a new SETUP"
+                severity failure;
+            end if;
+            if (drop_setup_success_r = '1') and
+               (setup_dma_match_c = '1') then
+              assert dma_success_c = '0'
+                report "post_sync_arb: claimed SETUP success reached DMA"
+                severity failure;
+            end if;
+            if (incoming_is_ocp_c = '1') and
+               (sync_sieint_rxdatavalid_i = '1') then
+              assert dma_success_c = '0'
+                report "post_sync_arb: mask was not active at claimed SETUP sample"
+                severity failure;
+            end if;
 
-          -- Single-MaxPacket scope (advertised wMaxRd/WrTransferSize = 64, OCP
-          -- Recovery v1.1 Sec 8.5): the captured IN response length and the OUT
-          -- byte total never exceed one EP0 HS MaxPacket (64 bytes).
-          assert tx_response_bytes_r <=
-                 to_unsigned(TX_MAXBYTES, tx_response_bytes_r'length)
-            report "post_sync_arb: IN response exceeds single MaxPacket (64B)"
-            severity failure;
-          assert not ((rx_validated_r = '1')
-                      and (rx_total_bytes_r > to_unsigned(64, rx_total_bytes_r'length)))
-            report "post_sync_arb: OUT byte count exceeds single MaxPacket (64B)"
-            severity failure;
+            -- Normal data/status phases require a complete SETUP. Firmware may
+            -- stall an old claim while a replacement SETUP is still incomplete.
+            assert not (((st = T_META_WAIT) or (st = T_DATA) or (st = T_STATUS))
+                        and (cap_done = '0'))
+              report "post_sync_arb: data/status phase entered before SETUP capture complete"
+              severity error;
 
-          prev_non_ep0_end_v := (sync_sieint_endtransfer_i = '1')
-                                and (wire_dma_r = '1')
-                                and (dma_epnr_r /= "0000")
-                                and (new_setup_c = '0')
-                                and (ctrl_set_stall = '0')
-                                and (rx_length_error_r = '0');
-          prev_st_v := st;
-          prev_snap_valid_v := rsp_snap_valid_r;
-          prev_snap_active_v := rsp_snap_active_r;
-          prev_snap_stall_v := rsp_snap_stall_r;
-          prev_snap_disabled_v := rsp_snap_disabled_r;
-          prev_snap_toggle_v := rsp_snap_toggle_r;
-          prev_snap_nbytes_v := rsp_snap_nbytes_r;
-          prev_snap_maxpacket_v := rsp_snap_maxpacket_r;
-          prev_snap_iso_v := rsp_snap_iso_r;
-          prev_snap_ratefeedback_v := rsp_snap_ratefeedback_r;
-          prev_snap_hold_v := (rsp_snap_valid_r = '1') and
-                              (wire_ocp_r = '1') and
-                              (sync_sieint_epinfo_req_i = '0') and
-                              (sync_sieint_endtransfer_i = '0') and
-                              (sync_busreset = '0') and
-                              (dev0_local_reset_c = '0') and
-                              (ocp_claim_abort_i = '0');
-          expect_drop_clear_v := (drop_setup_success_r = '1') and
-                                 (drop_dma_valid_seen_r = '1') and
-                                 (epinfo_sync_valid_dma = '0') and
+            assert rx_captured_beats_r <=
+                   to_unsigned(RX_PACKET_BEATS, rx_captured_beats_r'length)
+              report "post_sync_arb: RX packet staging overflow"
+              severity failure;
+            if (rx_capture_c = '1') and
+               (rx_captured_beats_r =
+                to_unsigned(RX_PACKET_BEATS, rx_captured_beats_r'length)) then
+              assert rx_data_good_c = '0'
+                report "post_sync_arb: excess RX beat accepted as a complete payload"
+                severity failure;
+            end if;
+            assert not ((ctrl_out_vld_c = '1') and (rx_validated_r = '0'))
+              report "post_sync_arb: downstream write before successful validation"
+              severity failure;
+            if rx_drain_active_c = '1' then
+              assert ctrl_out_vld_c = '1'
+                report "post_sync_arb: internal bubble while draining packet"
+                severity failure;
+              assert (ctrl_out_last_c = '1') =
+                     (rx_word_index_r = (rx_total_words_r - 1))
+                report "post_sync_arb: incorrect staged packet drain word count"
+                severity failure;
+            end if;
+            if (rx_length_error_r = '1') or (setup_length_error_c = '1') then
+              assert ctrl_out_vld_c = '0'
+                report "post_sync_arb: length mismatch produced downstream write"
+                severity failure;
+            end if;
+            if (xfer_dir_in_r = '1') and (tx_response_known_r = '1')
+               and (tx_response_bytes_r =
+                    to_unsigned(TX_MAXBYTES, tx_response_bytes_r'length))
+               and (nbytes_r = resize(tx_response_bytes_r, nbytes_r'length)) then
+              assert zlp_owed_c = '0'
+                report "post_sync_arb: exact-length 64-byte IN incorrectly owes ZLP"
+                severity failure;
+            end if;
+            if (nbytes_r(15) = '1') and (xfer_dir_in_r = '0') and
+               (rx_backend_busy_c = '0') then
+              assert ctrl_out_vld_c = '0'
+                report "post_sync_arb: oversized OUT request reached downstream"
+                severity failure;
+            end if;
+            if (st = T_PROT_STALL)
+               and (sync_sieint_epinfo_setup_i = '0') then
+              if ocp_stage_accept_c = '1' then
+                assert (rsp_live_valid_c = '1') and
+                       (rsp_live_active_c = '0') and
+                       (rsp_live_stall_c = '1')
+                  report "post_sync_arb: persistent protocol STALL live response invalid"
+                  severity failure;
+              elsif wire_ocp_r = '1' then
+                assert (rsp_snap_valid_r = '1') and
+                       (rsp_snap_active_r = '0') and
+                       (rsp_snap_stall_r = '1')
+                  report "post_sync_arb: persistent protocol STALL snapshot invalid"
+                  severity failure;
+              end if;
+            end if;
+            if prev_non_ep0_end_v then
+              assert st = prev_st_v
+                report "post_sync_arb: non-EP0 completion advanced EP0 FSM"
+                severity failure;
+            end if;
+            if prev_snap_hold_v then
+              assert (rsp_snap_valid_r = prev_snap_valid_v)
+                     and (rsp_snap_active_r = prev_snap_active_v)
+                     and (rsp_snap_stall_r = prev_snap_stall_v)
+                     and (rsp_snap_nbytes_r = prev_snap_nbytes_v)
+                     and (rsp_snap_disabled_r = prev_snap_disabled_v)
+                     and (rsp_snap_toggle_r = prev_snap_toggle_v)
+                     and (rsp_snap_maxpacket_r = prev_snap_maxpacket_v)
+                     and (rsp_snap_iso_r = prev_snap_iso_v)
+                     and (rsp_snap_ratefeedback_r = prev_snap_ratefeedback_v)
+                report "post_sync_arb: response snapshot changed during transaction"
+                severity failure;
+            end if;
+            if (fifo_out_request_c = '1') and (fifo_reservation_r = '0')
+               and (fifo_capacity_ok_c = '1') then
+              assert unsigned(fifo_free_dwords_i) >= fifo_words_needed_c
+                report "post_sync_arb: FIFO reservation exceeds free capacity"
+                severity failure;
+            end if;
+            if (fifo_payload_available_i = '1') and
+               (fifo_out_request_c = '1') and (fifo_reservation_r = '0') then
+              assert (fifo_admission_ok_c = '0') and
+                     (rsp_live_active_c = '0')
+                report "post_sync_arb: published FIFO batch admitted a new OUT request"
+                severity failure;
+            end if;
+            if (ep0_ocp_owner_r = '1') and (xfer_dir_in_r = '0') and
+               (cap_rxdata(23 downto 16) = OCP_INDIRECT_FIFO_DATA) and
+               ((st = T_META_WAIT) or (st = T_DATA)) and
+               ((rx_total_words_r = to_unsigned(0, rx_total_words_r'length)) or
+                ((st = T_META_WAIT) and (sp_sent = '0'))) and
+               (rx_validated_r = '0') and (rx_drain_done_r = '0') and
+               ((ocp_claim_abort_i = '1') or (new_setup_c = '1')) and
+               (fifo_batch_reset_c = '0') then
+              assert fifo_batch_abort_c = '1'
+                report "post_sync_arb: incomplete FIFO cancellation missed notification"
+                severity failure;
+            end if;
+            assert setup_received_c = sync_sieint_setup_received_i
+              report "post_sync_arb: SETUP notification was not forwarded"
+              severity failure;
+
+            -- Single-MaxPacket scope (advertised wMaxRd/WrTransferSize = 64, OCP
+            -- Recovery v1.1 Sec 8.5): the captured IN response length and the OUT
+            -- byte total never exceed one EP0 HS MaxPacket (64 bytes).
+            assert tx_response_bytes_r <=
+                   to_unsigned(TX_MAXBYTES, tx_response_bytes_r'length)
+              report "post_sync_arb: IN response exceeds single MaxPacket (64B)"
+              severity failure;
+            assert not ((rx_validated_r = '1')
+                        and (rx_total_bytes_r > to_unsigned(64, rx_total_bytes_r'length)))
+              report "post_sync_arb: OUT byte count exceeds single MaxPacket (64B)"
+              severity failure;
+
+            prev_non_ep0_end_v := (sync_sieint_endtransfer_i = '1')
+                                  and (wire_dma_r = '1')
+                                  and (dma_epnr_r /= "0000")
+                                  and (new_setup_c = '0')
+                                  and (ctrl_set_stall = '0')
+                                  and (rx_length_error_r = '0');
+            prev_st_v := st;
+            prev_snap_valid_v := rsp_snap_valid_r;
+            prev_snap_active_v := rsp_snap_active_r;
+            prev_snap_stall_v := rsp_snap_stall_r;
+            prev_snap_disabled_v := rsp_snap_disabled_r;
+            prev_snap_toggle_v := rsp_snap_toggle_r;
+            prev_snap_nbytes_v := rsp_snap_nbytes_r;
+            prev_snap_maxpacket_v := rsp_snap_maxpacket_r;
+            prev_snap_iso_v := rsp_snap_iso_r;
+            prev_snap_ratefeedback_v := rsp_snap_ratefeedback_r;
+            prev_snap_hold_v := (rsp_snap_valid_r = '1') and
+                                (wire_ocp_r = '1') and
+                                (sync_sieint_epinfo_req_i = '0') and
+                                (sync_sieint_endtransfer_i = '0') and
+                                (sync_busreset = '0') and
+                                (dev0_local_reset_c = '0') and
+                                (ocp_claim_abort_i = '0');
+            expect_drop_clear_v := (drop_setup_success_r = '1') and
+                                   (drop_dma_valid_seen_r = '1') and
+                                   (epinfo_sync_valid_dma = '0') and
+                                   (sync_busreset = '0') and
+                                   (dev0_local_reset_c = '0') and
+                                   (ocp_claim_abort_i = '0');
+            expect_drop_hold_v := (drop_setup_success_r = '1') and
+                                  not ((drop_dma_valid_seen_r = '1') and
+                                       (epinfo_sync_valid_dma = '0')) and
+                                  (sync_busreset = '0') and
+                                  (dev0_local_reset_c = '0');
+            expect_pending_hold_v := (setup_pending_r = '1') and
+                                     not ((setup_pending_low_seen_r = '1') and
+                                          (epinfo_sync_valid_dma = '1')) and
+                                     (new_setup_c = '0') and
+                                     (sync_busreset = '0') and
+                                     (dev0_local_reset_c = '0');
+            expect_snapshot_clear_v := (sync_busreset = '1') or
+                                       (dev0_local_reset_c = '1') or
+                                       (ocp_claim_abort_i = '1');
+            expect_replacement_stall_v :=
+                (new_setup_c = '1') and (replacement_stall_r = '1') and
+                (sync_busreset = '0') and (dev0_local_reset_c = '0') and
+                (ocp_claim_abort_i = '0');
+            expect_fw_stall_v := (fw_protocol_error_req_i = '1') and
+                                 (ep0_ocp_owner_r = '1') and
+                                 (new_setup_c = '0') and
                                  (sync_busreset = '0') and
                                  (dev0_local_reset_c = '0') and
                                  (ocp_claim_abort_i = '0');
-          expect_drop_hold_v := (drop_setup_success_r = '1') and
-                                not ((drop_dma_valid_seen_r = '1') and
-                                     (epinfo_sync_valid_dma = '0')) and
-                                (sync_busreset = '0') and
-                                (dev0_local_reset_c = '0');
-          expect_pending_hold_v := (setup_pending_r = '1') and
-                                   not ((setup_pending_low_seen_r = '1') and
-                                        (epinfo_sync_valid_dma = '1')) and
-                                   (new_setup_c = '0') and
-                                   (sync_busreset = '0') and
-                                   (dev0_local_reset_c = '0');
-          expect_snapshot_clear_v := (sync_busreset = '1') or
-                                     (dev0_local_reset_c = '1') or
-                                     (ocp_claim_abort_i = '1');
-          expect_replacement_stall_v :=
-              (new_setup_c = '1') and (replacement_stall_r = '1') and
-              (sync_busreset = '0') and (dev0_local_reset_c = '0') and
-              (ocp_claim_abort_i = '0');
-          expect_fw_stall_v := (fw_protocol_error_req_i = '1') and
-                               (ep0_ocp_owner_r = '1') and
-                               (new_setup_c = '0') and
-                               (sync_busreset = '0') and
-                               (dev0_local_reset_c = '0') and
-                               (ocp_claim_abort_i = '0');
-          prev_stall_release_v := (new_setup_c = '1') or
-                                  (sync_busreset = '1') or
-                                  (dev0_local_reset_c = '1') or
-                                  (ocp_claim_abort_i = '1');
-          expect_local_cleanup_v := (sync_busreset = '1') or
+            prev_stall_release_v := (new_setup_c = '1') or
+                                    (sync_busreset = '1') or
                                     (dev0_local_reset_c = '1') or
                                     (ocp_claim_abort_i = '1');
-          expect_bus_reset_cleanup_v := (sync_busreset = '1');
-          expect_claim_hold_v := (ep0_ocp_owner_r = '1') and
-            (sync_sieint_epinfo_req_i = '1') and
-            (dev0_selected_c = '0') and (sync_busreset = '0') and
-            (dev0_local_reset_c = '0') and (ocp_claim_abort_i = '0');
-          prev_drop_mask_v := drop_setup_success_r;
-          prev_setup_dma_owner_v := setup_dma_owner_r;
-          -- Independent of Device 0 reset/disconnect and OCP abort.
-          expect_dma_owner_v := (sync_sieint_epinfo_req_i = '1') and
-            (sync_busreset = '0') and (dev0_selected_c = '0');
+            expect_local_cleanup_v := (sync_busreset = '1') or
+                                      (dev0_local_reset_c = '1') or
+                                      (ocp_claim_abort_i = '1');
+            expect_bus_reset_cleanup_v := (sync_busreset = '1');
+            expect_claim_hold_v := (ep0_ocp_owner_r = '1') and
+              (sync_sieint_epinfo_req_i = '1') and
+              (dev0_selected_c = '0') and (sync_busreset = '0') and
+              (dev0_local_reset_c = '0') and (ocp_claim_abort_i = '0');
+            prev_drop_mask_v := drop_setup_success_r;
+            prev_setup_dma_owner_v := setup_dma_owner_r;
+            -- Independent of Device 0 reset/disconnect and OCP abort.
+            expect_dma_owner_v := (sync_sieint_epinfo_req_i = '1') and
+              (sync_busreset = '0') and (dev0_selected_c = '0');
+        end if;
       end if;
     end process assertions_proc;
 
-    out_lifecycle_assertions_proc : process (hclk, hresetn)
+    out_lifecycle_assertions_proc : process (hclk)
       variable expect_hold_v : boolean;
       variable expect_advance_v : boolean;
       variable expect_done_v : boolean;
@@ -2279,212 +2375,216 @@ architecture rtl of usb_ocp_recovery_post_sync_arb is
       variable words_left_v : natural range 0 to 16;
       variable outstanding_v : boolean;
     begin
-      if hresetn = '0' then
-        expect_hold_v := false;
-        expect_advance_v := false;
-        expect_done_v := false;
-        expect_accept_v := false;
-        expect_discard_v := false;
-        expect_reset_v := false;
-        expect_excess_beat_v := false;
-        saved_buf_v := (others => (others => '0'));
-        saved_index_v := (others => '0');
-        saved_words_v := (others => '0');
-        saved_bytes_v := (others => '0');
-        saved_fifo_v := false;
-        words_left_v := 0;
-        outstanding_v := false;
-      elsif rising_edge(hclk) then
-        if expect_excess_beat_v then
-          assert (rx_buf_r = saved_buf_v) and (rx_validated_r = '0')
-            report "post_sync_arb: excess RX beat changed staging or began a drain"
-            severity failure;
-        end if;
-        if expect_hold_v or expect_advance_v or expect_accept_v then
-          assert (rx_validated_r = '1') and
-                 (rx_buf_r = saved_buf_v) and
-                 (rx_total_words_r = saved_words_v) and
-                 (rx_total_bytes_r = saved_bytes_v)
-            report "post_sync_arb: committed payload/length/reservation changed"
-            severity failure;
-          if saved_fifo_v then
-            assert fifo_reservation_r = '1'
-              report "post_sync_arb: accepted FIFO packet lost reservation"
-              severity failure;
-          end if;
-        end if;
-        if expect_hold_v then
-          assert rx_word_index_r = saved_index_v
-            report "post_sync_arb: committed cursor advanced without handshake"
-            severity failure;
-        end if;
-        if expect_advance_v then
-          assert rx_word_index_r = saved_index_v + 1
-            report "post_sync_arb: committed cursor did not advance exactly once"
-            severity failure;
-        end if;
-        if expect_accept_v then
-          assert rx_word_index_r = to_unsigned(0, rx_word_index_r'length)
-            report "post_sync_arb: accepted DATA started at nonzero cursor"
-            severity failure;
-          if (sync_busreset = '0') and (dev0_local_reset_c = '0') and
-             (ocp_claim_abort_i = '0') then
-            assert ctrl_out_vld_c = '1'
-              report "post_sync_arb: accepted DATA drain waited for wire STATUS"
-              severity failure;
-          end if;
-        end if;
-        if expect_done_v then
-          assert (rx_validated_r = '0') and (rx_drain_done_r = '1') and
-                 (rx_total_words_r = saved_words_v)
-            report "post_sync_arb: final committed handshake did not retire once"
-            severity failure;
-          if saved_fifo_v then
-            assert fifo_reservation_r = '1'
-              report "post_sync_arb: FIFO reservation released before completion"
-              severity failure;
-            if (sync_busreset = '0') and (dev0_local_reset_c = '0') then
-              assert fifo_batch_abort_c = '0'
-                report "post_sync_arb: retired FIFO DATA reported canceled"
-                severity failure;
-            end if;
-          end if;
-        end if;
-        if expect_discard_v or expect_reset_v then
-          assert (rx_validated_r = '0') and
-                 (rx_total_words_r = to_unsigned(0, rx_total_words_r'length)) and
-                 (fifo_reservation_r = '0')
-            report "post_sync_arb: pending discard/reset did not release ownership"
-            severity failure;
-        end if;
-        if (ctrl_out_vld_c = '1') and (fifo_reservation_r = '1') then
-          assert rx_validated_r = '1'
-            report "post_sync_arb: FIFO word published without accepted DATA"
-            severity failure;
-        end if;
-        if (rx_backend_busy_c = '1') or (rx_data_good_c = '1') then
-          assert (rx_capture_c = '0') or (rx_data_good_c = '1')
-            report "post_sync_arb: committed decoder/store ownership overlapped"
-            severity failure;
-          if (sync_busreset = '0') and (dev0_local_reset_c = '0') and
-             (ocp_claim_abort_i = '0') then
-            -- Check the ungated classification event, not a gate-derived valid.
-            assert (setup_pkt_ready_c = '0') and (setup_pkt_vld_c = '0')
-              report "post_sync_arb: SETUP violated drain/completion timing bound"
-              severity failure;
-            assert ctrl_xfer_abort_c = '0'
-              report "post_sync_arb: wire teardown reset committed decoder"
-              severity failure;
-          end if;
-        end if;
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
-          assert (fifo_batch_reset_c = '1') and (fifo_batch_abort_c = '0')
-            report "post_sync_arb: physical reset missed clear or reported batch abort"
-            severity failure;
-        else
-          assert fifo_batch_reset_c = '0'
-            report "post_sync_arb: pending cancellation destructively reset FIFO"
-            severity failure;
-          if (st = T_STATUS) and (xfer_dir_in_r = '0') and
-             (cap_rxdata(23 downto 16) = OCP_INDIRECT_FIFO_DATA) and
-             (rx_validated_r = '0') then
-            assert fifo_batch_abort_c = '0'
-              report "post_sync_arb: missing STATUS canceled completed FIFO DATA"
-              severity failure;
-          end if;
-          if (ocp_claim_abort_i = '0') and
-             (((rx_total_words_r /= to_unsigned(0, rx_total_words_r'length)) and
-               (sp_sent = '1')) or (rx_data_good_c = '1')) then
-            assert fifo_batch_abort_c = '0'
-              report "post_sync_arb: committed batch reported canceled"
-              severity failure;
-          end if;
-        end if;
-        if (ocp_claim_abort_i = '1') or (sync_busreset = '1') or
-           (dev0_local_reset_c = '1') then
-          assert (ctrl_out_vld_c = '0') and (ctrl_xfer_abort_c = '1')
-            report "post_sync_arb: emergency/reset did not stop RX on its edge"
-            severity failure;
-          if (ocp_claim_abort_i = '1') and (fifo_batch_reset_c = '0') and
-             (fifo_reservation_r = '1') and
-             (rx_validated_r = '1') then
-            assert fifo_batch_abort_c = '1'
-              report "post_sync_arb: emergency FIFO discard missed notification"
-              severity failure;
-          end if;
-        end if;
+      if rising_edge(hclk) then
 
-        -- Count only decoder ready/valid handshakes, never wire retries. This
-        -- scoreboard has one credit per accepted full DATA and no replay path.
-        if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-           (ocp_claim_abort_i = '1') then
-          outstanding_v := false;
+        if hresetn /= '1' then
+
+          expect_hold_v := false;
+          expect_advance_v := false;
+          expect_done_v := false;
+          expect_accept_v := false;
+          expect_discard_v := false;
+          expect_reset_v := false;
+          expect_excess_beat_v := false;
+          saved_buf_v := (others => (others => '0'));
+          saved_index_v := (others => '0');
+          saved_words_v := (others => '0');
+          saved_bytes_v := (others => '0');
+          saved_fifo_v := false;
           words_left_v := 0;
+          outstanding_v := false;
         else
-          if rx_data_good_c = '1' then
-            assert not outstanding_v
-              report "post_sync_arb: duplicate accepted DATA credit"
+          if expect_excess_beat_v then
+            assert (rx_buf_r = saved_buf_v) and (rx_validated_r = '0')
+              report "post_sync_arb: excess RX beat changed staging or began a drain"
               severity failure;
-            outstanding_v := true;
-            words_left_v := to_integer(rx_expected_words_c);
           end if;
-          if rx_validated_r = '1' then
-            assert outstanding_v and (words_left_v > 0)
-              report "post_sync_arb: OUT drain without accepted DATA credit"
+          if expect_hold_v or expect_advance_v or expect_accept_v then
+            assert (rx_validated_r = '1') and
+                   (rx_buf_r = saved_buf_v) and
+                   (rx_total_words_r = saved_words_v) and
+                   (rx_total_bytes_r = saved_bytes_v)
+              report "post_sync_arb: committed payload/length/reservation changed"
               severity failure;
-            assert to_integer(rx_word_index_r) + words_left_v =
-                   to_integer(rx_total_words_r)
-              report "post_sync_arb: OUT committed words duplicated/skipped"
-              severity failure;
-            -- Integrated writes ACK every cycle: direct registers or reserved
-            -- synchronous CMS capacity (OCP Recovery v1.1 Sec 9.2). A backend
-            -- error still enters decoder STALL; it must not be hidden here.
-            assert (ctrl_out_vld_c = '1') and (ctrl_out_rdy = '1')
-              report "post_sync_arb: integrated OUT backend broke consecutive drain"
-              severity failure;
-            if ctrl_out_rdy = '1' then
-              assert (rx_last_word_c = '1') = (words_left_v = 1)
-                report "post_sync_arb: committed last word mismatch"
+            if saved_fifo_v then
+              assert fifo_reservation_r = '1'
+                report "post_sync_arb: accepted FIFO packet lost reservation"
                 severity failure;
-              if words_left_v > 0 then
-                words_left_v := words_left_v - 1;
-              end if;
-              if rx_last_word_c = '1' then
-                outstanding_v := false;
+            end if;
+          end if;
+          if expect_hold_v then
+            assert rx_word_index_r = saved_index_v
+              report "post_sync_arb: committed cursor advanced without handshake"
+              severity failure;
+          end if;
+          if expect_advance_v then
+            assert rx_word_index_r = saved_index_v + 1
+              report "post_sync_arb: committed cursor did not advance exactly once"
+              severity failure;
+          end if;
+          if expect_accept_v then
+            assert rx_word_index_r = to_unsigned(0, rx_word_index_r'length)
+              report "post_sync_arb: accepted DATA started at nonzero cursor"
+              severity failure;
+            if (sync_busreset = '0') and (dev0_local_reset_c = '0') and
+               (ocp_claim_abort_i = '0') then
+              assert ctrl_out_vld_c = '1'
+                report "post_sync_arb: accepted DATA drain waited for wire STATUS"
+                severity failure;
+            end if;
+          end if;
+          if expect_done_v then
+            assert (rx_validated_r = '0') and (rx_drain_done_r = '1') and
+                   (rx_total_words_r = saved_words_v)
+              report "post_sync_arb: final committed handshake did not retire once"
+              severity failure;
+            if saved_fifo_v then
+              assert fifo_reservation_r = '1'
+                report "post_sync_arb: FIFO reservation released before completion"
+                severity failure;
+              if (sync_busreset = '0') and (dev0_local_reset_c = '0') then
+                assert fifo_batch_abort_c = '0'
+                  report "post_sync_arb: retired FIFO DATA reported canceled"
+                  severity failure;
               end if;
             end if;
           end if;
-        end if;
-        expect_reset_v := (sync_busreset = '1') or (dev0_local_reset_c = '1') or
-                          (ocp_claim_abort_i = '1');
-        expect_hold_v := (rx_validated_r = '1') and
-                         (ctrl_out_rdy = '0')
-                         and not expect_reset_v;
-        expect_advance_v := (rx_validated_r = '1') and
-                            (ctrl_out_rdy = '1')
-                            and (rx_last_word_c = '0') and not expect_reset_v;
-        expect_done_v := (rx_validated_r = '1') and
-                         (ctrl_out_rdy = '1')
-                         and (rx_last_word_c = '1') and not expect_reset_v;
-        expect_accept_v := (rx_data_good_c = '1') and not expect_reset_v;
-        expect_discard_v := (new_setup_c = '1')
-                            and (rx_backend_busy_c = '0') and
-                            (rx_data_good_c = '0') and not expect_reset_v;
-        expect_excess_beat_v := (rx_capture_c = '1') and
-                               (rx_captured_beats_r =
-                                to_unsigned(RX_PACKET_BEATS, rx_captured_beats_r'length));
-        saved_buf_v := rx_buf_r;
-        saved_index_v := rx_word_index_r;
-        saved_words_v := rx_total_words_r;
-        saved_bytes_v := rx_total_bytes_r;
-        saved_fifo_v := fifo_reservation_r = '1';
-        if expect_accept_v then
-          if rx_capture_c = '1' then
-            saved_buf_v(to_integer(rx_captured_beats_r)) := sync_sieint_rxdata_i;
+          if expect_discard_v or expect_reset_v then
+            assert (rx_validated_r = '0') and
+                   (rx_total_words_r = to_unsigned(0, rx_total_words_r'length)) and
+                   (fifo_reservation_r = '0')
+              report "post_sync_arb: pending discard/reset did not release ownership"
+              severity failure;
           end if;
-          saved_index_v := (others => '0');
-          saved_words_v := rx_expected_words_c;
-          saved_bytes_v := resize(nbytes_r, saved_bytes_v'length);
+          if (ctrl_out_vld_c = '1') and (fifo_reservation_r = '1') then
+            assert rx_validated_r = '1'
+              report "post_sync_arb: FIFO word published without accepted DATA"
+              severity failure;
+          end if;
+          if (rx_backend_busy_c = '1') or (rx_data_good_c = '1') then
+            assert (rx_capture_c = '0') or (rx_data_good_c = '1')
+              report "post_sync_arb: committed decoder/store ownership overlapped"
+              severity failure;
+            if (sync_busreset = '0') and (dev0_local_reset_c = '0') and
+               (ocp_claim_abort_i = '0') then
+              -- Check the ungated classification event, not a gate-derived valid.
+              assert (setup_pkt_ready_c = '0') and (setup_pkt_vld_c = '0')
+                report "post_sync_arb: SETUP violated drain/completion timing bound"
+                severity failure;
+              assert ctrl_xfer_abort_c = '0'
+                report "post_sync_arb: wire teardown reset committed decoder"
+                severity failure;
+            end if;
+          end if;
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') then
+            assert (fifo_batch_reset_c = '1') and (fifo_batch_abort_c = '0')
+              report "post_sync_arb: physical reset missed clear or reported batch abort"
+              severity failure;
+          else
+            assert fifo_batch_reset_c = '0'
+              report "post_sync_arb: pending cancellation destructively reset FIFO"
+              severity failure;
+            if (st = T_STATUS) and (xfer_dir_in_r = '0') and
+               (cap_rxdata(23 downto 16) = OCP_INDIRECT_FIFO_DATA) and
+               (rx_validated_r = '0') then
+              assert fifo_batch_abort_c = '0'
+                report "post_sync_arb: missing STATUS canceled completed FIFO DATA"
+                severity failure;
+            end if;
+            if (ocp_claim_abort_i = '0') and
+               (((rx_total_words_r /= to_unsigned(0, rx_total_words_r'length)) and
+                 (sp_sent = '1')) or (rx_data_good_c = '1')) then
+              assert fifo_batch_abort_c = '0'
+                report "post_sync_arb: committed batch reported canceled"
+                severity failure;
+            end if;
+          end if;
+          if (ocp_claim_abort_i = '1') or (sync_busreset = '1') or
+             (dev0_local_reset_c = '1') then
+            assert (ctrl_out_vld_c = '0') and (ctrl_xfer_abort_c = '1')
+              report "post_sync_arb: emergency/reset did not stop RX on its edge"
+              severity failure;
+            if (ocp_claim_abort_i = '1') and (fifo_batch_reset_c = '0') and
+               (fifo_reservation_r = '1') and
+               (rx_validated_r = '1') then
+              assert fifo_batch_abort_c = '1'
+                report "post_sync_arb: emergency FIFO discard missed notification"
+                severity failure;
+            end if;
+          end if;
+
+          -- Count only decoder ready/valid handshakes, never wire retries. This
+          -- scoreboard has one credit per accepted full DATA and no replay path.
+          if (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+             (ocp_claim_abort_i = '1') then
+            outstanding_v := false;
+            words_left_v := 0;
+          else
+            if rx_data_good_c = '1' then
+              assert not outstanding_v
+                report "post_sync_arb: duplicate accepted DATA credit"
+                severity failure;
+              outstanding_v := true;
+              words_left_v := to_integer(rx_expected_words_c);
+            end if;
+            if rx_validated_r = '1' then
+              assert outstanding_v and (words_left_v > 0)
+                report "post_sync_arb: OUT drain without accepted DATA credit"
+                severity failure;
+              assert to_integer(rx_word_index_r) + words_left_v =
+                     to_integer(rx_total_words_r)
+                report "post_sync_arb: OUT committed words duplicated/skipped"
+                severity failure;
+              -- Integrated writes ACK every cycle: direct registers or reserved
+              -- synchronous CMS capacity (OCP Recovery v1.1 Sec 9.2). A backend
+              -- error still enters decoder STALL; it must not be hidden here.
+              assert (ctrl_out_vld_c = '1') and (ctrl_out_rdy = '1')
+                report "post_sync_arb: integrated OUT backend broke consecutive drain"
+                severity failure;
+              if ctrl_out_rdy = '1' then
+                assert (rx_last_word_c = '1') = (words_left_v = 1)
+                  report "post_sync_arb: committed last word mismatch"
+                  severity failure;
+                if words_left_v > 0 then
+                  words_left_v := words_left_v - 1;
+                end if;
+                if rx_last_word_c = '1' then
+                  outstanding_v := false;
+                end if;
+              end if;
+            end if;
+          end if;
+          expect_reset_v := (sync_busreset = '1') or (dev0_local_reset_c = '1') or
+                            (ocp_claim_abort_i = '1');
+          expect_hold_v := (rx_validated_r = '1') and
+                           (ctrl_out_rdy = '0')
+                           and not expect_reset_v;
+          expect_advance_v := (rx_validated_r = '1') and
+                              (ctrl_out_rdy = '1')
+                              and (rx_last_word_c = '0') and not expect_reset_v;
+          expect_done_v := (rx_validated_r = '1') and
+                           (ctrl_out_rdy = '1')
+                           and (rx_last_word_c = '1') and not expect_reset_v;
+          expect_accept_v := (rx_data_good_c = '1') and not expect_reset_v;
+          expect_discard_v := (new_setup_c = '1')
+                              and (rx_backend_busy_c = '0') and
+                              (rx_data_good_c = '0') and not expect_reset_v;
+          expect_excess_beat_v := (rx_capture_c = '1') and
+                                 (rx_captured_beats_r =
+                                  to_unsigned(RX_PACKET_BEATS, rx_captured_beats_r'length));
+          saved_buf_v := rx_buf_r;
+          saved_index_v := rx_word_index_r;
+          saved_words_v := rx_total_words_r;
+          saved_bytes_v := rx_total_bytes_r;
+          saved_fifo_v := fifo_reservation_r = '1';
+          if expect_accept_v then
+            if rx_capture_c = '1' then
+              saved_buf_v(to_integer(rx_captured_beats_r)) := sync_sieint_rxdata_i;
+            end if;
+            saved_index_v := (others => '0');
+            saved_words_v := rx_expected_words_c;
+            saved_bytes_v := resize(nbytes_r, saved_bytes_v'length);
+          end if;
         end if;
       end if;
     end process out_lifecycle_assertions_proc;

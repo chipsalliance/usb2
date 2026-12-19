@@ -161,129 +161,133 @@ begin
     end loop;
   end process PROC_EP_DISABLE;
 
-  PROC_WRITE_EPCONFIG : process(clk,rst_n)
+  PROC_WRITE_EPCONFIG : process(clk)
   variable var_start_bit   : integer range 0 to C_NBPHYSEP;
   variable v_upd_dma_wdata : std_logic_vector(31 downto 0);   
   begin
-    if rst_n = '0' then
-      reg_ep0_out_active   <= (others => '0');
-      reg_ep0_in_active    <= (others => '0');
-      reg_ep0_outin_bytes  <= (others => '0');
-      reg_ep0_data_buffer  <= (others => '0');
-      reg_ep0_dir          <= (others => '0');
-      reg_ep_active        <= (others => '0');
-      reg_ep_toggle_reset  <= (others => '0');
-      reg_ep_stall         <= (others => '0');
-      nbytes_update_toggle <= (others => '0');
-      nbytes               <= (others => (others => '0'));
+    if rising_edge(clk) then
 
-    elsif rising_edge(clk) then
+      if rst_n = '0' then
 
-       -- Write operation from USB side
-      if upd_dma_req = '1' and upd_dma_write = '1' then
-        if C_DATAWIDTH = 32 then
-          if upd_dma_addr(7 downto 4) = "0000" then
-            if upd_dma_addr(3) = '0' then -- EP0 OUT
-              reg_ep0_out_active(device)                        <= upd_dma_wdata(31);
-            else
-              reg_ep0_in_active(device)                         <= upd_dma_wdata(31);
-            end if;
-            for i in 0 to C_EPNBYTEWIDTH-1 loop
-              reg_ep0_outin_bytes(C_EPNBYTEWIDTH*device +i)     <= upd_dma_wdata(i);
-            end loop;
-            --This is only required if there a descriptor larger than 64 bytes.
-            --reg_ep0_data_buffer((device+1)*8-1 downto device*8) <= upd_dma_wdata(7 downto 0);
-          else
-            reg_ep_active(epconfig_link)                        <= upd_dma_wdata(31);
-            reg_ep_toggle_reset(epconfig_link)                  <= upd_dma_wdata(28);
-            if upd_dma_wdata(31) = '0' and upd_dma_addr(3) = '1' then -- EP IN
-              -- Active bit is cleared for IN endpoint - set NBytes back to MaxPacketSize
-              nbytes(epconfig_link)                             <= C_EP_FS_MAXPACKETSIZE_NON_ISO;
-            else
-              nbytes(epconfig_link)                             <= upd_dma_wdata(22 downto 16); -- This must be updated in case of ISO endpoint
-            end if;
-            nbytes_update_toggle(epconfig_link)                 <= not(nbytes_update_toggle(epconfig_link));
-          end if;
-        elsif C_DATAWIDTH = 64 then
-          if upd_dma_addr(2) = '0' then
-            v_upd_dma_wdata := upd_dma_wdata(31 downto 0);
-          else
-            v_upd_dma_wdata := upd_dma_wdata(63 downto 32);
-          end if;
+        reg_ep0_out_active   <= (others => '0');
+        reg_ep0_in_active    <= (others => '0');
+        reg_ep0_outin_bytes  <= (others => '0');
+        reg_ep0_data_buffer  <= (others => '0');
+        reg_ep0_dir          <= (others => '0');
+        reg_ep_active        <= (others => '0');
+        reg_ep_toggle_reset  <= (others => '0');
+        reg_ep_stall         <= (others => '0');
+        nbytes_update_toggle <= (others => '0');
+        nbytes               <= (others => (others => '0'));
 
-          if upd_dma_addr(7 downto 4) = "0000" then
-            if upd_dma_addr(3) = '0' then -- EP0 OUT
-              reg_ep0_out_active(device)                        <= v_upd_dma_wdata(31);
+      else
+
+         -- Write operation from USB side
+        if upd_dma_req = '1' and upd_dma_write = '1' then
+          if C_DATAWIDTH = 32 then
+            if upd_dma_addr(7 downto 4) = "0000" then
+              if upd_dma_addr(3) = '0' then -- EP0 OUT
+                reg_ep0_out_active(device)                        <= upd_dma_wdata(31);
+              else
+                reg_ep0_in_active(device)                         <= upd_dma_wdata(31);
+              end if;
+              for i in 0 to C_EPNBYTEWIDTH-1 loop
+                reg_ep0_outin_bytes(C_EPNBYTEWIDTH*device +i)     <= upd_dma_wdata(i);
+              end loop;
+              --This is only required if there a descriptor larger than 64 bytes.
+              --reg_ep0_data_buffer((device+1)*8-1 downto device*8) <= upd_dma_wdata(7 downto 0);
             else
-              reg_ep0_in_active(device)                         <= v_upd_dma_wdata(31);
+              reg_ep_active(epconfig_link)                        <= upd_dma_wdata(31);
+              reg_ep_toggle_reset(epconfig_link)                  <= upd_dma_wdata(28);
+              if upd_dma_wdata(31) = '0' and upd_dma_addr(3) = '1' then -- EP IN
+                -- Active bit is cleared for IN endpoint - set NBytes back to MaxPacketSize
+                nbytes(epconfig_link)                             <= C_EP_FS_MAXPACKETSIZE_NON_ISO;
+              else
+                nbytes(epconfig_link)                             <= upd_dma_wdata(22 downto 16); -- This must be updated in case of ISO endpoint
+              end if;
+              nbytes_update_toggle(epconfig_link)                 <= not(nbytes_update_toggle(epconfig_link));
             end if;
-            for i in 0 to C_EPNBYTEWIDTH-1 loop
-              reg_ep0_outin_bytes(C_EPNBYTEWIDTH*device +i)     <= v_upd_dma_wdata(i);
-            end loop;
-            --This is only required if there a descriptor larger than 64 bytes.
-            --reg_ep0_data_buffer((device+1)*8-1 downto device*8) <= upd_dma_wdata(7 downto 0);
+          elsif C_DATAWIDTH = 64 then
+            if upd_dma_addr(2) = '0' then
+              v_upd_dma_wdata := upd_dma_wdata(31 downto 0);
+            else
+              v_upd_dma_wdata := upd_dma_wdata(63 downto 32);
+            end if;
+
+            if upd_dma_addr(7 downto 4) = "0000" then
+              if upd_dma_addr(3) = '0' then -- EP0 OUT
+                reg_ep0_out_active(device)                        <= v_upd_dma_wdata(31);
+              else
+                reg_ep0_in_active(device)                         <= v_upd_dma_wdata(31);
+              end if;
+              for i in 0 to C_EPNBYTEWIDTH-1 loop
+                reg_ep0_outin_bytes(C_EPNBYTEWIDTH*device +i)     <= v_upd_dma_wdata(i);
+              end loop;
+              --This is only required if there a descriptor larger than 64 bytes.
+              --reg_ep0_data_buffer((device+1)*8-1 downto device*8) <= upd_dma_wdata(7 downto 0);
+            else
+              reg_ep_active(epconfig_link)                        <= v_upd_dma_wdata(31);
+              reg_ep_toggle_reset(epconfig_link)                  <= v_upd_dma_wdata(28);
+              if upd_dma_wdata(31) = '0' and upd_dma_addr(3) = '1' then -- EP IN
+                -- Active bit is cleared for IN endpoint - set NBytes back to MaxPacketSize
+                nbytes(epconfig_link)                               <= C_EP_FS_MAXPACKETSIZE_NON_ISO;
+              else
+                nbytes(epconfig_link)                               <= v_upd_dma_wdata(22 downto 16); -- This must be updated in case of ISO endpoint
+              end if;
+              nbytes_update_toggle(epconfig_link)                 <= not(nbytes_update_toggle(epconfig_link));
+            end if;
           else
-            reg_ep_active(epconfig_link)                        <= v_upd_dma_wdata(31);
-            reg_ep_toggle_reset(epconfig_link)                  <= v_upd_dma_wdata(28);
-            if upd_dma_wdata(31) = '0' and upd_dma_addr(3) = '1' then -- EP IN
-              -- Active bit is cleared for IN endpoint - set NBytes back to MaxPacketSize
-              nbytes(epconfig_link)                               <= C_EP_FS_MAXPACKETSIZE_NON_ISO;
-            else
-              nbytes(epconfig_link)                               <= v_upd_dma_wdata(22 downto 16); -- This must be updated in case of ISO endpoint
-            end if;
-            nbytes_update_toggle(epconfig_link)                 <= not(nbytes_update_toggle(epconfig_link));
+            assert false
+            report "Error : C_DATAWIDTH value not supported.";
           end if;
-        else
-          assert false
-          report "Error : C_DATAWIDTH value not supported.";
         end if;
+
+        -- Update from EP0 handler
+        for i in 0 to C_NBDEV-1 loop
+          if ep0_setupdone(i) = '1' then
+            reg_ep0_out_active(i)                       <= ep0_out_active;
+            reg_ep0_in_active(i)                        <= ep0_in_active;
+            reg_ep0_outin_bytes((i+1)*C_EPNBYTEWIDTH-1 downto i*C_EPNBYTEWIDTH) <= ep0_outin_nbytes;
+            reg_ep0_data_buffer((i+1)* 8-1 downto i* 8) <= ep0_data_buffer;
+            reg_ep0_dir(i)                              <= ep0_setup_dir;
+          end if;
+        end loop;
+
+        -- Update from other EP handlers
+        for i in 0 to C_NBPHYSEP-1 loop
+          if ep_set_enable_toggle_sync(i) = '1' then
+            reg_ep_active(i)   <= '1';
+          end if;
+        end loop;
+
+        for i in 0 to C_NBPHYSEP-1 loop
+          if ep_set_stall(i) = '1' then
+            reg_ep_stall(i) <= '1';
+          end if;
+          if ep_clear_stall(i) = '1' then
+            reg_ep_stall(i)        <= '0';
+            reg_ep_toggle_reset(i) <= '1';
+          end if;
+        end loop;
+
+        var_start_bit := 0;
+        for i in 0 to C_NBDEV-1 loop
+          if DEV_ARRAY(i).NBPHYSEP > 0 and ep0_device_config(i) = '0' then
+            for j in 0 to DEV_ARRAY(i).NBPHYSEP-1 loop
+              if HIGH_SPEED_SUPPORT = TRUE then 
+                reg_ep_toggle_reset(var_start_bit+j) <= '0';
+              else
+                reg_ep_toggle_reset(var_start_bit+j) <= '1';
+              end if;
+            end loop;
+          end if;
+          var_start_bit := var_start_bit + DEV_ARRAY(i).NBPHYSEP;
+        end loop;
+
+        -- Other updates to be added
+        -- + Control of stall bit based on ep_stall from ep_handler
+        --
       end if;
-
-      -- Update from EP0 handler
-      for i in 0 to C_NBDEV-1 loop
-        if ep0_setupdone(i) = '1' then
-          reg_ep0_out_active(i)                       <= ep0_out_active;
-          reg_ep0_in_active(i)                        <= ep0_in_active;
-          reg_ep0_outin_bytes((i+1)*C_EPNBYTEWIDTH-1 downto i*C_EPNBYTEWIDTH) <= ep0_outin_nbytes;
-          reg_ep0_data_buffer((i+1)* 8-1 downto i* 8) <= ep0_data_buffer;
-          reg_ep0_dir(i)                              <= ep0_setup_dir;
-        end if;
-      end loop;
-
-      -- Update from other EP handlers
-      for i in 0 to C_NBPHYSEP-1 loop
-        if ep_set_enable_toggle_sync(i) = '1' then
-          reg_ep_active(i)   <= '1';
-        end if;
-      end loop;
-
-      for i in 0 to C_NBPHYSEP-1 loop
-        if ep_set_stall(i) = '1' then
-          reg_ep_stall(i) <= '1';
-        end if;
-        if ep_clear_stall(i) = '1' then
-          reg_ep_stall(i)        <= '0';
-          reg_ep_toggle_reset(i) <= '1';
-        end if;
-      end loop;
-
-      var_start_bit := 0;
-      for i in 0 to C_NBDEV-1 loop
-        if DEV_ARRAY(i).NBPHYSEP > 0 and ep0_device_config(i) = '0' then
-          for j in 0 to DEV_ARRAY(i).NBPHYSEP-1 loop
-            if HIGH_SPEED_SUPPORT = TRUE then 
-              reg_ep_toggle_reset(var_start_bit+j) <= '0';
-            else
-              reg_ep_toggle_reset(var_start_bit+j) <= '1';
-            end if;
-          end loop;
-        end if;
-        var_start_bit := var_start_bit + DEV_ARRAY(i).NBPHYSEP;
-      end loop;
-
-      -- Other updates to be added
-      -- + Control of stall bit based on ep_stall from ep_handler
-      --
     end if;
   end process PROC_WRITE_EPCONFIG;
 
@@ -291,42 +295,46 @@ begin
 
     PROC_BUF_RST : process(ep_clk(i),ep_rst_n(i))
     begin
-      if ep_rst_n(i) = '0' then
-        buf_nbytes_int(i)  <= (others => '0');
-        if func_epconfig_link_reverse(i).EPDIR = EP_OUT then
-          reg_ep_nbytes(i)      <= (others => '0');
-        else
-          reg_ep_nbytes(i)      <= C_EP_FS_MAXPACKETSIZE_NON_ISO; --64
-        end if;
-        ep_set_enable_toggle(i)  <= '0';
+      if rising_edge(ep_clk(i)) then
 
-      elsif rising_edge(ep_clk(i)) then
-        -- By adding this function, the FF for nbytes for the IN endpoints are optimized
-        if func_epconfig_link_reverse(i).EPDIR = EP_IN then
-          buf_nbytes_int(i) <= (others => '0');
-        end if;
+        if ep_rst_n(i) = '0' then
 
-        if ep_clear_buffer(i) = '1' then
-          -- TODO : Add code to clear active bit if it was still set !!
-
+          buf_nbytes_int(i)  <= (others => '0');
           if func_epconfig_link_reverse(i).EPDIR = EP_OUT then
-            reg_ep_nbytes(i)  <= (others => '0');
-            buf_nbytes_int(i) <= (others => '0');
+            reg_ep_nbytes(i)      <= (others => '0');
           else
-            reg_ep_nbytes(i)  <= C_EP_FS_MAXPACKETSIZE_NON_ISO;
+            reg_ep_nbytes(i)      <= C_EP_FS_MAXPACKETSIZE_NON_ISO; --64
           end if;
-        end if;
+          ep_set_enable_toggle(i)  <= '0';
 
-        if ep_enable_buffer(i) = '1' then
-          reg_ep_nbytes(i)        <= ep_buffer_size((i+1)*7-1 downto i*7);
-          if func_epconfig_link_reverse(i).EPDIR = EP_OUT then
-            buf_nbytes_int(i)     <= ep_buffer_size((i+1)*7-1 downto i*7);
+        else
+          -- By adding this function, the FF for nbytes for the IN endpoints are optimized
+          if func_epconfig_link_reverse(i).EPDIR = EP_IN then
+            buf_nbytes_int(i) <= (others => '0');
           end if;
-          ep_set_enable_toggle(i) <= not(ep_set_enable_toggle(i));
-        end if;
 
-        if nbytes_update_toggle_sync(i) = '1' then
-          reg_ep_nbytes(i) <= nbytes(i);
+          if ep_clear_buffer(i) = '1' then
+            -- TODO : Add code to clear active bit if it was still set !!
+
+            if func_epconfig_link_reverse(i).EPDIR = EP_OUT then
+              reg_ep_nbytes(i)  <= (others => '0');
+              buf_nbytes_int(i) <= (others => '0');
+            else
+              reg_ep_nbytes(i)  <= C_EP_FS_MAXPACKETSIZE_NON_ISO;
+            end if;
+          end if;
+
+          if ep_enable_buffer(i) = '1' then
+            reg_ep_nbytes(i)        <= ep_buffer_size((i+1)*7-1 downto i*7);
+            if func_epconfig_link_reverse(i).EPDIR = EP_OUT then
+              buf_nbytes_int(i)     <= ep_buffer_size((i+1)*7-1 downto i*7);
+            end if;
+            ep_set_enable_toggle(i) <= not(ep_set_enable_toggle(i));
+          end if;
+
+          if nbytes_update_toggle_sync(i) = '1' then
+            reg_ep_nbytes(i) <= nbytes(i);
+          end if;
         end if;
       end if;
     end process PROC_BUF_RST;
@@ -348,19 +356,23 @@ begin
 
     PROC_SYNC_TO_EP_CLK : process(ep_clk(i),ep_rst_n(i))
     begin
-      if ep_rst_n(i) = '0' then
-        nbytes_update_toggle_s(i)   <= '0';
-        nbytes_update_toggle_ss(i)  <= '0';
-        nbytes_update_toggle_sss(i) <= '0';
-        reg_ep_active_s(i)          <= '0';
-        reg_ep_active_ss(i)         <= '0';
+      if rising_edge(ep_clk(i)) then
 
-      elsif rising_edge(ep_clk(i)) then
-        nbytes_update_toggle_s(i)   <= nbytes_update_toggle(i);
-        nbytes_update_toggle_ss(i)  <= nbytes_update_toggle_s(i);
-        nbytes_update_toggle_sss(i) <= nbytes_update_toggle_ss(i);
-        reg_ep_active_s(i)          <= reg_ep_active(i);
-        reg_ep_active_ss(i)         <= reg_ep_active_s(i);
+        if ep_rst_n(i) = '0' then
+
+          nbytes_update_toggle_s(i)   <= '0';
+          nbytes_update_toggle_ss(i)  <= '0';
+          nbytes_update_toggle_sss(i) <= '0';
+          reg_ep_active_s(i)          <= '0';
+          reg_ep_active_ss(i)         <= '0';
+
+        else
+          nbytes_update_toggle_s(i)   <= nbytes_update_toggle(i);
+          nbytes_update_toggle_ss(i)  <= nbytes_update_toggle_s(i);
+          nbytes_update_toggle_sss(i) <= nbytes_update_toggle_ss(i);
+          reg_ep_active_s(i)          <= reg_ep_active(i);
+          reg_ep_active_ss(i)         <= reg_ep_active_s(i);
+        end if;
       end if;
     end process PROC_SYNC_TO_EP_CLK;
 
@@ -369,18 +381,22 @@ begin
   end generate GEN_EP_CONTROL;
 
 
-  PROC_SYNC_TO_USB_CLK : process(clk,rst_n)
+  PROC_SYNC_TO_USB_CLK : process(clk)
   begin
-    if rst_n = '0' then
-      ep_set_enable_toggle_s   <= (others => '0');
-      ep_set_enable_toggle_ss  <= (others => '0');
-      ep_set_enable_toggle_sss <= (others => '0');
+    if rising_edge(clk) then
 
-    elsif rising_edge(clk) then
-      ep_set_enable_toggle_s   <= ep_set_enable_toggle;
-      ep_set_enable_toggle_ss  <= ep_set_enable_toggle_s;
-      ep_set_enable_toggle_sss <= ep_set_enable_toggle_ss;
+      if rst_n = '0' then
 
+        ep_set_enable_toggle_s   <= (others => '0');
+        ep_set_enable_toggle_ss  <= (others => '0');
+        ep_set_enable_toggle_sss <= (others => '0');
+
+      else
+        ep_set_enable_toggle_s   <= ep_set_enable_toggle;
+        ep_set_enable_toggle_ss  <= ep_set_enable_toggle_s;
+        ep_set_enable_toggle_sss <= ep_set_enable_toggle_ss;
+
+      end if;
     end if;
   end process PROC_SYNC_TO_USB_CLK;
 

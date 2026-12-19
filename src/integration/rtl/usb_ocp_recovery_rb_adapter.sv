@@ -80,7 +80,7 @@ module usb_ocp_recovery_rb_adapter
   assign cpuif_wr_data   = ext_wdata;
   assign cpuif_wr_biten  = '1;
 
-  always_ff @(posedge clk or negedge rst_ni) begin
+  always_ff @(posedge clk) begin
     if (!rst_ni) begin
       write_ack_q     <= 1'b0;
       write_err_q     <= 1'b0;

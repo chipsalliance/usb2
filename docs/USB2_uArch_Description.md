@@ -288,9 +288,16 @@ The IP exposes one system-side AXI clock and active-low reset:
 The system-side AXI interfaces and USB functional logic operate in the same
 clock and reset domain.
 
-Before being applied to the USB protocol domain, usb_axi_aresetn passes
-through a two-stage reset synchronizer clocked by pie_clk. The PIE-domain
-reset therefore uses asynchronous assertion and synchronous deassertion.
+Before being applied to the USB protocol domain, `usb_axi_aresetn` passes
+through a two-stage synchronous reset synchronizer clocked by the ungated PHY
+clock (`pie_clk_free`, selected from `utmi_clk` or `ulpi_clk` by `pie_clk_sel`).
+All USB RTL flip-flops use synchronous active-low resets, so both assertion and
+deassertion of `reset_n` are synchronous to `pie_clk`. While `usb_axi_aresetn`
+is asserted low in functional mode (`scan_mode = 0`), the mutually exclusive PHY
+clocks (`utmi_clk or ulpi_clk`) are routed to `pie_clk_free` and `pie_clk`, and
+the UTMI clock gate (`u_utmi_clk_gate`) is forced enabled whenever `reset_n` is
+asserted low, ensuring PIE-domain synchronous-reset flip-flops receive active
+clock edges in both UTMI-only and ULPI-only systems.
 
 A reset mux selects the PIE reset. For DFT controllability during scan,
 `scan_mode` selects `usb_axi_aresetn`:
@@ -319,22 +326,22 @@ scan_pie_clk_sel = 1 -> pie_clk = ulpi_clk
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
 | `usb_axi_aclk` | Input | 1 | - | Rising edge | System-side clock for the AXI interfaces, DEV0 and DEV1 register interfaces, shared Endpoint Data Manager, memory-access logic, Hub-control logic, and top-level control processes. |
-| `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low reset for the AXI interfaces and system-side USB logic. Its deassertion is synchronized before entering the `pie_clk` domain. Asserts asynchronously; deasserts synchronously to `usb_axi_aclk`. |
+| `usb_axi_aresetn` | Input | 1 | `usb_axi_aclk` | Active low | Active-low synchronous reset for the AXI interfaces and system-side USB logic. Both assertion and deassertion are synchronous to `usb_axi_aclk` and are synchronized through a two-stage synchronous synchronizer into the `pie_clk` domain. Both `usb_axi_aclk` and the selected PHY clock must toggle while reset is asserted. |
 | `utmi_clk` | Input | 1 | - | Rising edge | Clock supplied by the UTMI PHY. It is selected as `pie_clk` in normal UTMI mode, or in scan mode when `scan_pie_clk_sel = 0`. |
 | `ulpi_clk` | Input | 1 | - | Rising edge | Clock supplied by the ULPI PHY. It is selected as `pie_clk` in normal ULPI mode, or in scan mode when `scan_pie_clk_sel = 1`. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Indicates that the UTMI input clock is available and stable. It qualifies the UTMI clock-status and low-power transition logic through a two-stage synchronizer in the `utmi_clk` domain. While `reset_n` is asserted low, the UTMI clock gate is forced enabled so PIE-domain flip-flops reset synchronously. |
 
 The reset distribution is summarized below:
 
 ```text
 usb_axi_aresetn
-  -> reset of the AXI interfaces and system-side USB logic
-  -> two-stage reset synchronization in the pie_clk domain
-  -> reset_n for usb_pie_1
+  -> synchronous reset of the AXI interfaces and system-side USB logic
+  -> two-stage synchronous reset synchronization on the ungated PHY clock (pie_clk_free)
+  -> reset_n for usb_pie_1 and PIE-domain control logic (forces u_utmi_clk_gate enabled while asserted)
 
 scan_mode
   -> for DFT controllability during scan, selects usb_axi_aresetn as the
-     PIE reset and disables selected asynchronous clock-control paths
+     PIE reset and forces the UTMI clock gate enabled
 ```
 
 ---
@@ -351,10 +358,10 @@ and pending internal wake-up requests.
 
 | Signal | Direction | Width | Clock Domain | Active Level | Description |
 |---|---:|---:|---|---|---|
-| `usb_needclk` | Output | 1 | Async | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. Driven by a `pie_clk` flop that can be set asynchronously. |
+| `usb_needclk` | Output | 1 | Async | Active high | Requests that the USB reference clock to the UTMI PHY remains available or be restarted. Driven by `clock_on_req = clock_on or set_clock_on` so wake requests and reset immediately raise `usb_needclk` and `utmi_suspendm` without an asynchronous set on `clock_on`. |
 | `sys_donotwakeup_n` | Input | 1 | Async | Active low | When low, inhibits the `set_clock_on` and `set_clock_on_ulpi` wake requests. It does not immediately force `usb_needclk` low; clock shutdown follows the countdown and reset behavior described below. Not synchronized internally. |
 | `sys_dev_wakeup_n` | Input | 1 | Async | Active low | External system wake-up request. A low value contributes to the internal clock/wake requests when `sys_donotwakeup_n` is high. Not synchronized internally. |
-| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic. In functional mode, low asynchronously asserts the UTMI clock-gate disable; the default `usb_and_icg` closes the gate in the next low phase of `utmi_clk`. Re-enabling after it returns high is synchronized to `utmi_clk`. |
+| `sys_utmi_clkin_lock` | Input | 1 | Async | Active high | Qualifies UTMI clock availability and the associated low-power control logic through a two-stage synchronizer in the `utmi_clk` domain. While `reset_n` is asserted low, the UTMI clock gate is forced enabled so PIE-domain flip-flops reset synchronously. |
 
 In both UTMI and ULPI modes, `usb_needclk` reflects `clock_on`. Reset asserts
 `clock_on`; an allowed `set_clock_on` request reloads the clock-off counter

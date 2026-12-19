@@ -246,20 +246,24 @@ usbreg_ep_bufinuse(C_NBPHYSEP+1 downto 0)
 -- -----------------------------------------------------------------------
 usbreg_epinfo_toggle <= reg_ep_toggle_value;
 
-   proc_toggle : process(hclk,hresetn)
+   proc_toggle : process(hclk)
    begin
-     if hresetn = '0' then
-       reg_ep_toggle_value <= (others => '0');
-     elsif hclk'event and hclk = '1' then
-       if sync_busreset = '1' then
+     if hclk'event and hclk = '1' then
+
+       if hresetn = '0' then
+
          reg_ep_toggle_value <= (others => '0');
-       elsif sieint_setup_received = '1' then
-         reg_ep_toggle_value(0) <= '1';
-         reg_ep_toggle_value(1) <= '1';
-       elsif dma_clear_toggle = '1' then
-         reg_ep_toggle_value(dma_physepnr) <= '0';
-       elsif dma_set_toggle = '1' then
-         reg_ep_toggle_value(dma_physepnr) <= '1';
+       else
+         if sync_busreset = '1' then
+           reg_ep_toggle_value <= (others => '0');
+         elsif sieint_setup_received = '1' then
+           reg_ep_toggle_value(0) <= '1';
+           reg_ep_toggle_value(1) <= '1';
+         elsif dma_clear_toggle = '1' then
+           reg_ep_toggle_value(dma_physepnr) <= '0';
+         elsif dma_set_toggle = '1' then
+           reg_ep_toggle_value(dma_physepnr) <= '1';
+         end if;
        end if;
      end if;
    end process proc_toggle;
@@ -522,363 +526,367 @@ usbreg_vbuscomp_on <= not reg_vbuscomp_off when not(C_USB_HUB) else '0';
 -- -----------------------------------------------------------------------
 -- Register write and updates of bits by other HW modules
 -- -----------------------------------------------------------------------
-   proc_reg_write : process(hclk,hresetn)
+   proc_reg_write : process(hclk)
    begin
-     if hresetn = '0' then
-       reg_dev_addr              <= (others => '0');
-       reg_dev_addr_tmp          <= (others => '0');
-       reg_dev_enable            <= '0';
-       reg_dev_setup             <= '0';
-       reg_dev_pll_on            <= '0';
-       reg_dev_force_vbus        <= '0';
-       reg_dev_lpm_sup           <= '1';
-       reg_dev_intnak_ao         <= '0';
-       reg_dev_intnak_ai         <= '0';
-       reg_dev_intnak_co         <= '0';
-       reg_dev_intnak_ci         <= '0';
-       reg_dev_connect           <= '0';
-       reg_dev_connect_change    <= '0';
-       reg_dev_suspend_change    <= '0';
-       reg_dev_reset_change      <= '0';
-       reg_dev_phy_test_mode     <= (others => '0');
-       reg_info_err_code         <= (others => '0');
-       reg_dev_force_fullspeed   <= '0';
-       if not(C_USB_HUB) then
-         reg_dev_otg_change        <= '0';
-         sync_avalid_z             <= '0';
-         sync_sessend_z            <= '0';
-       end if;
-       if C_EPUB > 8 then
-         reg_ep_fifo_addr_offset <= (others => '0');
-       end if;
-       if C_DAUB > C_DALB then
-         reg_data_fifo_addr_offset <= (others => '0');
-       end if;
-       reg_lpm_hird_sw           <= (others => '0');
-       reg_lpm_nyet              <= '0';
-       reg_ep_skip               <= (others => '0');
-       if C_DOUBLE_BUFFER_SUPPORTED and C_NBPHYSEP > 0 then
-         bufinuse                <= (others => '0');
-       end if;
-       if C_SINGLE_BUFFER_SUPPORTED and C_DOUBLE_BUFFER_SUPPORTED
-                                    and C_NBPHYSEP > 0 then
-         reg_ep_doublebuffer(C_NBPHYSEP+1 downto 2)
-                                 <= (others => '0');
-       end if;
-       reg_ep_int_status         <= (others => '0');
-       reg_ep_int_enable         <= (others => '0');
-       reg_ep_int_route          <= (others => '0');
-       reg_frame_int_status      <= '0';
-       reg_frame_int_enable      <= '0';
-       reg_frame_int_route       <= '0';
-       reg_dev_int_status        <= '0';
-       reg_dev_int_enable        <= '0';
-       reg_dev_int_route         <= '0';
-       if not(C_USB_HUB) then
-         reg_vbuscomp_off          <= '0';
-         reg_chrg_vbus             <= '0';
-         reg_dischrg_vbus          <= '0';
-       end if;
+     if (hclk'event and hclk='1') then
 
-       sync_suspend_z            <= '0';
-       sync_lpm_suspend_z        <= '0';
-       usbreg_dev_connect_int_z  <= '0';
-       sync_sieint_error_z       <= '0';
+       if hresetn = '0' then
 
-       USB_Int_Req_Irq           <= '0';
-       USB_Int_Req_Fiq           <= '0';
-
-       usbreg_remotewakeup       <= '0';
-       usbreg_lpmremotewakeup    <= '0';
-
-       --if C_PLL_ENABLE then
-       --  reg_ext_clk_enable      <= '0';
-       --end if;
-       if not(C_USB_HUB) then
-         if C_ULPI_SUPPORT then
-           reg_phy_wdata           <= (others => '0');
-           reg_phy_addr_higher_nib <= (others => '0');
-           reg_phy_write           <= '0';
+         reg_dev_addr              <= (others => '0');
+         reg_dev_addr_tmp          <= (others => '0');
+         reg_dev_enable            <= '0';
+         reg_dev_setup             <= '0';
+         reg_dev_pll_on            <= '0';
+         reg_dev_force_vbus        <= '0';
+         reg_dev_lpm_sup           <= '1';
+         reg_dev_intnak_ao         <= '0';
+         reg_dev_intnak_ai         <= '0';
+         reg_dev_intnak_co         <= '0';
+         reg_dev_intnak_ci         <= '0';
+         reg_dev_connect           <= '0';
+         reg_dev_connect_change    <= '0';
+         reg_dev_suspend_change    <= '0';
+         reg_dev_reset_change      <= '0';
+         reg_dev_phy_test_mode     <= (others => '0');
+         reg_info_err_code         <= (others => '0');
+         reg_dev_force_fullspeed   <= '0';
+         if not(C_USB_HUB) then
+           reg_dev_otg_change        <= '0';
+           sync_avalid_z             <= '0';
+           sync_sessend_z            <= '0';
          end if;
-         reg_phy_rdata             <= (others => '0');
-         reg_phy_start             <= '0';
-         reg_phy_addr_lower_nib    <= (others => '0');
-         if C_ULPI_SUPPORT and C_UTMI_SUPPORT then
-           reg_phy_mode            <= '0';
+         if C_EPUB > 8 then
+           reg_ep_fifo_addr_offset <= (others => '0');
          end if;
-       end if;
+         if C_DAUB > C_DALB then
+           reg_data_fifo_addr_offset <= (others => '0');
+         end if;
+         reg_lpm_hird_sw           <= (others => '0');
+         reg_lpm_nyet              <= '0';
+         reg_ep_skip               <= (others => '0');
+         if C_DOUBLE_BUFFER_SUPPORTED and C_NBPHYSEP > 0 then
+           bufinuse                <= (others => '0');
+         end if;
+         if C_SINGLE_BUFFER_SUPPORTED and C_DOUBLE_BUFFER_SUPPORTED
+                                      and C_NBPHYSEP > 0 then
+           reg_ep_doublebuffer(C_NBPHYSEP+1 downto 2)
+                                   <= (others => '0');
+         end if;
+         reg_ep_int_status         <= (others => '0');
+         reg_ep_int_enable         <= (others => '0');
+         reg_ep_int_route          <= (others => '0');
+         reg_frame_int_status      <= '0';
+         reg_frame_int_enable      <= '0';
+         reg_frame_int_route       <= '0';
+         reg_dev_int_status        <= '0';
+         reg_dev_int_enable        <= '0';
+         reg_dev_int_route         <= '0';
+         if not(C_USB_HUB) then
+           reg_vbuscomp_off          <= '0';
+           reg_chrg_vbus             <= '0';
+           reg_dischrg_vbus          <= '0';
+         end if;
 
-     elsif (hclk'event and hclk='1') then
-       sync_sieint_error_z       <= sync_sieint_error;
-       usbreg_dev_connect_int_z  <= usbreg_dev_connect_int;
-       if not(C_USB_HUB) then
-         sync_avalid_z             <= sync_avalid;
-         sync_sessend_z            <= sync_sessend;
-       end if;
+         sync_suspend_z            <= '0';
+         sync_lpm_suspend_z        <= '0';
+         usbreg_dev_connect_int_z  <= '0';
+         sync_sieint_error_z       <= '0';
 
-       if reg_dev_suspend = '0' then
-         usbreg_remotewakeup <= '0';
-       end if;
-       if reg_dev_lpm_suspend = '0' then
-         usbreg_lpmremotewakeup <= '0';
-       end if;
+         USB_Int_Req_Irq           <= '0';
+         USB_Int_Req_Fiq           <= '0';
 
-       if reg_write = '1' then
-         case reg_waddr is
-           when "0000" =>
-             reg_dev_addr_tmp        <= reg_wdata(6 downto 0);
-             reg_dev_enable          <= reg_wdata(7);
-             if reg_wdata(8) = '1' then
-               reg_dev_setup         <= '0';
-             end if;
-             reg_dev_pll_on          <= reg_wdata(9);
-             reg_dev_force_vbus      <= reg_wdata(10);
-             reg_dev_lpm_sup         <= reg_wdata(11);
-             reg_dev_intnak_ao       <= reg_wdata(12);
-             reg_dev_intnak_ai       <= reg_wdata(13);
-             reg_dev_intnak_co       <= reg_wdata(14);
-             reg_dev_intnak_ci       <= reg_wdata(15);
-             reg_dev_connect         <= reg_wdata(16);
-             if reg_wdata(17) = '0' and reg_dev_suspend = '1' then
-               usbreg_remotewakeup <= '1';
-             end if;
-             if reg_wdata(19) = '0' and reg_dev_lpm_suspend = '1'
-                                    and reg_dev_lpm_remote_wake = '1' then
-               usbreg_lpmremotewakeup <= '1';
-             end if;
-             reg_dev_force_fullspeed  <= reg_wdata(21);
-             if reg_wdata(24) = '1' then
-               reg_dev_connect_change<= '0';
-             end if;
-             if reg_wdata(25) = '1' then
-               reg_dev_suspend_change<= '0';
-             end if;
-             if reg_wdata(26) = '1' then
-               reg_dev_reset_change  <= '0';
-             end if;
-             if not(C_USB_HUB) then
-               if reg_wdata(27) = '1' then
-                 reg_dev_otg_change  <= '0';
-               end if;
-             end if;
-             reg_dev_phy_test_mode   <= reg_wdata(31 downto 29);
+         usbreg_remotewakeup       <= '0';
+         usbreg_lpmremotewakeup    <= '0';
 
-           when "0001" =>
-             reg_info_err_code        <= reg_wdata(14 downto 11);
-
-           when "0010" =>
-             if C_EPUB > 8 then
-               reg_ep_fifo_addr_offset  <= reg_wdata(C_EPUB-1 downto 8);
-             end if;
-
-           when "0011" =>
-             if C_DAUB > C_DALB then
-               reg_data_fifo_addr_offset<= reg_wdata(C_DAUB-1 downto C_DALB);
-             end if;
-
-           when "0100" =>
-             reg_lpm_hird_sw          <= reg_wdata(7 downto 4);
-             reg_lpm_nyet             <= reg_wdata(8);
-             if not(C_USB_HUB) then
-               reg_vbuscomp_off         <= reg_wdata(16);
-               reg_chrg_vbus            <= reg_wdata(17);
-               reg_dischrg_vbus         <= reg_wdata(18);
-             end if;
-
-           when "0101" =>
-             reg_ep_skip              <= reg_wdata(C_NBPHYSEP+1 downto 0);
-
-           when "0110" =>
-             if C_DOUBLE_BUFFER_SUPPORTED and C_NBPHYSEP > 0 then
-               bufinuse(C_NBPHYSEP-1 downto 0)
-                                      <= reg_wdata(C_NBPHYSEP+1 downto 2);
-             end if;
-
-           when "0111" =>
-             if C_SINGLE_BUFFER_SUPPORTED and C_DOUBLE_BUFFER_SUPPORTED
-                                          and C_NBPHYSEP > 0 then
-               reg_ep_doublebuffer(C_NBPHYSEP+1 downto 2)
-                                      <= reg_wdata(C_NBPHYSEP+1 downto 2);
-             end if;
-
-           when "1000" =>
-             for i in 0 to C_NBPHYSEP+1 loop
-               if reg_wdata(i) = '1' then
-                 reg_ep_int_status(i) <= '0';
-               end if;
-             end loop;
-             if reg_wdata(30) = '1' then
-               reg_frame_int_status <= '0';
-             end if;
-             if reg_wdata(31) = '1' then
-               reg_dev_int_status <= '0';
-             end if;
-
-           when "1001" =>
-             reg_ep_int_enable    <= reg_wdata(C_NBPHYSEP+1 downto 0);
-             reg_frame_int_enable <= reg_wdata(30);
-             reg_dev_int_enable   <= reg_wdata(31);
-
-           when "1010" =>
-             for i in 0 to C_NBPHYSEP+1 loop
-               if reg_wdata(i) = '1' then
-                 reg_ep_int_status(i) <= '1';
-               end if;
-             end loop;
-             if reg_wdata(30) = '1' then
-               reg_frame_int_status <= '1';
-             end if;
-             if reg_wdata(31) = '1' then
-               reg_dev_int_status <= '1';
-             end if;
-
-           when "1011" =>
-             reg_ep_int_route    <= reg_wdata(C_NBPHYSEP+1 downto 0);
-             reg_frame_int_route <= reg_wdata(30);
-             reg_dev_int_route   <= reg_wdata(31);
-
-           when "1110" =>
-             --if C_PLL_ENABLE then
-             --  reg_ext_clk_enable  <= reg_wdata(0);
-             --end if;
-             null;
-
-           when "1111" =>
-             if not(C_USB_HUB) then
-               if C_ULPI_SUPPORT then
-                 reg_phy_wdata           <= reg_wdata(15 downto 8);
-                 reg_phy_addr_higher_nib <= reg_wdata( 7 downto 4);
-                 reg_phy_write           <= reg_wdata(24);
-               end if;
-               reg_phy_rdata             <= reg_wdata(23 downto 16);
-               reg_phy_start             <= reg_wdata(25);
-               reg_phy_addr_lower_nib    <= reg_wdata(3 downto 0);
-               if C_ULPI_SUPPORT and C_UTMI_SUPPORT then
-                 reg_phy_mode            <= reg_wdata(31);
-               end if;
-             end if;
-           when others => --"1100" | "1101" =>
-             null;
-         end case;
-       end if;
-
-       ------------------------------------------------------
-       -- HW interrupt signals
-       ------------------------------------------------------
-       USB_Int_Req_Irq <= irq_int;
-       USB_Int_Req_Fiq <= fiq_int;
-
-       ------------------------------------------------------
-       -- update by other HW modules
-       ------------------------------------------------------
-       if sieint_setup_received = '1' then
-         reg_dev_setup     <= '1';
-         reg_dev_addr      <= sieint_usbaddress;
-         reg_dev_addr_tmp  <= sieint_usbaddress;
-       end if;
-
-
-       if (dma_clear_skip = '1') and (dma_skip_ep <= C_NBPHYSEP+1) then
-         reg_ep_skip(dma_skip_ep) <= '0';
-       end if;
-
-       if C_SINGLE_BUFFER_SUPPORTED and C_DOUBLE_BUFFER_SUPPORTED then
-         for i in 0 to C_NBPHYSEP-1 loop
-           if dma_set_int = '1' and dma_clear_skip = '0'
-                                and i = dma_physepnr-2
-                                and reg_ep_doublebuffer(i+2) = '1' then
-             bufinuse(i) <= not(bufinuse(i));
+         --if C_PLL_ENABLE then
+         --  reg_ext_clk_enable      <= '0';
+         --end if;
+         if not(C_USB_HUB) then
+           if C_ULPI_SUPPORT then
+             reg_phy_wdata           <= (others => '0');
+             reg_phy_addr_higher_nib <= (others => '0');
+             reg_phy_write           <= '0';
            end if;
-         end loop;
-       elsif C_DOUBLE_BUFFER_SUPPORTED then
-         for i in 0 to C_NBPHYSEP-1 loop
-           if dma_set_int = '1' and dma_clear_skip = '0'
-                                and i = dma_physepnr-2 then
-             bufinuse(i) <= not(bufinuse(i));
+           reg_phy_rdata             <= (others => '0');
+           reg_phy_start             <= '0';
+           reg_phy_addr_lower_nib    <= (others => '0');
+           if C_ULPI_SUPPORT and C_UTMI_SUPPORT then
+             reg_phy_mode            <= '0';
            end if;
-         end loop;
-       end if;
-
-       if usbreg_dev_connect_int = '0' and usbreg_dev_connect_int_z = '1' then
-         reg_dev_connect_change <= '1';
-         reg_dev_int_status     <= '1';
-       end if;
-
-       if not(C_USB_HUB) then
-         if (sync_avalid /= sync_avalid_z) or (sync_sessend /= sync_sessend_z) then
-            reg_dev_otg_change <= '1';
-            reg_dev_int_status <= '1';
          end if;
-       end if;
 
-       if sync_set_frameint = '1' and usbreg_dev_connect_int = '1' then
-         reg_frame_int_status <= '1';
-       end if;
+       else
+         sync_sieint_error_z       <= sync_sieint_error;
+         usbreg_dev_connect_int_z  <= usbreg_dev_connect_int;
+         if not(C_USB_HUB) then
+           sync_avalid_z             <= sync_avalid;
+           sync_sessend_z            <= sync_sessend;
+         end if;
 
-       -- DOC_BEGIN: Vbus Debouncing
-       -- moved to USB clock domain at the 3511 toplevel
+         if reg_dev_suspend = '0' then
+           usbreg_remotewakeup <= '0';
+         end if;
+         if reg_dev_lpm_suspend = '0' then
+           usbreg_lpmremotewakeup <= '0';
+         end if;
 
-       -- DOC_END
+         if reg_write = '1' then
+           case reg_waddr is
+             when "0000" =>
+               reg_dev_addr_tmp        <= reg_wdata(6 downto 0);
+               reg_dev_enable          <= reg_wdata(7);
+               if reg_wdata(8) = '1' then
+                 reg_dev_setup         <= '0';
+               end if;
+               reg_dev_pll_on          <= reg_wdata(9);
+               reg_dev_force_vbus      <= reg_wdata(10);
+               reg_dev_lpm_sup         <= reg_wdata(11);
+               reg_dev_intnak_ao       <= reg_wdata(12);
+               reg_dev_intnak_ai       <= reg_wdata(13);
+               reg_dev_intnak_co       <= reg_wdata(14);
+               reg_dev_intnak_ci       <= reg_wdata(15);
+               reg_dev_connect         <= reg_wdata(16);
+               if reg_wdata(17) = '0' and reg_dev_suspend = '1' then
+                 usbreg_remotewakeup <= '1';
+               end if;
+               if reg_wdata(19) = '0' and reg_dev_lpm_suspend = '1'
+                                      and reg_dev_lpm_remote_wake = '1' then
+                 usbreg_lpmremotewakeup <= '1';
+               end if;
+               reg_dev_force_fullspeed  <= reg_wdata(21);
+               if reg_wdata(24) = '1' then
+                 reg_dev_connect_change<= '0';
+               end if;
+               if reg_wdata(25) = '1' then
+                 reg_dev_suspend_change<= '0';
+               end if;
+               if reg_wdata(26) = '1' then
+                 reg_dev_reset_change  <= '0';
+               end if;
+               if not(C_USB_HUB) then
+                 if reg_wdata(27) = '1' then
+                   reg_dev_otg_change  <= '0';
+                 end if;
+               end if;
+               reg_dev_phy_test_mode   <= reg_wdata(31 downto 29);
 
-       -- DOC_BEGIN: Status Change bits generation
-       -- On a bus reset, the bus reset change bit is set
-       -- and an interrupt is generated.
-       if sync_busreset = '1' and usbreg_dev_connect_int = '1' then
-         reg_dev_reset_change <= '1';
-         reg_dev_int_status   <= '1';
-         reg_dev_addr         <= (others => '0');
-         reg_dev_addr_tmp     <= (others => '0');
-       end if;
+             when "0001" =>
+               reg_info_err_code        <= reg_wdata(14 downto 11);
 
-       -- On a change in the devices suspend state, the suspend
-       -- change bit is set and an interrupt is generated.
-       sync_suspend_z         <= sync_suspend;
-       sync_lpm_suspend_z     <= sync_lpm_suspend;
-       if sync_suspend /= sync_suspend_z or sync_lpm_suspend /= sync_lpm_suspend_z then
-         reg_dev_suspend_change <= '1';
-         reg_dev_int_status     <= '1';
-      end if;
+             when "0010" =>
+               if C_EPUB > 8 then
+                 reg_ep_fifo_addr_offset  <= reg_wdata(C_EPUB-1 downto 8);
+               end if;
 
-       if dma_set_int = '1' then
-         if dma_clear_skip = '1' then
-           if dma_skip_ep <= C_NBPHYSEP+1 then
-             reg_ep_int_status(dma_skip_ep)  <= '1';
+             when "0011" =>
+               if C_DAUB > C_DALB then
+                 reg_data_fifo_addr_offset<= reg_wdata(C_DAUB-1 downto C_DALB);
+               end if;
+
+             when "0100" =>
+               reg_lpm_hird_sw          <= reg_wdata(7 downto 4);
+               reg_lpm_nyet             <= reg_wdata(8);
+               if not(C_USB_HUB) then
+                 reg_vbuscomp_off         <= reg_wdata(16);
+                 reg_chrg_vbus            <= reg_wdata(17);
+                 reg_dischrg_vbus         <= reg_wdata(18);
+               end if;
+
+             when "0101" =>
+               reg_ep_skip              <= reg_wdata(C_NBPHYSEP+1 downto 0);
+
+             when "0110" =>
+               if C_DOUBLE_BUFFER_SUPPORTED and C_NBPHYSEP > 0 then
+                 bufinuse(C_NBPHYSEP-1 downto 0)
+                                        <= reg_wdata(C_NBPHYSEP+1 downto 2);
+               end if;
+
+             when "0111" =>
+               if C_SINGLE_BUFFER_SUPPORTED and C_DOUBLE_BUFFER_SUPPORTED
+                                            and C_NBPHYSEP > 0 then
+                 reg_ep_doublebuffer(C_NBPHYSEP+1 downto 2)
+                                        <= reg_wdata(C_NBPHYSEP+1 downto 2);
+               end if;
+
+             when "1000" =>
+               for i in 0 to C_NBPHYSEP+1 loop
+                 if reg_wdata(i) = '1' then
+                   reg_ep_int_status(i) <= '0';
+                 end if;
+               end loop;
+               if reg_wdata(30) = '1' then
+                 reg_frame_int_status <= '0';
+               end if;
+               if reg_wdata(31) = '1' then
+                 reg_dev_int_status <= '0';
+               end if;
+
+             when "1001" =>
+               reg_ep_int_enable    <= reg_wdata(C_NBPHYSEP+1 downto 0);
+               reg_frame_int_enable <= reg_wdata(30);
+               reg_dev_int_enable   <= reg_wdata(31);
+
+             when "1010" =>
+               for i in 0 to C_NBPHYSEP+1 loop
+                 if reg_wdata(i) = '1' then
+                   reg_ep_int_status(i) <= '1';
+                 end if;
+               end loop;
+               if reg_wdata(30) = '1' then
+                 reg_frame_int_status <= '1';
+               end if;
+               if reg_wdata(31) = '1' then
+                 reg_dev_int_status <= '1';
+               end if;
+
+             when "1011" =>
+               reg_ep_int_route    <= reg_wdata(C_NBPHYSEP+1 downto 0);
+               reg_frame_int_route <= reg_wdata(30);
+               reg_dev_int_route   <= reg_wdata(31);
+
+             when "1110" =>
+               --if C_PLL_ENABLE then
+               --  reg_ext_clk_enable  <= reg_wdata(0);
+               --end if;
+               null;
+
+             when "1111" =>
+               if not(C_USB_HUB) then
+                 if C_ULPI_SUPPORT then
+                   reg_phy_wdata           <= reg_wdata(15 downto 8);
+                   reg_phy_addr_higher_nib <= reg_wdata( 7 downto 4);
+                   reg_phy_write           <= reg_wdata(24);
+                 end if;
+                 reg_phy_rdata             <= reg_wdata(23 downto 16);
+                 reg_phy_start             <= reg_wdata(25);
+                 reg_phy_addr_lower_nib    <= reg_wdata(3 downto 0);
+                 if C_ULPI_SUPPORT and C_UTMI_SUPPORT then
+                   reg_phy_mode            <= reg_wdata(31);
+                 end if;
+               end if;
+             when others => --"1100" | "1101" =>
+               null;
+           end case;
+         end if;
+
+         ------------------------------------------------------
+         -- HW interrupt signals
+         ------------------------------------------------------
+         USB_Int_Req_Irq <= irq_int;
+         USB_Int_Req_Fiq <= fiq_int;
+
+         ------------------------------------------------------
+         -- update by other HW modules
+         ------------------------------------------------------
+         if sieint_setup_received = '1' then
+           reg_dev_setup     <= '1';
+           reg_dev_addr      <= sieint_usbaddress;
+           reg_dev_addr_tmp  <= sieint_usbaddress;
+         end if;
+
+
+         if (dma_clear_skip = '1') and (dma_skip_ep <= C_NBPHYSEP+1) then
+           reg_ep_skip(dma_skip_ep) <= '0';
+         end if;
+
+         if C_SINGLE_BUFFER_SUPPORTED and C_DOUBLE_BUFFER_SUPPORTED then
+           for i in 0 to C_NBPHYSEP-1 loop
+             if dma_set_int = '1' and dma_clear_skip = '0'
+                                  and i = dma_physepnr-2
+                                  and reg_ep_doublebuffer(i+2) = '1' then
+               bufinuse(i) <= not(bufinuse(i));
+             end if;
+           end loop;
+         elsif C_DOUBLE_BUFFER_SUPPORTED then
+           for i in 0 to C_NBPHYSEP-1 loop
+             if dma_set_int = '1' and dma_clear_skip = '0'
+                                  and i = dma_physepnr-2 then
+               bufinuse(i) <= not(bufinuse(i));
+             end if;
+           end loop;
+         end if;
+
+         if usbreg_dev_connect_int = '0' and usbreg_dev_connect_int_z = '1' then
+           reg_dev_connect_change <= '1';
+           reg_dev_int_status     <= '1';
+         end if;
+
+         if not(C_USB_HUB) then
+           if (sync_avalid /= sync_avalid_z) or (sync_sessend /= sync_sessend_z) then
+              reg_dev_otg_change <= '1';
+              reg_dev_int_status <= '1';
            end if;
-         else
-           reg_ep_int_status(dma_physepnr) <= '1';
          end if;
-       end if;
-       if dma_sent_NAK = '1' then
-         if dma_physepnr/2 = 0 then
-           if dma_physepnr mod 2 = 0 then
-             if reg_dev_intnak_co = '1' then
-               reg_ep_int_status(dma_physepnr) <= '1';
+
+         if sync_set_frameint = '1' and usbreg_dev_connect_int = '1' then
+           reg_frame_int_status <= '1';
+         end if;
+
+         -- DOC_BEGIN: Vbus Debouncing
+         -- moved to USB clock domain at the 3511 toplevel
+
+         -- DOC_END
+
+         -- DOC_BEGIN: Status Change bits generation
+         -- On a bus reset, the bus reset change bit is set
+         -- and an interrupt is generated.
+         if sync_busreset = '1' and usbreg_dev_connect_int = '1' then
+           reg_dev_reset_change <= '1';
+           reg_dev_int_status   <= '1';
+           reg_dev_addr         <= (others => '0');
+           reg_dev_addr_tmp     <= (others => '0');
+         end if;
+
+         -- On a change in the devices suspend state, the suspend
+         -- change bit is set and an interrupt is generated.
+         sync_suspend_z         <= sync_suspend;
+         sync_lpm_suspend_z     <= sync_lpm_suspend;
+         if sync_suspend /= sync_suspend_z or sync_lpm_suspend /= sync_lpm_suspend_z then
+           reg_dev_suspend_change <= '1';
+           reg_dev_int_status     <= '1';
+        end if;
+
+         if dma_set_int = '1' then
+           if dma_clear_skip = '1' then
+             if dma_skip_ep <= C_NBPHYSEP+1 then
+               reg_ep_int_status(dma_skip_ep)  <= '1';
              end if;
            else
-             if reg_dev_intnak_ci = '1' then
-               reg_ep_int_status(dma_physepnr) <= '1';
-             end if;
+             reg_ep_int_status(dma_physepnr) <= '1';
            end if;
-         else
-           if (dma_physepnr mod 2) = 0 then
-             if reg_dev_intnak_ao = '1' then
-               reg_ep_int_status(dma_physepnr) <= '1';
+         end if;
+         if dma_sent_NAK = '1' then
+           if dma_physepnr/2 = 0 then
+             if dma_physepnr mod 2 = 0 then
+               if reg_dev_intnak_co = '1' then
+                 reg_ep_int_status(dma_physepnr) <= '1';
+               end if;
+             else
+               if reg_dev_intnak_ci = '1' then
+                 reg_ep_int_status(dma_physepnr) <= '1';
+               end if;
              end if;
            else
-             if reg_dev_intnak_ai = '1' then
-               reg_ep_int_status(dma_physepnr) <= '1';
+             if (dma_physepnr mod 2) = 0 then
+               if reg_dev_intnak_ao = '1' then
+                 reg_ep_int_status(dma_physepnr) <= '1';
+               end if;
+             else
+               if reg_dev_intnak_ai = '1' then
+                 reg_ep_int_status(dma_physepnr) <= '1';
+               end if;
              end if;
            end if;
          end if;
-       end if;
 
-       if sync_sieint_error = '1' and sync_sieint_error_z = '0' then
-         reg_info_err_code <= sync_sieint_errortype;
-       end if;
+         if sync_sieint_error = '1' and sync_sieint_error_z = '0' then
+           reg_info_err_code <= sync_sieint_errortype;
+         end if;
 
-       if not(C_USB_HUB) and sync_phy_endtoggle = '1' then
-         reg_phy_rdata <= sync_phy_rdata;
-         reg_phy_start <= '0';
+         if not(C_USB_HUB) and sync_phy_endtoggle = '1' then
+           reg_phy_rdata <= sync_phy_rdata;
+           reg_phy_start <= '0';
+         end if;
        end if;
      end if;
    end process proc_reg_write;

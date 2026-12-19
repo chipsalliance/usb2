@@ -263,7 +263,7 @@ module usb_ocp_recovery_top
   // USB FIFO commands connect directly to cms_fifo. Non-FIFO USB accesses are
   // served directly by the hardware-interface endpoint.
   assign usb_fifo_req = usb_is_fifo_cmd & (usb_rb_wr | usb_rb_rd);
-  always_ff @(posedge clk or negedge rst_ni) begin
+  always_ff @(posedge clk) begin
     if (!rst_ni) fifo_batch_reset_q <= 1'b0;
     else         fifo_batch_reset_q <= rec_ctrl_fifo_batch_reset;
   end
@@ -602,7 +602,7 @@ module usb_ocp_recovery_top
   // Integration policy: retain the first published error until a completed USB
   // DEVICE_STATUS read clears it. USB producers win simultaneous publication;
   // a decoder error still in its output pipeline cannot replace a stored error.
-  always_ff @(posedge clk or negedge rst_ni) begin
+  always_ff @(posedge clk) begin
     if (!rst_ni) begin
       protocol_error_q <= OCP_PROTOCOL_ERROR_NONE;
     end else begin
@@ -795,7 +795,7 @@ module usb_ocp_recovery_top
   // are mediated through the regblock cpuif and the cms_fifo hwif-event bridge
   // below, so they never share this direct port and therefore cannot inject
   // backpressure into the Recovery Agent data stream.
-  always_ff @(posedge clk or negedge rst_ni) begin
+  always_ff @(posedge clk) begin
     if (!rst_ni) begin
       usb_fifo_packet_active_q <= 1'b0;
     end else begin

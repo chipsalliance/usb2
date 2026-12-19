@@ -163,219 +163,161 @@ begin
   -----------------------------------------------
   -- MAIN state machine
   -----------------------------------------------
-  MAIN : process (hclk,hresetn)
+  MAIN : process (hclk)
   variable var_pointer : integer range 0 to FIFO_NBYTES;
   variable var_nbytes  : integer range 0 to RAM_DATAWIDTH/8;
   variable var_data    : std_logic_vector(FIFO_NBYTES*8-1 downto 0);
   variable var_maxpacket : unsigned(14 downto 0);
   variable var_clear_active: boolean;
   begin
-    if hresetn = '0' then
-      dma_state               <= IDLE;
-      epinfo_valid            <= '0';
-      epinfo_active           <= '0';
-      epinfo_disabled         <= '0';
---      epinfo_toggle           <= (others => '0');
-      epinfo_stall            <= '0';
-      epinfo_periodic         <= '0';
-      epinfo_ratefeedbackmode <= '0';
-      epinfo_rf_tv            <= '0';
-      epinfo_nbytes           <= (others => '0');
-      epinfo_addr_offset      <= (others => '0');
-      dma_req                 <= '0';
-      dma_write               <= '0';
-      word_number             <= 0;
-      data                    <= (others => '0');
-      pointer                 <= 0;
-      nbytes                  <= 0;
-      dma_set_int             <= '0';
-      endtransfer             <= '0';
-      dma_clear_skip          <= '0';
-      skip_ep                 <= 0;
-      epinfo_req_delayed      <= '0';
-      setup_not_cleared       <= '0';
-      dma_set_toggle          <= '0';
-      dma_clear_toggle        <= '0';
-      epinfo_txdata_valid     <= '0'; 
-      skip_dev                <= 0;
-      dma_skip_ongoing        <= '0';   
+    if hclk'event and hclk = '1' then
+
+      if hresetn = '0' then
+
+        dma_state               <= IDLE;
+        epinfo_valid            <= '0';
+        epinfo_active           <= '0';
+        epinfo_disabled         <= '0';
+  --      epinfo_toggle           <= (others => '0');
+        epinfo_stall            <= '0';
+        epinfo_periodic         <= '0';
+        epinfo_ratefeedbackmode <= '0';
+        epinfo_rf_tv            <= '0';
+        epinfo_nbytes           <= (others => '0');
+        epinfo_addr_offset      <= (others => '0');
+        dma_req                 <= '0';
+        dma_write               <= '0';
+        word_number             <= 0;
+        data                    <= (others => '0');
+        pointer                 <= 0;
+        nbytes                  <= 0;
+        dma_set_int             <= '0';
+        endtransfer             <= '0';
+        dma_clear_skip          <= '0';
+        skip_ep                 <= 0;
+        epinfo_req_delayed      <= '0';
+        setup_not_cleared       <= '0';
+        dma_set_toggle          <= '0';
+        dma_clear_toggle        <= '0';
+        epinfo_txdata_valid     <= '0'; 
+        skip_dev                <= 0;
+        dma_skip_ongoing        <= '0';   
       
-    elsif hclk'event and hclk = '1' then
-      var_data    := data;
-      var_pointer := pointer;
+      else
+        var_data    := data;
+        var_pointer := pointer;
       
-      dma_set_int             <= '0';
-      dma_clear_skip          <= '0';
-      dma_set_toggle          <= '0';
-      dma_clear_toggle        <= '0';
+        dma_set_int             <= '0';
+        dma_clear_skip          <= '0';
+        dma_set_toggle          <= '0';
+        dma_clear_toggle        <= '0';
 
-      if sync_sieint_endtransfer = '1' then
-        endtransfer <= '1';
-      end if;
+        if sync_sieint_endtransfer = '1' then
+          endtransfer <= '1';
+        end if;
 
-      case dma_state is 
-        when IDLE =>
-          endtransfer       <= '0';
-          epinfo_valid      <= '0';
-          dma_write         <= '0';
-          word_number       <= 0;
-          var_pointer       := 0;
-          var_clear_active  := FALSE;
-          dma_skip_ongoing  <= '0';
-          setup_not_cleared <= usbreg_setup_int;
-          if usbreg_ep_skip(skip_ep) = '1' then
-            var_clear_active := TRUE;
-          else
-            if skip_ep = C_NBPHYSEP+1 then
-              skip_ep <= 0;
-              if skip_dev = C_NBDEV_SW-1 then
-                  skip_dev <= 0;
-              else
-                  skip_dev <= skip_dev + 1;
-              end if;
+        case dma_state is 
+          when IDLE =>
+            endtransfer       <= '0';
+            epinfo_valid      <= '0';
+            dma_write         <= '0';
+            word_number       <= 0;
+            var_pointer       := 0;
+            var_clear_active  := FALSE;
+            dma_skip_ongoing  <= '0';
+            setup_not_cleared <= usbreg_setup_int;
+            if usbreg_ep_skip(skip_ep) = '1' then
+              var_clear_active := TRUE;
             else
-              skip_ep <= skip_ep + 1;
-            end if;
-          end if; 
-          if epinfo_req = '1' or epinfo_req_delayed = '1' then
-            epinfo_req_delayed <= '0';
-            dma_req            <= '1';
-            dma_write          <= '0';
-            dma_state          <= READ_EPINFO;
-          elsif var_clear_active then
-            dma_req            <= '1';
-            dma_write          <= '0';
-            dma_skip_ongoing   <= '1';
-            dma_state          <= READ_EPINFO_SKIP;
-          end if;
-
-        when READ_EPINFO_SKIP =>
-          setup_not_cleared <= usbreg_setup_int;
-          if epinfo_req = '1' then
-            epinfo_req_delayed <= '1';
-          end if;
-          if dma_gnt = '1' then
-            if epinfo_req = '1' or epinfo_req_delayed = '1' then
-              epinfo_req_delayed    <= '0';
-              dma_req               <= '1';
-              dma_write             <= '0';
-              dma_skip_ongoing      <= '0';
-              dma_state             <= READ_EPINFO;
-            else
-              dma_req               <= '1';
-              dma_write             <= '1';
-              dma_state             <= WAIT_ON_GNT_FOR_SKIP_UPDATE;
-              -- generate interrupt when active bit is cleared
-              if RAM_DATAWIDTH = 32 then
-                dma_set_int           <= dma_rdata(31); 
-                var_data(31)          := '0';
-                var_data(30 downto 0) := dma_rdata(30 downto 0);
-                dma_clear_skip        <= '1';
-              elsif RAM_DATAWIDTH = 64 then
-                if epinfo_skip_addr(2) = '1' then
-                  dma_set_int           <= dma_rdata(63); 
-                  var_data(63)          := '0';
-                  var_data(62 downto 0) := dma_rdata(62 downto 0);
-                  dma_clear_skip        <= '1';                
+              if skip_ep = C_NBPHYSEP+1 then
+                skip_ep <= 0;
+                if skip_dev = C_NBDEV_SW-1 then
+                    skip_dev <= 0;
                 else
+                    skip_dev <= skip_dev + 1;
+                end if;
+              else
+                skip_ep <= skip_ep + 1;
+              end if;
+            end if; 
+            if epinfo_req = '1' or epinfo_req_delayed = '1' then
+              epinfo_req_delayed <= '0';
+              dma_req            <= '1';
+              dma_write          <= '0';
+              dma_state          <= READ_EPINFO;
+            elsif var_clear_active then
+              dma_req            <= '1';
+              dma_write          <= '0';
+              dma_skip_ongoing   <= '1';
+              dma_state          <= READ_EPINFO_SKIP;
+            end if;
+
+          when READ_EPINFO_SKIP =>
+            setup_not_cleared <= usbreg_setup_int;
+            if epinfo_req = '1' then
+              epinfo_req_delayed <= '1';
+            end if;
+            if dma_gnt = '1' then
+              if epinfo_req = '1' or epinfo_req_delayed = '1' then
+                epinfo_req_delayed    <= '0';
+                dma_req               <= '1';
+                dma_write             <= '0';
+                dma_skip_ongoing      <= '0';
+                dma_state             <= READ_EPINFO;
+              else
+                dma_req               <= '1';
+                dma_write             <= '1';
+                dma_state             <= WAIT_ON_GNT_FOR_SKIP_UPDATE;
+                -- generate interrupt when active bit is cleared
+                if RAM_DATAWIDTH = 32 then
                   dma_set_int           <= dma_rdata(31); 
-                  var_data(63 downto 32):= dma_rdata(63 downto 32);
                   var_data(31)          := '0';
                   var_data(30 downto 0) := dma_rdata(30 downto 0);
-                  dma_clear_skip        <= '1';                
+                  dma_clear_skip        <= '1';
+                elsif RAM_DATAWIDTH = 64 then
+                  if epinfo_skip_addr(2) = '1' then
+                    dma_set_int           <= dma_rdata(63); 
+                    var_data(63)          := '0';
+                    var_data(62 downto 0) := dma_rdata(62 downto 0);
+                    dma_clear_skip        <= '1';                
+                  else
+                    dma_set_int           <= dma_rdata(31); 
+                    var_data(63 downto 32):= dma_rdata(63 downto 32);
+                    var_data(31)          := '0';
+                    var_data(30 downto 0) := dma_rdata(30 downto 0);
+                    dma_clear_skip        <= '1';                
+                  end if;
+                else
+                  assert false
+                    report "Error : RAM_DATAWIDTH value not supported.";
                 end if;
-              else
-                assert false
-                  report "Error : RAM_DATAWIDTH value not supported.";
               end if;
             end if;
-          end if;
           
-        when READ_EPINFO =>
-          if dma_gnt = '1' then
-            dma_req                 <= '0';
-            dma_write               <= '0';
-            epinfo_valid            <= '1';
-            if sync_sieint_epinfo_setup = '1' then
-              epinfo_active           <= '1';
-              epinfo_disabled         <= '0';
-              --epinfo_toggle(0)        <= '0';
-              epinfo_stall            <= '0';
-              epinfo_periodic         <= '0';
-              epinfo_rf_tv            <= '0';
-              epinfo_ratefeedbackmode <= '0';
-              epinfo_nbytes           <= std_logic_vector(to_unsigned(8,15));
-              if RAM_DATAWIDTH = 32 then
-                epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
-              elsif RAM_DATAWIDTH = 64 then
-                epinfo_addr_offset      <= dma_rdata(C_DALB-7+32 downto 32);
-              else
-                assert false
-                report "Error : RAM_DATAWIDTH value not supported.";
-              end if;
-            else
-              if RAM_DATAWIDTH = 32 then
-                epinfo_active         <= dma_rdata(31);
-                if sync_sieint_epinfo_epnr = "0000" then
-                  epinfo_disabled       <= '0';
-                else
-                  epinfo_disabled       <= dma_rdata(30);
-                end if;
-                epinfo_stall            <= dma_rdata(29);
-                if dma_rdata(28) = '1' then -- toggle reset
-                  dma_clear_toggle        <= '1';
-                  epinfo_ratefeedbackmode <= '0';
-                elsif (not (dma_rdata(26) = '0' and dma_rdata(27) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
-                  -- no toggle reset and (ratefeedbackmode not set or ignored).
-                  epinfo_ratefeedbackmode <= '0';
-                else                                                                
-                  -- no toggle reset and ratefeedbackmode set
-                  --epinfo_toggle(endpoint_nr_dir)   <= '0';
-                  dma_clear_toggle        <= '1';
-                  epinfo_ratefeedbackmode <= '1';
-                end if;
-                if sync_sieint_epinfo_epnr = "0000" then
-                  epinfo_periodic       <= '0';
-                  epinfo_rf_tv          <= '0';
-                else
-                  epinfo_periodic       <= dma_rdata(26);
-                  -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
-                  epinfo_rf_tv          <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
-                end if;
-                epinfo_nbytes           <= dma_rdata(25 downto 11);
-                epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
-              elsif RAM_DATAWIDTH = 64 then
-                if epinfo_addr(2) = '1' then
-                  epinfo_active         <= dma_rdata(63);
-                  if sync_sieint_epinfo_epnr = "0000" then
-                    epinfo_disabled       <= '0';
-                  else
-                    epinfo_disabled       <= dma_rdata(62);
-                  end if;
-                  epinfo_stall            <= dma_rdata(61);
-                  if dma_rdata(60) = '1' then --toggle reset
-                    dma_clear_toggle        <= '1';
-                    epinfo_ratefeedbackmode <= '0';
-                  elsif (not (dma_rdata(58) = '0' and dma_rdata(59) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
-                    -- no toggle reset and (ratefeedbackmode not set or ignored).
-                    epinfo_ratefeedbackmode <= '0';
-                  else                                                                
-                    -- no toggle reset and ratefeedbackmode set
-                    dma_clear_toggle        <= '1';
-                    epinfo_ratefeedbackmode <= '1';
-                  end if;
-                  if sync_sieint_epinfo_epnr = "0000" then
-                    epinfo_periodic         <= '0';
-                    epinfo_rf_tv            <= '0';
-                  else
-                    epinfo_periodic         <= dma_rdata(58);
-                    -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
-                    epinfo_rf_tv            <= dma_rdata(59) or (dma_rdata(58) and dma_rdata(60));
-                  end if;
-                  epinfo_nbytes           <= dma_rdata(57 downto 43);
+          when READ_EPINFO =>
+            if dma_gnt = '1' then
+              dma_req                 <= '0';
+              dma_write               <= '0';
+              epinfo_valid            <= '1';
+              if sync_sieint_epinfo_setup = '1' then
+                epinfo_active           <= '1';
+                epinfo_disabled         <= '0';
+                --epinfo_toggle(0)        <= '0';
+                epinfo_stall            <= '0';
+                epinfo_periodic         <= '0';
+                epinfo_rf_tv            <= '0';
+                epinfo_ratefeedbackmode <= '0';
+                epinfo_nbytes           <= std_logic_vector(to_unsigned(8,15));
+                if RAM_DATAWIDTH = 32 then
+                  epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
+                elsif RAM_DATAWIDTH = 64 then
                   epinfo_addr_offset      <= dma_rdata(C_DALB-7+32 downto 32);
-                  
                 else
+                  assert false
+                  report "Error : RAM_DATAWIDTH value not supported.";
+                end if;
+              else
+                if RAM_DATAWIDTH = 32 then
                   epinfo_active         <= dma_rdata(31);
                   if sync_sieint_epinfo_epnr = "0000" then
                     epinfo_disabled       <= '0';
@@ -383,223 +325,207 @@ begin
                     epinfo_disabled       <= dma_rdata(30);
                   end if;
                   epinfo_stall            <= dma_rdata(29);
-                  if dma_rdata(28) = '1' then --toggle Reset
+                  if dma_rdata(28) = '1' then -- toggle reset
                     dma_clear_toggle        <= '1';
                     epinfo_ratefeedbackmode <= '0';
                   elsif (not (dma_rdata(26) = '0' and dma_rdata(27) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
                     -- no toggle reset and (ratefeedbackmode not set or ignored).
-                    epinfo_ratefeedbackmode        <= '0';
+                    epinfo_ratefeedbackmode <= '0';
                   else                                                                
                     -- no toggle reset and ratefeedbackmode set
-                    dma_clear_toggle               <= '1';
-                    epinfo_ratefeedbackmode        <= '1';
+                    --epinfo_toggle(endpoint_nr_dir)   <= '0';
+                    dma_clear_toggle        <= '1';
+                    epinfo_ratefeedbackmode <= '1';
                   end if;
                   if sync_sieint_epinfo_epnr = "0000" then
-                    epinfo_periodic         <= '0';
-                    epinfo_rf_tv            <= '0';
+                    epinfo_periodic       <= '0';
+                    epinfo_rf_tv          <= '0';
                   else
-                    epinfo_periodic         <= dma_rdata(26);
+                    epinfo_periodic       <= dma_rdata(26);
                     -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
-                    epinfo_rf_tv            <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
+                    epinfo_rf_tv          <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
                   end if;
                   epinfo_nbytes           <= dma_rdata(25 downto 11);
                   epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
+                elsif RAM_DATAWIDTH = 64 then
+                  if epinfo_addr(2) = '1' then
+                    epinfo_active         <= dma_rdata(63);
+                    if sync_sieint_epinfo_epnr = "0000" then
+                      epinfo_disabled       <= '0';
+                    else
+                      epinfo_disabled       <= dma_rdata(62);
+                    end if;
+                    epinfo_stall            <= dma_rdata(61);
+                    if dma_rdata(60) = '1' then --toggle reset
+                      dma_clear_toggle        <= '1';
+                      epinfo_ratefeedbackmode <= '0';
+                    elsif (not (dma_rdata(58) = '0' and dma_rdata(59) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
+                      -- no toggle reset and (ratefeedbackmode not set or ignored).
+                      epinfo_ratefeedbackmode <= '0';
+                    else                                                                
+                      -- no toggle reset and ratefeedbackmode set
+                      dma_clear_toggle        <= '1';
+                      epinfo_ratefeedbackmode <= '1';
+                    end if;
+                    if sync_sieint_epinfo_epnr = "0000" then
+                      epinfo_periodic         <= '0';
+                      epinfo_rf_tv            <= '0';
+                    else
+                      epinfo_periodic         <= dma_rdata(58);
+                      -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                      epinfo_rf_tv            <= dma_rdata(59) or (dma_rdata(58) and dma_rdata(60));
+                    end if;
+                    epinfo_nbytes           <= dma_rdata(57 downto 43);
+                    epinfo_addr_offset      <= dma_rdata(C_DALB-7+32 downto 32);
+                  
+                  else
+                    epinfo_active         <= dma_rdata(31);
+                    if sync_sieint_epinfo_epnr = "0000" then
+                      epinfo_disabled       <= '0';
+                    else
+                      epinfo_disabled       <= dma_rdata(30);
+                    end if;
+                    epinfo_stall            <= dma_rdata(29);
+                    if dma_rdata(28) = '1' then --toggle Reset
+                      dma_clear_toggle        <= '1';
+                      epinfo_ratefeedbackmode <= '0';
+                    elsif (not (dma_rdata(26) = '0' and dma_rdata(27) = '1') ) or sync_sieint_epinfo_epnr = "0000" then  
+                      -- no toggle reset and (ratefeedbackmode not set or ignored).
+                      epinfo_ratefeedbackmode        <= '0';
+                    else                                                                
+                      -- no toggle reset and ratefeedbackmode set
+                      dma_clear_toggle               <= '1';
+                      epinfo_ratefeedbackmode        <= '1';
+                    end if;
+                    if sync_sieint_epinfo_epnr = "0000" then
+                      epinfo_periodic         <= '0';
+                      epinfo_rf_tv            <= '0';
+                    else
+                      epinfo_periodic         <= dma_rdata(26);
+                      -- TR on a periodic word means toggle mode (interrupt); isochronous has no data toggle
+                      epinfo_rf_tv            <= dma_rdata(27) or (dma_rdata(26) and dma_rdata(28));
+                    end if;
+                    epinfo_nbytes           <= dma_rdata(25 downto 11);
+                    epinfo_addr_offset      <= dma_rdata(C_DALB-7 downto 0);
+                  end if;
+                else
+                  assert false
+                    report "Error : RAM_DATAWIDTH value not supported.";
+                end if;
+              end if;
+              dma_state               <= CHECK_EPINFO;
+            end if;
+          
+          when CHECK_EPINFO =>
+            if pie_speed = HIGH_SPEED then
+              if sync_sieint_epinfo_epnr = "0000" then
+                var_maxpacket := to_unsigned(64,15);
+              elsif epinfo_periodic = '1' then
+                if epinfo_rf_tv = '0' then --HBW ISO
+                  var_maxpacket := to_unsigned(3072,15);
+                else                       --HBW Interrupt (high bandwith are handled at the software layer)
+                  var_maxpacket := to_unsigned(1024,15);
+                end if;
+              else                         --Gen Ep (Bulk Interrupt ratefeedback mode)
+                var_maxpacket := to_unsigned(512,15);
+              end if;
+            else
+              if epinfo_periodic = '1' and epinfo_rf_tv = '0' then --FS ISO
+                var_maxpacket := to_unsigned(1023,15);
+              else
+                var_maxpacket := to_unsigned(64,15);
+              end if;
+            end if;
+            if unsigned(epinfo_nbytes) < var_maxpacket then
+              nbytes <= to_integer(unsigned(epinfo_nbytes(11 downto 0)));
+            else
+              nbytes <= to_integer(unsigned(var_maxpacket(11 downto 0)));
+            end if;
+            if epinfo_disabled = '1' or epinfo_active = '0' or ep0_blocked then
+              dma_state <= WAIT_ON_ENDTRANSFER_NO_UPDATE;     
+            elsif epinfo_active = '1' then 
+              if epinfo_addr(3) = '1' then -- IN endpoint
+                if to_integer(unsigned(epinfo_nbytes)) /= 0 then
+                  dma_req   <= '1';
+                  dma_write <= '0';
+                end if;
+                dma_state <= FETCH_INEP_DATA;
+              else                         -- OUT endpoint
+                dma_state <= WAIT_ON_OUTEP_DATA;
+              end if;
+            end if;
+
+          when FETCH_INEP_DATA =>
+            if sync_sieint_txdatafetched = '1' then
+              var_data(FIFO_NBYTES*8-1-USB_DATAWIDTH downto 0) 
+                                            := var_data(FIFO_NBYTES*8-1 downto USB_DATAWIDTH);
+              var_data(FIFO_NBYTES*8-1 downto FIFO_NBYTES*8-USB_DATAWIDTH) 
+                                            := (others => '0');
+              var_pointer                   := var_pointer - USB_DATAWIDTH/8;
+            end if;
+            if dma_gnt = '1' then
+              dma_req   <= '0';
+              dma_write <= '0';
+              for i in 0 to RAM_DATAWIDTH-1 loop
+                var_data(var_pointer*8+i) := dma_rdata(i);
+              end loop;
+              if nbytes > (RAM_DATAWIDTH/8)-1 then
+                var_nbytes := RAM_DATAWIDTH/8;
+                nbytes     <= nbytes - (RAM_DATAWIDTH/8);
+              else
+                var_nbytes := nbytes rem (RAM_DATAWIDTH/8);
+                nbytes     <= 0;
+              end if;   
+              if var_pointer + var_nbytes < FIFO_NBYTES then
+                var_pointer := var_pointer + var_nbytes;
+              else --This should never happen. var_pointer must always be smaller than or equal to FIFO_NBYTES
+                var_pointer := FIFO_NBYTES; 
+              end if;
+              if RAM_DATAWIDTH = 32 then
+                if word_number = 15 then
+                  word_number        <= 0;
+                  epinfo_addr_offset 
+                        <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                else
+                  word_number <= word_number + 1;
+                end if;
+              elsif RAM_DATAWIDTH = 64 then
+                if word_number = 7 then
+                  word_number        <= 0;
+                  epinfo_addr_offset 
+                        <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                else
+                  word_number <= word_number + 1;
                 end if;
               else
                 assert false
                   report "Error : RAM_DATAWIDTH value not supported.";
               end if;
             end if;
-            dma_state               <= CHECK_EPINFO;
-          end if;
-          
-        when CHECK_EPINFO =>
-          if pie_speed = HIGH_SPEED then
-            if sync_sieint_epinfo_epnr = "0000" then
-              var_maxpacket := to_unsigned(64,15);
-            elsif epinfo_periodic = '1' then
-              if epinfo_rf_tv = '0' then --HBW ISO
-                var_maxpacket := to_unsigned(3072,15);
-              else                       --HBW Interrupt (high bandwith are handled at the software layer)
-                var_maxpacket := to_unsigned(1024,15);
-              end if;
-            else                         --Gen Ep (Bulk Interrupt ratefeedback mode)
-              var_maxpacket := to_unsigned(512,15);
-            end if;
-          else
-            if epinfo_periodic = '1' and epinfo_rf_tv = '0' then --FS ISO
-              var_maxpacket := to_unsigned(1023,15);
-            else
-              var_maxpacket := to_unsigned(64,15);
-            end if;
-          end if;
-          if unsigned(epinfo_nbytes) < var_maxpacket then
-            nbytes <= to_integer(unsigned(epinfo_nbytes(11 downto 0)));
-          else
-            nbytes <= to_integer(unsigned(var_maxpacket(11 downto 0)));
-          end if;
-          if epinfo_disabled = '1' or epinfo_active = '0' or ep0_blocked then
-            dma_state <= WAIT_ON_ENDTRANSFER_NO_UPDATE;     
-          elsif epinfo_active = '1' then 
-            if epinfo_addr(3) = '1' then -- IN endpoint
-              if to_integer(unsigned(epinfo_nbytes)) /= 0 then
-                dma_req   <= '1';
-                dma_write <= '0';
-              end if;
-              dma_state <= FETCH_INEP_DATA;
-            else                         -- OUT endpoint
-              dma_state <= WAIT_ON_OUTEP_DATA;
-            end if;
-          end if;
-
-        when FETCH_INEP_DATA =>
-          if sync_sieint_txdatafetched = '1' then
-            var_data(FIFO_NBYTES*8-1-USB_DATAWIDTH downto 0) 
-                                          := var_data(FIFO_NBYTES*8-1 downto USB_DATAWIDTH);
-            var_data(FIFO_NBYTES*8-1 downto FIFO_NBYTES*8-USB_DATAWIDTH) 
-                                          := (others => '0');
-            var_pointer                   := var_pointer - USB_DATAWIDTH/8;
-          end if;
-          if dma_gnt = '1' then
-            dma_req   <= '0';
-            dma_write <= '0';
-            for i in 0 to RAM_DATAWIDTH-1 loop
-              var_data(var_pointer*8+i) := dma_rdata(i);
-            end loop;
-            if nbytes > (RAM_DATAWIDTH/8)-1 then
-              var_nbytes := RAM_DATAWIDTH/8;
-              nbytes     <= nbytes - (RAM_DATAWIDTH/8);
-            else
-              var_nbytes := nbytes rem (RAM_DATAWIDTH/8);
-              nbytes     <= 0;
-            end if;   
-            if var_pointer + var_nbytes < FIFO_NBYTES then
-              var_pointer := var_pointer + var_nbytes;
-            else --This should never happen. var_pointer must always be smaller than or equal to FIFO_NBYTES
-              var_pointer := FIFO_NBYTES; 
-            end if;
-            if RAM_DATAWIDTH = 32 then
-              if word_number = 15 then
-                word_number        <= 0;
-                epinfo_addr_offset 
-                      <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-              else
-                word_number <= word_number + 1;
-              end if;
-            elsif RAM_DATAWIDTH = 64 then
-              if word_number = 7 then
-                word_number        <= 0;
-                epinfo_addr_offset 
-                      <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-              else
-                word_number <= word_number + 1;
-              end if;
-            else
-              assert false
-                report "Error : RAM_DATAWIDTH value not supported.";
-            end if;
-          end if;
-          if var_pointer <= FIFO_NBYTES - (RAM_DATAWIDTH/8) and nbytes /= 0 then 
-            dma_req   <= '1';
-            dma_write <= '0';
-          elsif endtransfer = '1' then 
---Isochronous endpoint data must always be handled as successful (even if there was an error).
---Because it cannot be retransmitted.
-            if (sync_sieint_success = '1')                    or
-               (epinfo_periodic = '1' and epinfo_rf_tv = '0') then
-              dma_state <= WAIT_ON_GNT_FOR_UPDATE;
+            if var_pointer <= FIFO_NBYTES - (RAM_DATAWIDTH/8) and nbytes /= 0 then 
               dma_req   <= '1';
-              dma_write <= '1';
-              if RAM_DATAWIDTH = 32 then
-                var_data(31) := epinfo_active;
-                if pie_speed = HIGH_SPEED then
-                  if sync_sieint_epinfo_epnr = "0000" then
-                    var_maxpacket := to_unsigned(64,15);
-                  elsif epinfo_periodic = '1' then
-                    --if epinfo_ratefeedbackmode = '0' then --HBW Iso
-                    if epinfo_rf_tv = '0' then --HBW Iso
-                      var_maxpacket := to_unsigned(3072,15);
-                    else                       --HBW Interrupt  (high bandwith are handled at the software layer)
-                      var_maxpacket := to_unsigned(1024,15);
-                    end if;
-                  else                         --Gen Ep (Bulk Interrupt ratefeedback mode)
-                    var_maxpacket := to_unsigned(512,15);
-                  end if;
-                else
-                  if epinfo_periodic = '1' and epinfo_rf_tv = '0' then --FS ISO
-                    var_maxpacket := to_unsigned(1023,15);
-                  else
-                    var_maxpacket := to_unsigned(64,15);
-                  end if;
-                end if;
-                if (epinfo_periodic = '1' and epinfo_rf_tv = '0')     or 
-                   not(var_maxpacket < unsigned(epinfo_nbytes)) then
-                  var_data(31)    := '0';
-                  -- generate interrupt because active is cleared
-                  dma_set_int <= '1'; 
-                end if;
-                var_data(30) := epinfo_disabled;
-                var_data(29) := epinfo_stall;
-                var_data(28) := '0'; 
-                var_data(27) := epinfo_rf_tv;
-                var_data(26) := epinfo_periodic;
-                if var_maxpacket < unsigned(epinfo_nbytes) then
-                  var_data(25 downto 11) := std_logic_vector(unsigned(epinfo_nbytes)-var_maxpacket);
-                else
-                  var_data(25 downto 11) := (others => '0');
-                end if;
-                ----------------------------------------------------------
-                -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
-                ----------------------------------------------------------
-                --if C_DALB < 17 then
-                --  var_data(10 downto C_DALB-6) := (others => '0');
-                --end if;
-                --if word_number /= 0 then
-                --  var_data(C_DALB-7 downto  0)
-                --      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                --else
-                --  var_data(C_DALB-7 downto  0) := epinfo_addr_offset; 
-                --end if;
-                if C_DALB < 17 then
-                  var_data(10 downto C_DALB-6) := (others => '0');
-                  if word_number /= 0 then
-                    var_data(C_DALB-7 downto  0)
-                      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                  else
-                    var_data(C_DALB-7 downto  0) := epinfo_addr_offset(C_DALB-7 downto  0); 
-                  end if;
-                else
-                  if word_number /= 0 then
-                    var_data(10 downto  0)
-                      := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
-                  else
-                    var_data(10 downto  0) := epinfo_addr_offset(10 downto 0); 
-                  end if;
-                end if;
-                ----------------------------------------------------------
-                if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or  -- Bulk or Interrupt
-                   (epinfo_periodic = '1' and epinfo_rf_tv = '1') then
-                  --epinfo_toggle(endpoint_nr_dir) 
-                  --                       <= not(epinfo_toggle(endpoint_nr_dir));
-                  if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
-                    dma_clear_toggle <= '1';
-                  else
-                    dma_set_toggle   <= '1';
-                  end if;
-                end if;
-              elsif RAM_DATAWIDTH = 64 then
-                if epinfo_addr(2) = '1' then
-                  var_data(63) := epinfo_active;
+              dma_write <= '0';
+            elsif endtransfer = '1' then 
+  --Isochronous endpoint data must always be handled as successful (even if there was an error).
+  --Because it cannot be retransmitted.
+              if (sync_sieint_success = '1')                    or
+                 (epinfo_periodic = '1' and epinfo_rf_tv = '0') then
+                dma_state <= WAIT_ON_GNT_FOR_UPDATE;
+                dma_req   <= '1';
+                dma_write <= '1';
+                if RAM_DATAWIDTH = 32 then
+                  var_data(31) := epinfo_active;
                   if pie_speed = HIGH_SPEED then
                     if sync_sieint_epinfo_epnr = "0000" then
                       var_maxpacket := to_unsigned(64,15);
                     elsif epinfo_periodic = '1' then
-                      if epinfo_rf_tv = '0' then --HBW ISO 
+                      --if epinfo_ratefeedbackmode = '0' then --HBW Iso
+                      if epinfo_rf_tv = '0' then --HBW Iso
                         var_maxpacket := to_unsigned(3072,15);
-                      else                       --HBW Interrupt (high bandwith are handled at the software layer) 
+                      else                       --HBW Interrupt  (high bandwith are handled at the software layer)
                         var_maxpacket := to_unsigned(1024,15);
                       end if;
-                    else                         --Gen Ep (Bulk Interrupt ratefeedback mode) 
+                    else                         --Gen Ep (Bulk Interrupt ratefeedback mode)
                       var_maxpacket := to_unsigned(512,15);
                     end if;
                   else
@@ -610,82 +536,7 @@ begin
                     end if;
                   end if;
                   if (epinfo_periodic = '1' and epinfo_rf_tv = '0')     or 
-                     not(var_maxpacket < to_integer(unsigned(epinfo_nbytes))) then
-                    var_data(63)    := '0';
-                    -- generate interrupt because active is cleared
-                    dma_set_int <= '1'; 
-                  end if;
-                  var_data(62) := epinfo_disabled;
-                  var_data(61) := epinfo_stall;
-                  var_data(60) := '0'; 
-                  var_data(59) := epinfo_rf_tv;
-                  var_data(58) := epinfo_periodic;
-                  if var_maxpacket < unsigned(epinfo_nbytes) then
-                    var_data(57 downto 43) := std_logic_vector(unsigned(epinfo_nbytes)-var_maxpacket);
-                  else
-                    var_data(57 downto 43) := (others => '0');
-                  end if;
-                  ----------------------------------------------------------
-                  -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
-                  ----------------------------------------------------------
-                  --if C_DALB < 17 then
-                  --  var_data(42 downto C_DALB-6+32) := (others => '0');
-                  --end if;
-                  --if word_number /= 0 then
-                  --  var_data(C_DALB-7+32 downto  32)
-                  --    := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                  --else
-                  --  var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset; 
-                  --end if;
-                  if C_DALB < 17 then
-                    var_data(42 downto C_DALB-6+32) := (others => '0');
-                    if word_number /= 0 then
-                      var_data(C_DALB-7+32 downto  32)
-                        := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                    else
-                      var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset(C_DALB-7 downto  0); 
-                    end if;
-                  else
-                    if word_number /= 0 then
-                      var_data(42 downto  32)
-                        := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
-                    else
-                      var_data(42 downto  32) := epinfo_addr_offset(10 downto 0); 
-                    end if;
-                  end if;
-                  ----------------------------------------------------------
-                  if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or
-                     (epinfo_periodic = '1' and epinfo_rf_tv = '1') then -- bulk or interrupt
-                    if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
-                      dma_clear_toggle <= '1';
-                    else
-                      dma_set_toggle   <= '1';
-                    end if;
-                  end if;
-
-                else -- epinfo_addr(2) = '0'
-                  var_data(31) := epinfo_active;
-                  if pie_speed = HIGH_SPEED then
-                    if sync_sieint_epinfo_epnr = "0000" then
-                      var_maxpacket := to_unsigned(64,15);
-                    elsif epinfo_periodic = '1' then
-                      if epinfo_rf_tv = '0' then  --HBW ISO 
-                        var_maxpacket := to_unsigned(3072,15);
-                      else                        --HBW Interrupt (high bandwidth are handled at the software layer) 
-                        var_maxpacket := to_unsigned(1024,15);
-                      end if;
-                    else                         --Gen Ep (Bulk Interrupt ratefeedback mode) 
-                      var_maxpacket := to_unsigned(512,15);
-                    end if;
-                  else
-                    if epinfo_periodic = '1'  and epinfo_rf_tv = '0' then --FS ISO
-                      var_maxpacket := to_unsigned(1023,15);
-                    else
-                      var_maxpacket := to_unsigned(64,15);
-                    end if;
-                  end if;
-                  if (epinfo_periodic = '1' and epinfo_rf_tv = '0')     or 
-                     not(var_maxpacket < to_integer(unsigned(epinfo_nbytes))) then
+                     not(var_maxpacket < unsigned(epinfo_nbytes)) then
                     var_data(31)    := '0';
                     -- generate interrupt because active is cleared
                     dma_set_int <= '1'; 
@@ -700,117 +551,48 @@ begin
                   else
                     var_data(25 downto 11) := (others => '0');
                   end if;
-                ----------------------------------------------------------
-                -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
-                ----------------------------------------------------------
-                --if C_DALB < 17 then
-                --  var_data(10 downto C_DALB-6) := (others => '0');
-                --end if;
-                --if word_number /= 0 then
-                --  var_data(C_DALB-7 downto  0)
-                --      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                --else
-                --  var_data(C_DALB-7 downto  0) := epinfo_addr_offset; 
-                --end if;
-                if C_DALB < 17 then
-                  var_data(10 downto C_DALB-6) := (others => '0');
-                  if word_number /= 0 then
-                    var_data(C_DALB-7 downto  0)
-                      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                  ----------------------------------------------------------
+                  -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
+                  ----------------------------------------------------------
+                  --if C_DALB < 17 then
+                  --  var_data(10 downto C_DALB-6) := (others => '0');
+                  --end if;
+                  --if word_number /= 0 then
+                  --  var_data(C_DALB-7 downto  0)
+                  --      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                  --else
+                  --  var_data(C_DALB-7 downto  0) := epinfo_addr_offset; 
+                  --end if;
+                  if C_DALB < 17 then
+                    var_data(10 downto C_DALB-6) := (others => '0');
+                    if word_number /= 0 then
+                      var_data(C_DALB-7 downto  0)
+                        := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                    else
+                      var_data(C_DALB-7 downto  0) := epinfo_addr_offset(C_DALB-7 downto  0); 
+                    end if;
                   else
-                    var_data(C_DALB-7 downto  0) := epinfo_addr_offset(C_DALB-7 downto  0); 
+                    if word_number /= 0 then
+                      var_data(10 downto  0)
+                        := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
+                    else
+                      var_data(10 downto  0) := epinfo_addr_offset(10 downto 0); 
+                    end if;
                   end if;
-                else
-                  if word_number /= 0 then
-                    var_data(10 downto  0)
-                      := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
-                  else
-                    var_data(10 downto  0) := epinfo_addr_offset(10 downto 0); 
-                  end if;
-                end if;
-                ----------------------------------------------------------
-                  if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or
-                     (epinfo_periodic = '1' and epinfo_rf_tv = '1') then -- bulk or interrupt 
+                  ----------------------------------------------------------
+                  if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or  -- Bulk or Interrupt
+                     (epinfo_periodic = '1' and epinfo_rf_tv = '1') then
+                    --epinfo_toggle(endpoint_nr_dir) 
+                    --                       <= not(epinfo_toggle(endpoint_nr_dir));
                     if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
                       dma_clear_toggle <= '1';
                     else
                       dma_set_toggle   <= '1';
                     end if;
                   end if;
-                end if;
-              else
-                assert false
-                  report "Error : RAM_DATAWIDTH value not supported.";
-              end if;
-            else
-              dma_state <= IDLE;
-            end if;
-          end if;
-
-        when WAIT_ON_OUTEP_DATA =>
-          if dma_gnt = '1' then
-            var_data(FIFO_NBYTES*8-1-RAM_DATAWIDTH downto 0) 
-                                         := var_data(FIFO_NBYTES*8-1 downto RAM_DATAWIDTH);
-            var_data(FIFO_NBYTES*8-1 downto FIFO_NBYTES*8-RAM_DATAWIDTH) 
-                                         := (others => '0');
-            dma_req     <= '0';
-            dma_write   <= '0';
-            if RAM_DATAWIDTH = 32 then
-              if word_number = 15 then
-                word_number        <= 0;
-                epinfo_addr_offset 
-                    <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-              else
-                word_number <= word_number + 1;
-              end if;
-            elsif RAM_DATAWIDTH = 64 then
-              if word_number = 7 then
-                word_number        <= 0;
-                epinfo_addr_offset 
-                    <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-              else
-                word_number <= word_number + 1;
-              end if;
-            else
-              assert false
-                report "Error : RAM_DATAWIDTH value not supported.";
-            end if;
-            if var_pointer >= RAM_DATAWIDTH/8 then
-              var_pointer := var_pointer - RAM_DATAWIDTH/8;
-            else
-              var_pointer := 0;
-            end if;
-          end if;
-          if sync_sieint_rxdatavalid = '1' then
-            for i in 0 to USB_DATAWIDTH-1 loop
-              var_data(var_pointer*8+i) := sync_sieint_rxdata(i);
-            end loop;
-            var_pointer := var_pointer + USB_DATAWIDTH/8;
-          end if;       
-          -- Only drain a replacement after END. Before the first grant
-          -- require both the held byte count and the actual beat.
-          if var_pointer >= RAM_DATAWIDTH/8 and not swdev_setup_pending then
-            dma_req   <= '1';
-            dma_write <= '1'; 
-          elsif endtransfer = '1' then
-            -- Skip the first-beat pointer check on the grant edge: var_pointer
-            -- drains immediately, but word_number reflects it next cycle.
-            if swdev_setup_pending and
-               (sync_sieint_success /= '1' or unsigned(sync_sieint_rx_nbytes) /= SETUP_NBYTES or
-                (word_number = 0 and dma_gnt = '0' and var_pointer /= SETUP_NBYTES)) then
-              var_pointer := 0;
-              dma_state <= IDLE;
-            elsif var_pointer /= 0 then
-              dma_req   <= '1';
-              dma_write <= '1';
-            elsif sync_sieint_success = '1' then
-              if pointer = 0 then
-                if sync_sieint_epinfo_setup = '0' then
-                  dma_state <= WAIT_ON_GNT_FOR_UPDATE;
-                  dma_req   <= '1';
-                  dma_write <= '1';
-                  if RAM_DATAWIDTH = 32 then
-                    var_data(31) := epinfo_active;
+                elsif RAM_DATAWIDTH = 64 then
+                  if epinfo_addr(2) = '1' then
+                    var_data(63) := epinfo_active;
                     if pie_speed = HIGH_SPEED then
                       if sync_sieint_epinfo_epnr = "0000" then
                         var_maxpacket := to_unsigned(64,15);
@@ -830,140 +612,207 @@ begin
                         var_maxpacket := to_unsigned(64,15);
                       end if;
                     end if;
-                    if (unsigned("000"&sync_sieint_rx_nbytes) < var_maxpacket) or
-                       (epinfo_periodic = '1' and epinfo_rf_tv = '0')          or                                          
-                       not(unsigned("000"&sync_sieint_rx_nbytes) < (unsigned(epinfo_nbytes))) then
-                      var_data(31)    := '0';
-                      --generate interrupt because active bit is cleared
-                      dma_set_int        <= '1'; 
+                    if (epinfo_periodic = '1' and epinfo_rf_tv = '0')     or 
+                       not(var_maxpacket < to_integer(unsigned(epinfo_nbytes))) then
+                      var_data(63)    := '0';
+                      -- generate interrupt because active is cleared
+                      dma_set_int <= '1'; 
                     end if;
-                    var_data(30) := epinfo_disabled;
-                    var_data(29) := epinfo_stall;
-                    var_data(28) := '0';
-                    var_data(27) := epinfo_rf_tv;
-                    var_data(26) := epinfo_periodic;
-                    if to_integer(unsigned(sync_sieint_rx_nbytes)) 
-                                        < to_integer(unsigned(epinfo_nbytes)) then
-                      var_data(25 downto 11) := std_logic_vector(to_unsigned
-                                (to_integer(unsigned(epinfo_nbytes)) 
-                               - to_integer(unsigned(sync_sieint_rx_nbytes)),15));
+                    var_data(62) := epinfo_disabled;
+                    var_data(61) := epinfo_stall;
+                    var_data(60) := '0'; 
+                    var_data(59) := epinfo_rf_tv;
+                    var_data(58) := epinfo_periodic;
+                    if var_maxpacket < unsigned(epinfo_nbytes) then
+                      var_data(57 downto 43) := std_logic_vector(unsigned(epinfo_nbytes)-var_maxpacket);
                     else
-                      var_data(25 downto 11) := (others => '0');
+                      var_data(57 downto 43) := (others => '0');
                     end if;
                     ----------------------------------------------------------
                     -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
                     ----------------------------------------------------------
                     --if C_DALB < 17 then
-                    --  var_data(10 downto C_DALB-6) := (others => '0');
+                    --  var_data(42 downto C_DALB-6+32) := (others => '0');
                     --end if;
                     --if word_number /= 0 then
-                    --  var_data(C_DALB-7 downto  0)
-                    --      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                    --  var_data(C_DALB-7+32 downto  32)
+                    --    := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
                     --else
-                    --  var_data(C_DALB-7 downto  0) := epinfo_addr_offset; 
+                    --  var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset; 
                     --end if;
                     if C_DALB < 17 then
-                      var_data(10 downto C_DALB-6) := (others => '0');
+                      var_data(42 downto C_DALB-6+32) := (others => '0');
                       if word_number /= 0 then
-                        var_data(C_DALB-7 downto  0)
+                        var_data(C_DALB-7+32 downto  32)
                           := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
                       else
-                        var_data(C_DALB-7 downto  0) := epinfo_addr_offset(C_DALB-7 downto  0); 
+                        var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset(C_DALB-7 downto  0); 
                       end if;
                     else
                       if word_number /= 0 then
-                        var_data(10 downto  0)
+                        var_data(42 downto  32)
                           := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
                       else
-                        var_data(10 downto  0) := epinfo_addr_offset(10 downto 0); 
+                        var_data(42 downto  32) := epinfo_addr_offset(10 downto 0); 
                       end if;
                     end if;
                     ----------------------------------------------------------
-                    if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or 
-                       (epinfo_periodic = '1' and epinfo_rf_tv = '1') then  -- bulk or interrupt 
+                    if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or
+                       (epinfo_periodic = '1' and epinfo_rf_tv = '1') then -- bulk or interrupt
                       if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
                         dma_clear_toggle <= '1';
                       else
                         dma_set_toggle   <= '1';
                       end if;
                     end if;
-                  elsif RAM_DATAWIDTH = 64 then
-                    if epinfo_addr(2) = '1' then
-                      var_data(63) := epinfo_active;
-                      if pie_speed = HIGH_SPEED then
-                        if sync_sieint_epinfo_epnr = "0000" then
-                          var_maxpacket := to_unsigned(64,15);
-                        elsif epinfo_periodic = '1' then
-                          if epinfo_rf_tv = '0' then --HBW ISO 
-                            var_maxpacket := to_unsigned(3072,15);
-                          else                       --HBW Interrupt (high bandwith are handled at the software layer) 
-                            var_maxpacket := to_unsigned(1024,15);
-                          end if;
-                        else                         --Gen Ep (Bulk Interrupt ratefeedback mode) 
-                          var_maxpacket := to_unsigned(512,15);
+
+                  else -- epinfo_addr(2) = '0'
+                    var_data(31) := epinfo_active;
+                    if pie_speed = HIGH_SPEED then
+                      if sync_sieint_epinfo_epnr = "0000" then
+                        var_maxpacket := to_unsigned(64,15);
+                      elsif epinfo_periodic = '1' then
+                        if epinfo_rf_tv = '0' then  --HBW ISO 
+                          var_maxpacket := to_unsigned(3072,15);
+                        else                        --HBW Interrupt (high bandwidth are handled at the software layer) 
+                          var_maxpacket := to_unsigned(1024,15);
                         end if;
-                      else
-                        if epinfo_periodic = '1' and epinfo_rf_tv = '0' then --FS ISO
-                          var_maxpacket := to_unsigned(1023,15);
-                        else
-                          var_maxpacket := to_unsigned(64,15);
-                        end if;
-                      end if;
-                      if (unsigned("000"&sync_sieint_rx_nbytes) < var_maxpacket) or
-                         (epinfo_periodic = '1' and epinfo_rf_tv = '0')          or 
-                         not(unsigned("000"&sync_sieint_rx_nbytes) < (unsigned(epinfo_nbytes))) then
-                        var_data(63)        := '0';
-                        --generate interrupt because active bit is cleared
-                        dma_set_int          <= '1'; 
-                      end if;
-                      var_data(62) := epinfo_disabled;
-                      var_data(61) := epinfo_stall;
-                      var_data(60) := '0';
-                      var_data(59) := epinfo_rf_tv;
-                      var_data(58) := epinfo_periodic;
-                      if (unsigned("000"&sync_sieint_rx_nbytes) < unsigned(epinfo_nbytes)) then
-                        var_data(57 downto 43) := std_logic_vector(unsigned(epinfo_nbytes) - unsigned("000"&sync_sieint_rx_nbytes));
-                      else
-                        var_data(57 downto 43) := (others => '0');
-                      end if;
-                      ----------------------------------------------------------
-                      -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
-                      ----------------------------------------------------------
-                      --if C_DALB < 17 then
-                      --  var_data(42 downto C_DALB-6+32) := (others => '0');
-                      --end if;
-                      --if word_number /= 0 then
-                      --  var_data(C_DALB-7+32 downto  32)
-                      --    := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                      --else
-                      --  var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset; 
-                      --end if;
-                      if C_DALB < 17 then
-                        var_data(42 downto C_DALB-6+32) := (others => '0');
-                        if word_number /= 0 then
-                          var_data(C_DALB-7+32 downto  32)
-                            := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
-                        else
-                          var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset(C_DALB-7 downto  0); 
-                        end if;
-                      else
-                        if word_number /= 0 then
-                          var_data(42 downto  32)
-                            := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
-                        else
-                          var_data(42 downto  32) := epinfo_addr_offset(10 downto 0); 
-                        end if;
-                      end if;
-                      ----------------------------------------------------------
-                      if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or 
-                         (epinfo_periodic = '1' and epinfo_rf_tv = '1') then  -- bulk or interrupt 
-                        if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
-                          dma_clear_toggle <= '1';
-                        else
-                          dma_set_toggle   <= '1';
-                        end if;
+                      else                         --Gen Ep (Bulk Interrupt ratefeedback mode) 
+                        var_maxpacket := to_unsigned(512,15);
                       end if;
                     else
+                      if epinfo_periodic = '1'  and epinfo_rf_tv = '0' then --FS ISO
+                        var_maxpacket := to_unsigned(1023,15);
+                      else
+                        var_maxpacket := to_unsigned(64,15);
+                      end if;
+                    end if;
+                    if (epinfo_periodic = '1' and epinfo_rf_tv = '0')     or 
+                       not(var_maxpacket < to_integer(unsigned(epinfo_nbytes))) then
+                      var_data(31)    := '0';
+                      -- generate interrupt because active is cleared
+                      dma_set_int <= '1'; 
+                    end if;
+                    var_data(30) := epinfo_disabled;
+                    var_data(29) := epinfo_stall;
+                    var_data(28) := '0'; 
+                    var_data(27) := epinfo_rf_tv;
+                    var_data(26) := epinfo_periodic;
+                    if var_maxpacket < unsigned(epinfo_nbytes) then
+                      var_data(25 downto 11) := std_logic_vector(unsigned(epinfo_nbytes)-var_maxpacket);
+                    else
+                      var_data(25 downto 11) := (others => '0');
+                    end if;
+                  ----------------------------------------------------------
+                  -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
+                  ----------------------------------------------------------
+                  --if C_DALB < 17 then
+                  --  var_data(10 downto C_DALB-6) := (others => '0');
+                  --end if;
+                  --if word_number /= 0 then
+                  --  var_data(C_DALB-7 downto  0)
+                  --      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                  --else
+                  --  var_data(C_DALB-7 downto  0) := epinfo_addr_offset; 
+                  --end if;
+                  if C_DALB < 17 then
+                    var_data(10 downto C_DALB-6) := (others => '0');
+                    if word_number /= 0 then
+                      var_data(C_DALB-7 downto  0)
+                        := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                    else
+                      var_data(C_DALB-7 downto  0) := epinfo_addr_offset(C_DALB-7 downto  0); 
+                    end if;
+                  else
+                    if word_number /= 0 then
+                      var_data(10 downto  0)
+                        := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
+                    else
+                      var_data(10 downto  0) := epinfo_addr_offset(10 downto 0); 
+                    end if;
+                  end if;
+                  ----------------------------------------------------------
+                    if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or
+                       (epinfo_periodic = '1' and epinfo_rf_tv = '1') then -- bulk or interrupt 
+                      if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
+                        dma_clear_toggle <= '1';
+                      else
+                        dma_set_toggle   <= '1';
+                      end if;
+                    end if;
+                  end if;
+                else
+                  assert false
+                    report "Error : RAM_DATAWIDTH value not supported.";
+                end if;
+              else
+                dma_state <= IDLE;
+              end if;
+            end if;
+
+          when WAIT_ON_OUTEP_DATA =>
+            if dma_gnt = '1' then
+              var_data(FIFO_NBYTES*8-1-RAM_DATAWIDTH downto 0) 
+                                           := var_data(FIFO_NBYTES*8-1 downto RAM_DATAWIDTH);
+              var_data(FIFO_NBYTES*8-1 downto FIFO_NBYTES*8-RAM_DATAWIDTH) 
+                                           := (others => '0');
+              dma_req     <= '0';
+              dma_write   <= '0';
+              if RAM_DATAWIDTH = 32 then
+                if word_number = 15 then
+                  word_number        <= 0;
+                  epinfo_addr_offset 
+                      <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                else
+                  word_number <= word_number + 1;
+                end if;
+              elsif RAM_DATAWIDTH = 64 then
+                if word_number = 7 then
+                  word_number        <= 0;
+                  epinfo_addr_offset 
+                      <= std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                else
+                  word_number <= word_number + 1;
+                end if;
+              else
+                assert false
+                  report "Error : RAM_DATAWIDTH value not supported.";
+              end if;
+              if var_pointer >= RAM_DATAWIDTH/8 then
+                var_pointer := var_pointer - RAM_DATAWIDTH/8;
+              else
+                var_pointer := 0;
+              end if;
+            end if;
+            if sync_sieint_rxdatavalid = '1' then
+              for i in 0 to USB_DATAWIDTH-1 loop
+                var_data(var_pointer*8+i) := sync_sieint_rxdata(i);
+              end loop;
+              var_pointer := var_pointer + USB_DATAWIDTH/8;
+            end if;       
+            -- Only drain a replacement after END. Before the first grant
+            -- require both the held byte count and the actual beat.
+            if var_pointer >= RAM_DATAWIDTH/8 and not swdev_setup_pending then
+              dma_req   <= '1';
+              dma_write <= '1'; 
+            elsif endtransfer = '1' then
+              -- Skip the first-beat pointer check on the grant edge: var_pointer
+              -- drains immediately, but word_number reflects it next cycle.
+              if swdev_setup_pending and
+                 (sync_sieint_success /= '1' or unsigned(sync_sieint_rx_nbytes) /= SETUP_NBYTES or
+                  (word_number = 0 and dma_gnt = '0' and var_pointer /= SETUP_NBYTES)) then
+                var_pointer := 0;
+                dma_state <= IDLE;
+              elsif var_pointer /= 0 then
+                dma_req   <= '1';
+                dma_write <= '1';
+              elsif sync_sieint_success = '1' then
+                if pointer = 0 then
+                  if sync_sieint_epinfo_setup = '0' then
+                    dma_state <= WAIT_ON_GNT_FOR_UPDATE;
+                    dma_req   <= '1';
+                    dma_write <= '1';
+                    if RAM_DATAWIDTH = 32 then
                       var_data(31) := epinfo_active;
                       if pie_speed = HIGH_SPEED then
                         if sync_sieint_epinfo_epnr = "0000" then
@@ -985,19 +834,22 @@ begin
                         end if;
                       end if;
                       if (unsigned("000"&sync_sieint_rx_nbytes) < var_maxpacket) or
-                         (epinfo_periodic = '1' and epinfo_rf_tv = '0')          or
-                         not(unsigned("000"&sync_sieint_rx_nbytes) < unsigned(epinfo_nbytes)) then
-                        var_data(31)        := '0';
+                         (epinfo_periodic = '1' and epinfo_rf_tv = '0')          or                                          
+                         not(unsigned("000"&sync_sieint_rx_nbytes) < (unsigned(epinfo_nbytes))) then
+                        var_data(31)    := '0';
                         --generate interrupt because active bit is cleared
-                        dma_set_int          <= '1'; 
+                        dma_set_int        <= '1'; 
                       end if;
                       var_data(30) := epinfo_disabled;
                       var_data(29) := epinfo_stall;
                       var_data(28) := '0';
                       var_data(27) := epinfo_rf_tv;
                       var_data(26) := epinfo_periodic;
-                      if (unsigned("000"&sync_sieint_rx_nbytes) < unsigned(epinfo_nbytes)) then
-                        var_data(25 downto 11) := std_logic_vector(unsigned(epinfo_nbytes)-unsigned("000"&sync_sieint_rx_nbytes));
+                      if to_integer(unsigned(sync_sieint_rx_nbytes)) 
+                                          < to_integer(unsigned(epinfo_nbytes)) then
+                        var_data(25 downto 11) := std_logic_vector(to_unsigned
+                                  (to_integer(unsigned(epinfo_nbytes)) 
+                                 - to_integer(unsigned(sync_sieint_rx_nbytes)),15));
                       else
                         var_data(25 downto 11) := (others => '0');
                       end if;
@@ -1038,85 +890,237 @@ begin
                           dma_set_toggle   <= '1';
                         end if;
                       end if;
+                    elsif RAM_DATAWIDTH = 64 then
+                      if epinfo_addr(2) = '1' then
+                        var_data(63) := epinfo_active;
+                        if pie_speed = HIGH_SPEED then
+                          if sync_sieint_epinfo_epnr = "0000" then
+                            var_maxpacket := to_unsigned(64,15);
+                          elsif epinfo_periodic = '1' then
+                            if epinfo_rf_tv = '0' then --HBW ISO 
+                              var_maxpacket := to_unsigned(3072,15);
+                            else                       --HBW Interrupt (high bandwith are handled at the software layer) 
+                              var_maxpacket := to_unsigned(1024,15);
+                            end if;
+                          else                         --Gen Ep (Bulk Interrupt ratefeedback mode) 
+                            var_maxpacket := to_unsigned(512,15);
+                          end if;
+                        else
+                          if epinfo_periodic = '1' and epinfo_rf_tv = '0' then --FS ISO
+                            var_maxpacket := to_unsigned(1023,15);
+                          else
+                            var_maxpacket := to_unsigned(64,15);
+                          end if;
+                        end if;
+                        if (unsigned("000"&sync_sieint_rx_nbytes) < var_maxpacket) or
+                           (epinfo_periodic = '1' and epinfo_rf_tv = '0')          or 
+                           not(unsigned("000"&sync_sieint_rx_nbytes) < (unsigned(epinfo_nbytes))) then
+                          var_data(63)        := '0';
+                          --generate interrupt because active bit is cleared
+                          dma_set_int          <= '1'; 
+                        end if;
+                        var_data(62) := epinfo_disabled;
+                        var_data(61) := epinfo_stall;
+                        var_data(60) := '0';
+                        var_data(59) := epinfo_rf_tv;
+                        var_data(58) := epinfo_periodic;
+                        if (unsigned("000"&sync_sieint_rx_nbytes) < unsigned(epinfo_nbytes)) then
+                          var_data(57 downto 43) := std_logic_vector(unsigned(epinfo_nbytes) - unsigned("000"&sync_sieint_rx_nbytes));
+                        else
+                          var_data(57 downto 43) := (others => '0');
+                        end if;
+                        ----------------------------------------------------------
+                        -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
+                        ----------------------------------------------------------
+                        --if C_DALB < 17 then
+                        --  var_data(42 downto C_DALB-6+32) := (others => '0');
+                        --end if;
+                        --if word_number /= 0 then
+                        --  var_data(C_DALB-7+32 downto  32)
+                        --    := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                        --else
+                        --  var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset; 
+                        --end if;
+                        if C_DALB < 17 then
+                          var_data(42 downto C_DALB-6+32) := (others => '0');
+                          if word_number /= 0 then
+                            var_data(C_DALB-7+32 downto  32)
+                              := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                          else
+                            var_data(C_DALB-7+32 downto  32) := epinfo_addr_offset(C_DALB-7 downto  0); 
+                          end if;
+                        else
+                          if word_number /= 0 then
+                            var_data(42 downto  32)
+                              := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
+                          else
+                            var_data(42 downto  32) := epinfo_addr_offset(10 downto 0); 
+                          end if;
+                        end if;
+                        ----------------------------------------------------------
+                        if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or 
+                           (epinfo_periodic = '1' and epinfo_rf_tv = '1') then  -- bulk or interrupt 
+                          if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
+                            dma_clear_toggle <= '1';
+                          else
+                            dma_set_toggle   <= '1';
+                          end if;
+                        end if;
+                      else
+                        var_data(31) := epinfo_active;
+                        if pie_speed = HIGH_SPEED then
+                          if sync_sieint_epinfo_epnr = "0000" then
+                            var_maxpacket := to_unsigned(64,15);
+                          elsif epinfo_periodic = '1' then
+                            if epinfo_rf_tv = '0' then --HBW ISO 
+                              var_maxpacket := to_unsigned(3072,15);
+                            else                       --HBW Interrupt (high bandwith are handled at the software layer) 
+                              var_maxpacket := to_unsigned(1024,15);
+                            end if;
+                          else                         --Gen Ep (Bulk Interrupt ratefeedback mode) 
+                            var_maxpacket := to_unsigned(512,15);
+                          end if;
+                        else
+                          if epinfo_periodic = '1' and epinfo_rf_tv = '0' then --FS ISO
+                            var_maxpacket := to_unsigned(1023,15);
+                          else
+                            var_maxpacket := to_unsigned(64,15);
+                          end if;
+                        end if;
+                        if (unsigned("000"&sync_sieint_rx_nbytes) < var_maxpacket) or
+                           (epinfo_periodic = '1' and epinfo_rf_tv = '0')          or
+                           not(unsigned("000"&sync_sieint_rx_nbytes) < unsigned(epinfo_nbytes)) then
+                          var_data(31)        := '0';
+                          --generate interrupt because active bit is cleared
+                          dma_set_int          <= '1'; 
+                        end if;
+                        var_data(30) := epinfo_disabled;
+                        var_data(29) := epinfo_stall;
+                        var_data(28) := '0';
+                        var_data(27) := epinfo_rf_tv;
+                        var_data(26) := epinfo_periodic;
+                        if (unsigned("000"&sync_sieint_rx_nbytes) < unsigned(epinfo_nbytes)) then
+                          var_data(25 downto 11) := std_logic_vector(unsigned(epinfo_nbytes)-unsigned("000"&sync_sieint_rx_nbytes));
+                        else
+                          var_data(25 downto 11) := (others => '0');
+                        end if;
+                        ----------------------------------------------------------
+                        -- BVE : bug fix on Aruba (Aruba has C_DALB defined as 19)
+                        ----------------------------------------------------------
+                        --if C_DALB < 17 then
+                        --  var_data(10 downto C_DALB-6) := (others => '0');
+                        --end if;
+                        --if word_number /= 0 then
+                        --  var_data(C_DALB-7 downto  0)
+                        --      := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                        --else
+                        --  var_data(C_DALB-7 downto  0) := epinfo_addr_offset; 
+                        --end if;
+                        if C_DALB < 17 then
+                          var_data(10 downto C_DALB-6) := (others => '0');
+                          if word_number /= 0 then
+                            var_data(C_DALB-7 downto  0)
+                              := std_logic_vector(unsigned(epinfo_addr_offset) + to_unsigned(1,C_DALB-6));
+                          else
+                            var_data(C_DALB-7 downto  0) := epinfo_addr_offset(C_DALB-7 downto  0); 
+                          end if;
+                        else
+                          if word_number /= 0 then
+                            var_data(10 downto  0)
+                              := std_logic_vector(unsigned(epinfo_addr_offset(10 downto 0)) + to_unsigned(1,11));
+                          else
+                            var_data(10 downto  0) := epinfo_addr_offset(10 downto 0); 
+                          end if;
+                        end if;
+                        ----------------------------------------------------------
+                        if (epinfo_periodic = '0' and epinfo_rf_tv = '0') or 
+                           (epinfo_periodic = '1' and epinfo_rf_tv = '1') then  -- bulk or interrupt 
+                          if usbreg_epinfo_toggle(endpoint_nr_dir) = '1' then
+                            dma_clear_toggle <= '1';
+                          else
+                            dma_set_toggle   <= '1';
+                          end if;
+                        end if;
+                      end if;
+                    else
+                      assert false
+                        report "Error : RAM_DATAWIDTH value not supported.";
                     end if;
                   else
-                    assert false
-                      report "Error : RAM_DATAWIDTH value not supported.";
+                    --generate interrupt for SETUP received
+                    dma_set_int <= '1';      
+                    --reset toggle value for both directions to '1';
+                    --This is done in the fs_reg module
+                    --epinfo_toggle(0) <= '1'; 
+                    --epinfo_toggle(1) <= '1';
+                    dma_state   <= IDLE;
                   end if;
-                else
-                  --generate interrupt for SETUP received
-                  dma_set_int <= '1';      
-                  --reset toggle value for both directions to '1';
-                  --This is done in the fs_reg module
-                  --epinfo_toggle(0) <= '1'; 
-                  --epinfo_toggle(1) <= '1';
-                  dma_state   <= IDLE;
                 end if;
+              else
+                dma_state <= IDLE;
               end if;
-            else
+            end if; 
+
+          when WAIT_ON_GNT_FOR_UPDATE =>
+            if dma_gnt = '1' then
+              dma_req   <= '0';
+              dma_write <= '0';
               dma_state <= IDLE;
             end if;
-          end if; 
-
-        when WAIT_ON_GNT_FOR_UPDATE =>
-          if dma_gnt = '1' then
-            dma_req   <= '0';
-            dma_write <= '0';
-            dma_state <= IDLE;
-          end if;
           
-        when WAIT_ON_GNT_FOR_SKIP_UPDATE =>
-          if epinfo_req = '1' then
-            epinfo_req_delayed <= '1';
-          end if;
-          if dma_gnt = '1' then
-            dma_req          <= '0';
-            dma_write        <= '0';
-            dma_skip_ongoing <= '0';
-            dma_state        <= IDLE;
-          end if;
+          when WAIT_ON_GNT_FOR_SKIP_UPDATE =>
+            if epinfo_req = '1' then
+              epinfo_req_delayed <= '1';
+            end if;
+            if dma_gnt = '1' then
+              dma_req          <= '0';
+              dma_write        <= '0';
+              dma_skip_ongoing <= '0';
+              dma_state        <= IDLE;
+            end if;
 
-        when others => -- WAIT_ON_ENDTRANSFER_NO_UPDATE
-          if endtransfer = '1' then
-            dma_state <= IDLE;
-          end if;
-      end case;
+          when others => -- WAIT_ON_ENDTRANSFER_NO_UPDATE
+            if endtransfer = '1' then
+              dma_state <= IDLE;
+            end if;
+        end case;
 
-      data    <= var_data;
-      pointer <= var_pointer;
+        data    <= var_data;
+        pointer <= var_pointer;
 
-      if var_pointer /= 0 then
-        epinfo_txdata_valid <= '1'; 
-      else
-        epinfo_txdata_valid <= '0';
-      end if;
+        if var_pointer /= 0 then
+          epinfo_txdata_valid <= '1'; 
+        else
+          epinfo_txdata_valid <= '0';
+        end if;
 
-      if sync_busreset = '1' then -- when a busreset is detected, reset the state machine
-        dma_state               <= IDLE;
-        epinfo_valid            <= '0';
-        epinfo_active           <= '0';
-        epinfo_disabled         <= '0';
-        --epinfo_toggle           <= (others => '0');
-        epinfo_stall            <= '0';
-        epinfo_periodic         <= '0';
-        epinfo_ratefeedbackmode <= '0';
-        epinfo_rf_tv            <= '0';
-        epinfo_nbytes           <= (others => '0');
-        epinfo_addr_offset      <= (others => '0');
-        dma_req                 <= '0';
-        dma_write               <= '0';
-        word_number             <= 0;
-        data                    <= (others => '0');
-        pointer                 <= 0;
-        epinfo_txdata_valid     <= '0'; 
-        nbytes                  <= 0;
-        dma_set_int             <= '0';
-        endtransfer             <= '0';
-        dma_clear_skip          <= '0';
-        skip_ep                 <= 0;
-        epinfo_req_delayed      <= '0';
-      end if;
+        if sync_busreset = '1' then -- when a busreset is detected, reset the state machine
+          dma_state               <= IDLE;
+          epinfo_valid            <= '0';
+          epinfo_active           <= '0';
+          epinfo_disabled         <= '0';
+          --epinfo_toggle           <= (others => '0');
+          epinfo_stall            <= '0';
+          epinfo_periodic         <= '0';
+          epinfo_ratefeedbackmode <= '0';
+          epinfo_rf_tv            <= '0';
+          epinfo_nbytes           <= (others => '0');
+          epinfo_addr_offset      <= (others => '0');
+          dma_req                 <= '0';
+          dma_write               <= '0';
+          word_number             <= 0;
+          data                    <= (others => '0');
+          pointer                 <= 0;
+          epinfo_txdata_valid     <= '0'; 
+          nbytes                  <= 0;
+          dma_set_int             <= '0';
+          endtransfer             <= '0';
+          dma_clear_skip          <= '0';
+          skip_ep                 <= 0;
+          epinfo_req_delayed      <= '0';
+        end if;
     
+      end if;
     end if;
     
   end process MAIN;
